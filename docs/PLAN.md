@@ -36,16 +36,18 @@ MSpice (Apache-2.0 + Commons Clause)        mspice-emu (GPL)
    time resolution.
 3. MSpice is the time master. It sends `advance(t_until)`. The emulator runs
    deterministically (QEMU `-icount`, simavr cycle count, Renode virtual time)
-   until `t_until` or until a pin event happens first.
+   until `t_until` or until a pin event happens first. The emulator never
+   goes back in time; if an event lies in the engine's past, the engine
+   restores its own snapshot and recomputes (MSpice task SIL-01).
 4. The emulator reports output events with time stamps: digital edges, PWM
    configuration (frequency, duty, dead time), RMT pulse trains, UART bytes.
    MSpice turns them into sources in the circuit.
 5. Input requests go the other way: an ADC conversion or a digital input read
    asks MSpice for the node voltage at time t; MSpice answers after it has
    computed up to t.
-6. Checkpoints: both sides can save and restore their state. MSpice uses this
-   for windowed computation around fast edges (MSpice task ENG-11); the
-   emulator side maps it to QEMU snapshots or simavr state copies.
+6. Optional endpoint checkpoints (stage E4): the emulator can additionally
+   save and restore its state (QEMU snapshots, simavr state copies), which
+   allows windowed computation in both directions (MSpice task ENG-11).
 
 Hardware-in-the-loop uses the same protocol: a USB adapter board is another
 endpoint instead of an emulator (later stage).
