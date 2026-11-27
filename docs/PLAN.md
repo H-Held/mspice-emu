@@ -104,6 +104,70 @@ tasks ENG-09 (event-driven gates) and ENG-11 (stepwise engine). The protocol
 | E5 Speed | Event batching, emulator running ahead with rollback | Firmware-in-the-loop run of 1 s at least 100x faster than a full-circuit transistor-level run of the same circuit (MSpice benchmark) |
 | E6 HIL | Endpoint firmware for a USB adapter board | Same conformance tests as E0 pass against hardware |
 
+## Origin
+
+The emulator coupling was task V22 of the earlier internal plan; its engine
+side is MSpice SIL-01, its emulator side is stages E0 to E4 here.
+
+## Peripheral model tasks (taken over from MSpice)
+
+These tasks were MCU-01 to MCU-04 in MSpice `docs/TASKS.md` (earlier
+tickets 004 to 007). The models run on the emulator side of MSpice SIL-01 and exchange pin events and
+analog values with the engine. A shared test firmware reports one result
+line per peripheral (`PERIPH <name> PASS|FAIL <values>`); a missing firmware
+build counts as a failed test, not as skipped.
+
+### EMU-01 RMT peripheral model
+
+- **Goal.** Remote-control/pulse peripheral used for addressable LEDs and
+  1-Wire.
+- **Scope.** Transmit and receive channels, pulse memory with refill,
+  carrier, idle level; pin events to the engine.
+- **Acceptance.** A 1-Wire temperature sensor load (MSpice LIB-02) is read: ROM and
+  scratchpad, 96 of 96 bits correct, with memory refill. Addressable LED
+  frame timing within the datasheet tolerance of the generic RGB LED part.
+- **Tests.** Negative: buffer underrun is reported; unsupported register
+  write gives a logged error.
+- **Depends on.** MSpice SIL-01; stage E2.
+
+### EMU-02 MCPWM peripheral model
+
+- **Goal.** Motor-control PWM for fans, motors and power stages.
+- **Scope.** Timers, operators, comparators, dead time, output inversion,
+  synchronisation.
+- **Acceptance.** A firmware driving a 4-pin fan at 25 kHz: frequency and
+  duty cycle at the pin within one timer tick; dead time and inversion
+  checked.
+- **Tests.** Negative: dead time longer than the period is reported.
+- **Depends on.** MSpice SIL-01; stage E2.
+
+### EMU-03 PCNT peripheral model with fan tachometer load
+
+- **Goal.** Pulse counter for fan speed measurement.
+- **Scope.** Counter, edge modes (rising, falling, both), glitch filter,
+  thresholds with interrupt flag, 16-bit signed wrap with overflow flag.
+  The tachometer pulses come from the generic 4-pin fan load (duty to speed,
+  pulses per revolution from its part file).
+- **Acceptance.** Firmware reports speed at two or more speeds in 0 to
+  3000 rpm with a deviation <= 2 % from the load model; the measurement
+  window holds at least 100 pulses so that the +-1 pulse count error stays
+  at 1 %.
+- **Tests.** Positive: edge modes, filter, threshold. Negative and edge
+  cases: pulse shorter than the filter time is not counted; counter
+  overflow wraps and sets the flag; duty 0 % gives speed 0 and no error.
+- **Depends on.** MSpice SIL-01 and LIB-02; stage E2.
+
+### EMU-04 SAR ADC peripheral model
+
+- **Goal.** Firmware reads analog node voltages from the engine.
+- **Scope.** One-shot and continuous conversion, attenuation settings,
+  calibration, coupling to an engine node as synchronisation point (MSpice SIL-01).
+- **Acceptance.** Firmware readings of known node voltages across the input
+  range within +-2 LSB after calibration.
+- **Tests.** Negative: channel without mapped node is reported; input above
+  the range saturates and is flagged.
+- **Depends on.** MSpice SIL-01; stage E2.
+
 ## Tests
 
 Every feature has positive tests (expected events and values) and negative
