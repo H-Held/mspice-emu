@@ -1,0 +1,38 @@
+# mspice-emu
+
+Firmware-in-the-loop for [MSpice](https://github.com/H-Held/MSpice): runs
+microcontroller firmware (ESP32, AVR, STM32) in emulators and couples it to
+the circuit simulation over an open protocol.
+
+> Status: planning. Nothing here works yet. See [docs/PLAN.md](docs/PLAN.md).
+
+## Why a separate repository
+
+The emulators this project builds on (QEMU, simavr) are licensed under the
+GPL. Code that links them or is merged into them must be GPL as well. MSpice
+itself uses a different licence, so the two only talk over a socket and are
+developed in separate repositories.
+
+## Layout
+
+| Folder | Content | Licence |
+|---|---|---|
+| [bridge/](bridge/) | Protocol encoding, transport, time bookkeeping | GPL-2.0-or-later |
+| [qemu/](qemu/) | Device hooks for the Espressif QEMU fork (ESP32) | GPL-2.0-or-later |
+| [simavr/](simavr/) | Bridge program for simavr (AVR) | GPL-3.0-or-later |
+| [renode/](renode/) | Renode platforms and endpoint (STM32) | GPL-2.0-or-later |
+| [examples/](examples/) | Test firmware | GPL-2.0-or-later |
+
+The protocol specification lives in the MSpice repository so that other
+emulators and hardware adapters can implement it under any licence.
+
+## Licence
+
+GPL-2.0-or-later (see [LICENSE](LICENSE)), except `simavr/`, which is
+GPL-3.0-or-later (see [simavr/LICENSE](simavr/LICENSE)). The software is
+provided without warranty; the authors accept no liability for its use.
+
+## Contributing
+
+Same rules as MSpice: positive and negative tests for every change, English,
+commits signed off with `git commit -s`. See [AGENTS.md](AGENTS.md).

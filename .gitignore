@@ -1,0 +1,12 @@
+/build/
+/out/
+*.o
+*.elf
+*.bin
+*.hex
+!examples/**/expected/*.hex
+.vscode/
+.idea/
+*.log
+# Internal handoff notes (not published)
+/handoff/
