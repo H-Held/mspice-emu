@@ -1,10 +1,10 @@
 # 001 - Rust base
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (new workspace, small API, strict licences)
 - Task: E0 (preparation only, E0 stays open)
 - Requested by: Henry
-- Locked by: none (no lock: the remote has no branches yet)
+- Locked by: none
 - Base: dev
 - Branch: ticket/001-rust-base
 - Merge into: dev
