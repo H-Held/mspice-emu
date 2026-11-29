@@ -1,6 +1,8 @@
 # CLAUDE.md
 
 @AGENTS.md
+@docs/WORKFLOW.md
 
-Before working, also read `handoff/` (local notes from earlier sessions, not
-committed) if it exists.
+Local notes from earlier sessions may exist in `handoff/` (not committed). Read
+them if they exist, leave them untouched. Current state: tickets and
+`PROGRESS.md`.
