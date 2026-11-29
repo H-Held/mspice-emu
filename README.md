@@ -35,4 +35,5 @@ provided without warranty; the authors accept no liability for its use.
 ## Contributing
 
 Same rules as MSpice: positive and negative tests for every change, English,
-commits signed off with `git commit -s`. See [AGENTS.md](AGENTS.md).
+commits signed off with `git commit -s`. See [AGENTS.md](AGENTS.md), [workflow](docs/WORKFLOW.md),
+[product plan](docs/PRODUCT_PLAN.md), [tickets](tickets/README.md).
