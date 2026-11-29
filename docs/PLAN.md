@@ -4,6 +4,10 @@ mspice-emu runs microcontroller firmware in emulators and couples it to the
 MSpice circuit simulator. MSpice computes the circuit, the emulator executes
 the firmware, and both exchange pin events over an open protocol.
 
+Backlog of this repository. Work runs through [tickets](../tickets/README.md),
+for example `Task: E0`. Overall plan and order:
+[PRODUCT_PLAN.md](PRODUCT_PLAN.md).
+
 This repository exists separately from MSpice because the emulators it builds
 on are GPL-licensed. Running them as separate processes keeps MSpice under its
 own licence.
@@ -90,9 +94,19 @@ repository. Nothing under ST's SLA0044 is committed.
 
 ## Stages
 
-Work starts after the MSpice Rust migration (MSpice RST-04) and the MSpice
-tasks ENG-09 (event-driven gates) and ENG-11 (stepwise engine). The protocol
-(E0) can be designed earlier.
+Allowed now: the Rust base (emu#001, no network protocol) and the protocol
+draft (MSpice#004, no code). All other feature work waits for the Rust takeover
+(MSpice#002). E1 to E3 also need E0 and the MSpice tasks ENG-09 (event-driven
+gates), ENG-11 (stepwise engine) and SIL-01.
+
+Languages: Rust for bridge and CLI, a C ABI for QEMU devices (D6). `bridge/`
+and `cli/` are GPL-2.0-or-later. Crates available only under Apache-2.0 are
+blocked, because QEMU also contains GPL-2.0-only parts. So no `ciborium`.
+Candidate for E0: `cbor4ii` (MIT). simavr code (GPL-3.0) runs as its own
+program and is never linked with QEMU.
+
+New microcontroller: one entry in the target list plus one emulator adapter.
+Studio reads the available targets from emu.
 
 | Stage | Content | Acceptance |
 |---|---|---|
