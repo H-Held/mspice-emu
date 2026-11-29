@@ -4,7 +4,8 @@ Firmware-in-the-loop for [MSpice](https://github.com/H-Held/MSpice): runs
 microcontroller firmware (ESP32, AVR, STM32) in emulators and couples it to
 the circuit simulation over an open protocol.
 
-> Status: planning. Nothing here works yet. See [docs/PLAN.md](docs/PLAN.md).
+> Status: early. Target list and a scripted test microcontroller work. No
+> emulator and no protocol yet. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Why a separate repository
 
@@ -17,7 +18,8 @@ developed in separate repositories.
 
 | Folder | Content | Licence |
 |---|---|---|
-| [bridge/](bridge/) | Protocol encoding, transport, time bookkeeping | GPL-2.0-or-later |
+| [bridge/](bridge/) | Target list, adapter interface, scripted test microcontroller. Later: protocol encoding, transport | GPL-2.0-or-later |
+| [cli/](cli/) | Command line tool `mspice-emu` | GPL-2.0-or-later |
 | [qemu/](qemu/) | Device hooks for the Espressif QEMU fork (ESP32) | GPL-2.0-or-later |
 | [simavr/](simavr/) | Bridge program for simavr (AVR) | GPL-3.0-or-later |
 | [renode/](renode/) | Renode platforms and endpoint (STM32) | GPL-2.0-or-later |

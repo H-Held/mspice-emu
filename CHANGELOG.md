@@ -8,3 +8,5 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 ### Added
 
 - Shared agent workflow, product plan, ticket and decision system. (Z)
+- Rust workspace: target list, adapter interface, scripted test
+  microcontroller, `mspice-emu list-targets` and `demo`. (Y)

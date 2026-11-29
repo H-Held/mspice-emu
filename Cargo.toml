@@ -1,0 +1,19 @@
+[workspace]
+members = ["bridge", "cli"]
+resolver = "3"
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "GPL-2.0-or-later"
+repository = "https://github.com/H-Held/mspice-emu"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

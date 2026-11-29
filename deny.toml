@@ -1,0 +1,28 @@
+# Protected file. Changes need Henry's decision, see docs/WORKFLOW.md.
+# No Apache-2.0: QEMU also contains GPL-2.0-only code. "MIT OR Apache-2.0" passes
+# because of MIT.
+
+[graph]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+allow = [
+    "GPL-2.0-or-later",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+]
+unused-allowed-license = "allow"
+
+[bans]
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
