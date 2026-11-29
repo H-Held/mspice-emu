@@ -81,6 +81,7 @@ and for tests that are easy to read.
 | Folder | Content | Licence |
 |---|---|---|
 | `bridge/` | Shared library: protocol encoding, transport, time bookkeeping | GPL-2.0-or-later (needed by qemu/) |
+| `cli/` | Command line tool `mspice-emu` | GPL-2.0-or-later |
 | `qemu/` | Patches and device models for the Espressif QEMU fork (GPIO, LEDC/MCPWM, RMT, ADC, UART hooks); the fork itself is a git submodule or a fork repository | GPL-2.0-or-later |
 | `simavr/` | Bridge program linking simavr (GPIO, timers/PWM, ADC, UART) | GPL-3.0-or-later |
 | `renode/` | Renode platform and peripheral descriptions for STM32 and an endpoint plugin | GPL-2.0-or-later here for uniformity (Renode itself is MIT) |

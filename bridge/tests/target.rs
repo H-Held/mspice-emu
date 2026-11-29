@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 The MSpice Authors
+
+use mspice_emu_bridge::{SimTime, Stop, TARGETS, find_target, start};
+
+#[test]
+fn lists_one_available_and_four_planned_targets() {
+    let list: Vec<_> = TARGETS.iter().map(|t| (t.id, t.is_available())).collect();
+    assert_eq!(
+        list,
+        [
+            ("scripted", true),
+            ("esp32s3", false),
+            ("atmega328p", false),
+            ("stm32f4", false),
+            ("stm32g0", false),
+        ]
+    );
+}
+
+#[test]
+fn finds_planned_target_by_id() {
+    let target = find_target("atmega328p").unwrap();
+    assert_eq!((target.name, target.emulator), ("ATmega328P", "simavr"));
+}
+
+#[test]
+fn starts_every_available_target() {
+    let available: Vec<_> = TARGETS.iter().filter(|t| t.is_available()).collect();
+    assert_eq!(available.len(), 1);
+    for target in available {
+        let mut adapter = start(target.id).unwrap();
+        assert!(!adapter.pins().is_empty(), "{}", target.id);
+        assert_eq!(adapter.now(), SimTime::default(), "{}", target.id);
+        assert!(matches!(
+            adapter.advance(SimTime::from_ps(u64::MAX)),
+            Ok(Stop::Event(_))
+        ));
+    }
+}
+
+#[test]
+fn rejects_unknown_target() {
+    for error in [
+        find_target("nope").err().unwrap(),
+        start("nope").err().unwrap(),
+    ] {
+        assert_eq!(error.code(), "EMU001");
+        assert_eq!(error.to_string(), "unknown target 'nope'");
+    }
+}
+
+#[test]
+fn rejects_start_of_every_planned_target() {
+    let planned: Vec<_> = TARGETS.iter().filter(|t| !t.is_available()).collect();
+    assert_eq!(planned.len(), 4);
+    for target in planned {
+        let error = start(target.id).err().unwrap();
+        assert_eq!(error.code(), "EMU002");
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "target '{}' is planned and cannot be started yet",
+                target.id
+            )
+        );
+    }
+}

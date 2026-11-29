@@ -10,3 +10,4 @@
 *.log
 # Internal handoff notes (not published)
 /handoff/
+/target/

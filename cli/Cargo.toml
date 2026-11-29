@@ -1,0 +1,15 @@
+[package]
+name = "mspice-emu"
+description = "Command line tool of mspice-emu"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+mspice-emu-bridge = { path = "../bridge", version = "0.0.0" }
+
+[lints]
+workspace = true
