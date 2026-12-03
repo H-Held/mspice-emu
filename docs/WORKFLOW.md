@@ -59,7 +59,7 @@ session. For files the person must say so explicitly.
 |---|---|---|
 | `main` | Stable state, version tags | Only Henry, or his AI on his explicit order |
 | `dev` | Integration. Only valid place for tickets, locks, decisions | Team members with write access and their AIs |
-| `rust` (MSpice only) | Rust rewrite until MSpice#002 is done | Team members with write access and their AIs |
+| `rust` (MSpice only) | Former Rust rewrite, merged into `dev` and `main` on 2026-11-30. `rust` takes no new work | Nobody. Only Henry may delete it |
 | `ticket/NNN-slug` | One ticket | Lock holder |
 | `ticket/NNN-slug--part` | Part of a ticket. `--`, because Git cannot store `ticket/NNN-slug/part` next to `ticket/NNN-slug` | Lock holder and helpers |
 
@@ -289,9 +289,7 @@ do not ask about them. They do not belong in the public repositories.
 
 - A change needs Henry's order or a file in `decisions/closed/`. The commit
   names it with the trailer `Decision: <file or "Henry, YYYY-MM-DD">`.
-- **Rust rewrite exception:** work on MSpice#001 may change these files, except
-  licence files. It may not widen licence permissions. Henry's AI shows him
-  these changes before MSpice#002.
+- **Rust rewrite exception:** ended with the merge on 2026-11-30.
 - **Follow-up check:** Henry's AI shows him changes to these files since the
   last check. It stores the last checked commit per repository locally.
   Changes without permission become a question in `decisions/open/`.
