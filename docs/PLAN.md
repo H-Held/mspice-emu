@@ -21,6 +21,7 @@ MSpice (Apache-2.0 + Commons Clause)        mspice-emu (GPL)
 | protocol client         |   protocol   | qemu/     ESP32 (Espressif) |
 | docs/protocol/ (spec)   |              | simavr/   AVR / ATmega      |
 +-------------------------+              | renode/   STM32             |
+                                         | fpga/     RTL (Verilator)   |
                                          | examples/ test firmware     |
                                          +-----------------------------+
 ```
@@ -85,20 +86,53 @@ and for tests that are easy to read.
 | `qemu/` | Patches and device models for the Espressif QEMU fork (GPIO, LEDC/MCPWM, RMT, ADC, UART hooks); the fork itself is a git submodule or a fork repository | GPL-2.0-or-later |
 | `simavr/` | Bridge program linking simavr (GPIO, timers/PWM, ADC, UART) | GPL-3.0-or-later |
 | `renode/` | Renode platform and peripheral descriptions for STM32 and an endpoint plugin | GPL-2.0-or-later here for uniformity (Renode itself is MIT) |
-| `examples/` | Test firmware: blink, PWM fan with tach, addressable LED over RMT, ADC read, UART echo | GPL-2.0-or-later |
+| `fpga/` | Later (E7): driver program for Verilator models of RTL designs (own adapter, own process) | GPL-2.0-or-later |
+| `examples/` | Test firmware: blink, PWM fan with tach, addressable LED over RMT, ADC read, UART echo; small RTL designs | GPL-2.0-or-later |
+| `scripts/` | `fetch.sh`/`fetch.ps1` (pinned SHA-256 downloads), per-target fetch and build scripts | GPL-2.0-or-later |
+| `tools/hygiene/` | Licence hygiene check `mspice-emu-hygiene` | GPL-2.0-or-later |
 
-ROM files: ESP32 ROM ELFs (Apache-2.0, esp-rom-elfs) may be redistributed;
-everything else that is not clearly redistributable is downloaded by a script,
-never committed. Vendor SDKs (ESP-IDF, CMSIS, STM32 HAL/LL, avr-libc) are used
-as build dependencies of the example firmware only, never copied into this
-repository. Nothing under ST's SLA0044 is committed.
+ROM files and SDKs: nothing is committed. ROM images, vendor SDKs (ESP-IDF,
+CMSIS, STM32 HAL/LL, avr-libc) and emulator sources are downloaded by a script
+with a pinned version and SHA-256 into `downloads/` (not tracked). They are
+build or run dependencies only, never copied into this repository. Nothing
+under ST's SLA0044 is committed or fetched; STM32 examples use own register
+definitions. An exception needs Henry's decision and an entry in
+`.hygiene-allow`. Earlier text allowed committing esp-rom-elfs (Apache-2.0);
+dropped: Apache-2.0 data next to GPL-2.0-only parts needs a legal check first.
+
+## Licences and hygiene
+
+Checked by `mspice-emu-hygiene` (EMU-05) in every `cargo test`. Rules: no
+binary or archive files, no files over 1 MiB, no vendor SDK directories, no
+SLA0044 marker, SPDX header per folder, no simavr (GPL-3.0) code outside
+`simavr/`, downloads only through `scripts/fetch.sh`. Not legal advice.
+`verify` = not yet confirmed by a human against the upstream licence text.
+
+| Program | Licence | Used as | Note |
+|---|---|---|---|
+| QEMU (Espressif fork) | GPL-2.0, per file `verify` (some files GPL-2.0-only) | child process, patches in `qemu/` | patches stay GPL-2.0 compatible |
+| simavr | GPL-3.0-or-later `verify` | linked only in `simavr/` program | never linked with QEMU code |
+| Renode | MIT, third-party parts `verify` | child process, plugin in `renode/` | |
+| Verilator | LGPL-3.0-only OR Artistic-2.0 `verify` | child process; runtime linked into the `fpga/` driver | use the Artistic-2.0 route, GPL-2.0 compatibility `verify`; generated code `verify` |
+| Icarus Verilog | GPL-2.0-or-later `verify`; VPI headers `verify` | possible later adapter | not used yet |
+| avr-gcc, avr-libc | GPL-3.0 with runtime exception `verify`; modified BSD `verify` | toolchain for examples | downloaded |
+| Arm embedded toolchain, newlib | GPL with runtime exception `verify`; BSD-style `verify` | toolchain for examples | downloaded |
+| ESP-IDF, esp-rom-elfs | Apache-2.0 `verify` | build and run dependency | downloaded, never committed |
+| ST packages (STM32Cube, HAL, CMSIS device) | SLA0044 or BSD-3-Clause/Apache-2.0, depends on the package `verify` | not used | own register headers instead |
+| FPGA vendor libraries and IP (unisims, altera_mf, encrypted `.vp`, bitstreams) | proprietary | never | portable RTL only |
+
+Patents: none known for the open formats used (ELF, Intel HEX, Verilog,
+CBOR RFC 8949). No patent search was done `verify`.
 
 ## Stages
 
-Allowed now: the Rust base (emu#001, no network protocol) and the protocol
-draft (MSpice#004, no code). All other feature work waits for the Rust takeover
-(MSpice#002). E1 to E3 also need E0 and the MSpice tasks ENG-09 (event-driven
-gates), ENG-11 (stepwise engine) and SIL-01.
+State 2026-12-03: the Rust base (emu#001) and the Rust takeover (MSpice#002)
+are done. Tickets: [board](../tickets/BOARD.md). The protocol draft
+(MSpice#004) unlocks emu#003 (version info) and emu#004 (E0 endpoint). The
+emulator tickets (emu#005 to #008) follow emu#004 and emu#002 (hygiene). They
+are tested against the emu#004 test client. Full co-simulation with MSpice also
+needs the MSpice tasks ENG-09 (event-driven gates), ENG-11 (stepwise engine)
+and SIL-01.
 
 Languages: Rust for bridge and CLI, a C ABI for QEMU devices (D6). `bridge/`
 and `cli/` are GPL-2.0-or-later. Crates available only under Apache-2.0 are
@@ -118,6 +152,16 @@ Studio reads the available targets from emu.
 | E4 Checkpoints | `checkpoint`/`restore` on all three targets | Run with restore equals uninterrupted run (bit-identical event list) |
 | E5 Speed | Event batching, emulator running ahead with rollback | Firmware-in-the-loop run of 1 s at least 100x faster than a full-circuit transistor-level run of the same circuit (MSpice benchmark) |
 | E6 HIL | Endpoint firmware for a USB adapter board | Same conformance tests as E0 pass against hardware |
+| E7 FPGA / RTL | Adapter `rtl-verilator`: portable Verilog design plus pin file, simulated by Verilator as its own process; Icarus Verilog (event-driven, 4-state) as possible second adapter. No vendor tools, IP or bitstreams | Example RTL blink: output edges at exact multiples of the clock period (0 ps error); unknown port, wide port, vendor primitive and non-integer half period give exact errors |
+
+Tickets per stage: E0 emu#004 (also emu#003 version info), E1 emu#005,
+E2 emu#006 (base, GPIO, LEDC, UART; RMT/MCPWM/PCNT/ADC stay EMU-01 to 04),
+E3 emu#007, E7 emu#008. Cross-cutting: EMU-05 emu#002 (licence hygiene),
+EMU-06 emu#003 (version info).
+
+Order: E7 needs only E0, not E1 to E3. Timing accuracy differs: simavr is
+cycle exact, QEMU and Renode count instructions, so E2 and E3 limits are in
+microseconds or timer ticks, not CPU cycles (measure first).
 
 ## Origin
 
@@ -182,6 +226,21 @@ build counts as a failed test, not as skipped.
 - **Tests.** Negative: channel without mapped node is reported; input above
   the range saturates and is flagged.
 - **Depends on.** MSpice SIL-01; stage E2.
+
+### EMU-05 Licence hygiene check
+
+- **Goal.** No vendor SDK, ROM, blob or unclear licence in the repository, and
+  no GPL mixing.
+- **Acceptance.** Ticket emu#002: every rule has a positive and a negative
+  case with exact error text; the repository passes; runs in `cargo test`.
+- **Depends on.** none.
+
+### EMU-06 Version info for compatibility checks
+
+- **Goal.** Studio compares emu and protocol version without a handshake.
+- **Acceptance.** Ticket emu#003: `mspice-emu --version --json` prints name,
+  version and protocol range; wrong arguments give `EMU006`.
+- **Depends on.** MSpice#004.
 
 ## Tests
 
