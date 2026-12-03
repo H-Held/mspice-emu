@@ -179,7 +179,39 @@ every push, check your own lock.
   commit on `dev` does the rest: archive with `rd.md`, `eval.md` and
   `SUMMARY.md`, index, board, lock removal.
 - **Administrative commits** (only `tickets/` or `decisions/`) need no test run.
-- **After every merge:** check which waiting tickets can start now.
+- **After every merge:** check which waiting tickets can start now, and whether
+  a cleanup ticket is due. See [Cleanup ticket](#cleanup-ticket).
+
+## Cleanup ticket
+
+Every 5 merged tickets: one cleanup ticket. Review first, then refactor, then
+clean up code and tests. No behaviour change.
+
+- **Count:** rows in `tickets/archive/INDEX.md` after the last cleanup ticket.
+  Cleanup tickets do not count.
+- **Create:** whoever merges the 5th ticket, in an administrative commit on
+  `dev`. First check that no cleanup ticket is open on `dev`. Copy
+  `tickets/_template/cleanup/` to `tickets/NNN-cleanup/`, list the 5 tickets
+  under `Related`, status `ready`, board row in the same commit.
+- **Priority:** the next free agent takes it before new feature tickets.
+  Running tickets go on.
+- **Scope:** code of the 5 tickets and code they touch. Skip files in `Affected
+  areas` of locked tickets. List skipped files in `SUMMARY.md` for the next
+  cleanup.
+- **Order:** 1. review, findings list in `PROGRESS.md`. 2. refactor only listed
+  findings. 3. clean up tests. 4. full test run.
+- **Bugs found:** not fixed here, because a fix changes behaviour. New ticket
+  with positive and negative tests. Link it in `SUMMARY.md`.
+- **Tests:** merging or removing a test is a test change. All of
+  [Test manipulation is forbidden](#test-manipulation-is-forbidden) applies:
+  only if another test checks exactly the same, evidence names that test,
+  record in all five places. Never change expected values, tolerances or golden
+  data.
+- **Never:** new features, changes to public API, CLI, error codes, error
+  messages, file formats, dependencies or protected files. Forks (eda): only
+  own changes listed in `PATCHES.md`, never upstream code.
+- **No findings:** allowed. `SUMMARY.md` says so. Ticket merges without code
+  change.
 
 ## Assume or ask Henry
 

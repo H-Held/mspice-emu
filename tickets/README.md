@@ -16,6 +16,7 @@ Format for all MSpice repositories. Rules for locks, progress, merge and tests:
 | `archive/NNN-slug/` | `rd.md`, `eval.md`, `SUMMARY.md` after merge |
 | [archive/INDEX.md](archive/INDEX.md) | List of all archived tickets |
 | [_template/](_template/) | Templates for all files above |
+| [_template/cleanup/](_template/cleanup/) | Fixed cleanup ticket, due every 5 merged tickets. See WORKFLOW.md, "Cleanup ticket" |
 
 Backlog: `docs/TASKS.md` (MSpice), `docs/PLAN.md` (emu, studio). A ticket links
 to it, for example `Task: SIL-00`.
