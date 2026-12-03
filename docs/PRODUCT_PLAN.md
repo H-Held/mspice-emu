@@ -12,7 +12,7 @@ simulates different microcontrollers. Together they are the product.
 | Part | Job | Language | Connection | Licence |
 |---|---|---|---|---|
 | MSpice | Computes circuits, is the time master. Contains library and CLI | Rust | - | Apache-2.0 + Commons Clause |
-| mspice-studio | GUI for circuit simulation, oscilloscope, parts, tests, firmware | Rust, `egui`/`eframe` with `wgpu` | MSpice as crate. Long or remote runs by JSON-RPC. emu as its own process | like MSpice |
+| mspice-studio | GUI for circuit simulation, oscilloscope, parts, tests, firmware | Rust, `egui`/`eframe` with `wgpu` | MSpice CLI as its own process (Henry, 2026-12-03). Remote runs by JSON-RPC later. emu as its own process | like MSpice |
 | mspice-emu | Runs firmware for ESP32 (QEMU), AVR (simavr), STM32 (Renode). Later FPGA/RTL (Verilator, stage E7) | Rust for bridge and CLI. Emulator adapters in the emulator's language. QEMU devices: C, with Rust through a C ABI | Only the SIL-00 protocol over a socket | GPL, depends on the folder |
 | mspice-eda | Optional KiCad fork | C++ | IPC with `mspice-kicad` | GPLv3 |
 | `mspice-kicad` | Connects KiCad and MSpice. Later MCP and AI chat. Repository does not exist yet (D3) | Rust | IPC and JSON-RPC | Proposal: like MSpice (D3) |
@@ -68,9 +68,10 @@ UART are visible.
   components. Each with a fixed version and SHA-256.
 - The eda repository contains no MSpice source code, no submodule and no MSpice
   binaries.
-- Every part is its own package. The common installer offers each optional
-  part by checkbox, for example MSpice from the eda installer (Henry,
-  2026-12-03).
+- Every part is its own package. The main installer (MSpice and Studio) is
+  outside mspice-eda and offers the optional parts by checkbox.
+  `mspice-eda/installer/` is only the installer of the optional KiCad fork
+  (Henry, 2026-12-03).
 - Every part checks the versions of the parts it connects to and names an
   incompatibility in plain words (Henry, 2026-12-03). Rules:
   [VERSIONING.md](https://github.com/H-Held/MSpice/blob/dev/docs/VERSIONING.md).
