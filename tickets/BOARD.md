@@ -5,7 +5,7 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 002 | Licence hygiene check and pinned downloads | ready | medium | none | dev | none |
+| 002 | Licence hygiene check and pinned downloads | in-progress | medium | DennisPockrandt | dev | none |
 | 003 | Version info for compatibility checks | ready | easy | none | dev | MSpice#004 (done) |
 | 004 | E0 protocol endpoint in bridge | ready | hard | none | dev | MSpice#004 (done) |
 | 005 | E1 AVR target (ATmega328P, Arduino Uno) with simavr | blocked | hard | none | dev | emu#004, emu#002 |
@@ -15,7 +15,7 @@ counts.
 
 ## Can start now
 
-- 002 Licence hygiene check and pinned downloads (ready).
+- 002 Licence hygiene check and pinned downloads (in progress).
 - 003, 004: MSpice#004 merged on MSpice `dev` on 2026-12-07
   (`docs/protocol/DRAFT.md`, protocol version 0).
 
