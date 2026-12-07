@@ -3,3 +3,4 @@
 | # | Title | Result | Date | Target | Link |
 |---|---|---|---|---|---|
 | 001 | Rust base | done | 2026-11-29 | dev | [001](001-rust-base/SUMMARY.md) |
+| 002 | Licence hygiene check and pinned downloads | done | 2026-12-07 | dev | [002](002-licence-hygiene/SUMMARY.md) |

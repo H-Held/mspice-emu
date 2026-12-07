@@ -1,10 +1,10 @@
 # 002 - Licence hygiene check and pinned downloads
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (many small rules, std only, fixtures built at test time, no hardware)
 - Task: EMU-05
 - Requested by: Henry
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/002-licence-hygiene
 - Merge into: dev
