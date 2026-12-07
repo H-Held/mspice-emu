@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::io::Write;
 
-use mspice_emu_bridge::{Error, SimTime, Stop, TARGETS, start};
+use mspice_emu_bridge::{EMU_VERSION, Error, SimTime, Stop, TARGETS, start, version_json};
 
 const HELP: &str = "\
 Usage: mspice-emu <command>
@@ -16,7 +16,7 @@ Commands:
 
 Options:
   --help                 Show this help
-  --version              Show the version
+  --version [--json]     Show the version; --json: name, version and protocol range as JSON
 ";
 
 const DEMO_END: SimTime = SimTime::from_ps(3_000_000);
@@ -80,7 +80,11 @@ pub fn run(args: impl Iterator<Item = OsString>, out: &mut impl Write) -> Result
     match args.as_slice() {
         [] => Err(CliError::Arguments("missing command".to_string())),
         ["--help"] => Ok(out.write_all(HELP.as_bytes())?),
-        ["--version"] => Ok(writeln!(out, "mspice-emu {}", env!("CARGO_PKG_VERSION"))?),
+        ["--version"] => Ok(writeln!(out, "mspice-emu {EMU_VERSION}")?),
+        ["--version", "--json"] => Ok(writeln!(out, "{}", version_json())?),
+        ["--version", "--json", extra, ..] => Err(CliError::Arguments(format!(
+            "unexpected argument '{extra}'"
+        ))),
         ["list-targets"] => list_targets(out),
         ["demo"] => demo("scripted", out),
         ["demo", "--target"] => Err(CliError::Arguments(

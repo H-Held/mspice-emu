@@ -84,7 +84,7 @@ fn help_shows_every_command() {
                 \n\
                 Options:\n\
                 \x20 --help                 Show this help\n\
-                \x20 --version              Show the version\n";
+                \x20 --version [--json]     Show the version; --json: name, version and protocol range as JSON\n";
     assert_ok(&["--help"], help);
 }
 
@@ -124,4 +124,93 @@ fn rejects_wrong_arguments() {
             &format!("error EMU006: {reason}; see 'mspice-emu --help'\n"),
         );
     }
+}
+
+fn version_json_line() -> String {
+    format!(
+        "{{\"name\":\"mspice-emu\",\"version\":\"{}\",\"protocol\":{{\"min\":0,\"max\":0}}}}\n",
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+#[test]
+fn version_json_prints_one_line() {
+    let line = version_json_line();
+    assert_ok(&["--version", "--json"], &line);
+    // Deterministic.
+    assert_ok(&["--version", "--json"], &line);
+    assert_ok(
+        &["--version"],
+        &format!("mspice-emu {}\n", env!("CARGO_PKG_VERSION")),
+    );
+}
+
+#[test]
+fn version_json_keys_in_contract_order() {
+    let output = run(&["--version", "--json"]);
+    let json = String::from_utf8(output.stdout).unwrap();
+    let mut position = 0;
+    for key in ["name", "version", "protocol", "min", "max"] {
+        match json[position..].find(&format!("\"{key}\":")) {
+            Some(found) => position += found + key.len() + 3,
+            None => panic!("key '{key}' missing or out of order in {json}"),
+        }
+    }
+    assert!(
+        json.ends_with("}}\n") && json.lines().count() == 1,
+        "{json}"
+    );
+}
+
+#[test]
+fn version_json_matches_cli_readme_example() {
+    let readme = include_str!("../README.md");
+    let example = readme
+        .split("```json\n")
+        .nth(1)
+        .and_then(|rest| rest.split("```").next())
+        .unwrap();
+    let expected = version_json_line();
+    assert_eq!(
+        example, expected,
+        "cli/README.md example differs from `mspice-emu --version --json`"
+    );
+}
+
+#[test]
+fn version_json_rejects_wrong_arguments() {
+    let cases: [(&[&str], &str); 4] = [
+        (&["--version", "--yaml"], "unexpected argument '--yaml'"),
+        (&["--json"], "unknown command '--json'"),
+        (&["--json", "--version"], "unknown command '--json'"),
+        (&["--version", "--json", "x"], "unexpected argument 'x'"),
+    ];
+    for (args, reason) in cases {
+        assert_error(
+            args,
+            2,
+            &format!("error EMU006: {reason}; see 'mspice-emu --help'\n"),
+        );
+    }
+}
+
+#[test]
+fn version_json_rejects_closed_stdout() {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+        .args(["--version", "--json"])
+        .stdin(Stdio::null())
+        .stdout(writer)
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        stderr.starts_with("error EMU007: cannot write output: ") && stderr.ends_with('\n'),
+        "{stderr}"
+    );
+    assert_eq!(stderr.lines().count(), 1, "{stderr}");
+    assert!(!stderr.contains("panicked"), "{stderr}");
+    assert_eq!(output.status.code(), Some(1));
 }

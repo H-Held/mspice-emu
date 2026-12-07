@@ -13,3 +13,5 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Licence hygiene check `mspice-emu-hygiene` (HYG001 to HYG009) in every
   `cargo test`; `scripts/fetch.sh` and `scripts/fetch.ps1` for downloads with
   pinned SHA-256; external programs table in `THIRD_PARTY.md`. (Z)
+- `mspice-emu --version --json` (name, version, protocol range) and README
+  compatibility table, checked by tests. (Y)
