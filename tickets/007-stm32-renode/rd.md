@@ -1,6 +1,6 @@
 # 007 - E3 STM32 targets (F4 and G0) with Renode
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (Renode runtime, C# endpoint plugin, two chips, no ST code allowed)
 - Task: E3
 - Requested by: Henry
