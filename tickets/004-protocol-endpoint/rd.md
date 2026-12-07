@@ -1,6 +1,6 @@
 # 004 - E0 protocol endpoint in bridge
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (wire format, three transports, time rules, no-hang guarantees)
 - Task: E0 (reference endpoint; conformance suite and final protocol stay with MSpice SIL-00)
 - Requested by: Henry

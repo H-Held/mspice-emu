@@ -1,6 +1,6 @@
 # 003 - Version info for compatibility checks
 
-- Status: blocked
+- Status: ready
 - Difficulty: easy (one flag, three constants, one README table)
 - Task: EMU-06
 - Requested by: Henry
