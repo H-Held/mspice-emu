@@ -12,10 +12,10 @@ pub enum Stop {
     Event(PinEvent),
 }
 
-/// Common interface of all emulators.
+/// Common interface of all emulators. `Send`: a session runs in its own thread.
 ///
 /// An error leaves the state unchanged.
-pub trait Adapter {
+pub trait Adapter: Send {
     /// Names of all pins.
     fn pins(&self) -> &[String];
 

@@ -5,7 +5,22 @@ Command line tool `mspice-emu`. Licence: GPL-2.0-or-later.
 ```sh
 cargo run --release --locked -p mspice-emu -- list-targets
 cargo run --release --locked -p mspice-emu -- demo
+cargo run --release --locked -p mspice-emu -- serve --target scripted --encoding json
 ```
+
+## serve
+
+`mspice-emu serve --target <id> [--listen <address>] [--encoding cbor|json]`
+serves one engine over the draft protocol (MSpice `docs/protocol/DRAFT.md`,
+version 0), then exits.
+
+- Address: `tcp:127.0.0.1:<port>`, `tcp:[::1]:<port>` (loopback only),
+  `unix:<path>` (not Windows), `pipe:<name>` (Windows, `\\.\pipe\<name>`).
+  Default `tcp:127.0.0.1:0` (free port). Encoding default: `cbor`.
+- Stdout: one line `listening on <address>` with the bound address.
+- Exit 0 after `bye` `done`. Exit 1 with `error <Pxxxx>: <text>` on a
+  protocol error (sent or received), `EMU027` if the client closes without
+  `bye`.
 
 ## Version as JSON (contract for mspice-studio)
 
@@ -34,3 +49,12 @@ planned.
 | `EMU005` | Invalid script | 1 |
 | `EMU006` | Wrong arguments | 2 |
 | `EMU007` | Output cannot be written | 1 |
+| `EMU008` | Target needs a downloaded file that is missing | 1 |
+| `EMU009` | Emulator program cannot be started | 1 |
+| `EMU010` | Emulator program exited before the handshake | 1 |
+| `EMU027` | Client closed the connection without `bye` | 1 |
+| `P0001` to `P0013` | Protocol error (texts: MSpice `docs/protocol/DRAFT.md`) | 1 |
+
+`EMU006` also covers listen addresses: `listen address '<addr>' is not a
+loopback address`, `cannot listen on '<address>': <os error>` (exit 2).
+Reserved: `EMU011` to `EMU026` for emu#005 to emu#008.

@@ -59,6 +59,10 @@ endpoint instead of an emulator (later stage).
 
 ## Message set (draft, to be fixed in MSpice SIL-00)
 
+> Moved: the binding message set is MSpice `docs/protocol/DRAFT.md`
+> (protocol 0, implemented in `bridge/src/protocol/`, emu#004). The table
+> below is the original sketch.
+
 | Message | Direction | Content |
 |---|---|---|
 | `hello` | both | protocol version, target, capabilities |
