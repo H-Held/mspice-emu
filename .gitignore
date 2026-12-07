@@ -11,3 +11,5 @@
 # Internal handoff notes (not published)
 /handoff/
 /target/
+# Pinned downloads (scripts/fetch.sh), never committed
+/downloads/

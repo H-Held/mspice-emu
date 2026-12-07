@@ -1,0 +1,6 @@
+# Licence markers that must not appear in text files of this repository.
+# One marker per line, compared case-insensitively. Lines with '#' are comments.
+# Checked by mspice-emu-hygiene (HYG003). Docs (*.md) may name them.
+SLA0044
+Ultimate Liberty
+Proprietary and Confidential

@@ -12,3 +12,7 @@ dependencies = [
 [[package]]
 name = "mspice-emu-bridge"
 version = "0.0.0"
+
+[[package]]
+name = "mspice-emu-hygiene"
+version = "0.0.0"

@@ -10,3 +10,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Shared agent workflow, product plan, ticket and decision system. (Z)
 - Rust workspace: target list, adapter interface, scripted test
   microcontroller, `mspice-emu list-targets` and `demo`. (Y)
+- Licence hygiene check `mspice-emu-hygiene` (HYG001 to HYG009) in every
+  `cargo test`; `scripts/fetch.sh` and `scripts/fetch.ps1` for downloads with
+  pinned SHA-256; external programs table in `THIRD_PARTY.md`. (Z)
