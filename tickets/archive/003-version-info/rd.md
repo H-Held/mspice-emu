@@ -1,10 +1,10 @@
 # 003 - Version info for compatibility checks
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one flag, three constants, one README table)
 - Task: EMU-06
 - Requested by: Henry
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/003-version-info
 - Merge into: dev
