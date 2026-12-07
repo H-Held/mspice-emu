@@ -30,6 +30,16 @@ developed in separate repositories.
 The protocol specification lives in the MSpice repository so that other
 emulators and hardware adapters can implement it under any licence.
 
+## Compatibility
+
+Protocol versions this release speaks (MSpice `docs/VERSIONING.md`). Protocol
+0 is the draft in MSpice `docs/protocol/DRAFT.md`. Machine-readable:
+`mspice-emu --version --json`.
+
+| mspice-emu | protocol |
+|---|---|
+| 0.0.0 | 0 |
+
 ## Licence
 
 GPL-2.0-or-later (see [LICENSE](LICENSE)), except `simavr/`, which is

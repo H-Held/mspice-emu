@@ -5,7 +5,6 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 003 | Version info for compatibility checks | in-progress | easy | DennisPockrandt | dev | MSpice#004 (done) |
 | 004 | E0 protocol endpoint in bridge | ready | hard | none | dev | MSpice#004 (done) |
 | 005 | E1 AVR target (ATmega328P, Arduino Uno) with simavr | blocked | hard | none | dev | emu#004 (emu#002 done) |
 | 006 | E2 ESP32-S3 target with QEMU: base, GPIO, LEDC, UART | blocked | expert | none | dev | emu#004 (emu#002 done) |
@@ -14,7 +13,7 @@ counts.
 
 ## Can start now
 
-- 003, 004: MSpice#004 merged on MSpice `dev` on 2026-12-07
+- 004: MSpice#004 merged on MSpice `dev` on 2026-12-07
   (`docs/protocol/DRAFT.md`, protocol version 0).
 
 ## Waiting (and why)
