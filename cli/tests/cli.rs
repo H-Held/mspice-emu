@@ -81,6 +81,10 @@ fn help_shows_every_command() {
                 Commands:\n\
                 \x20 list-targets           Show all targets and their status\n\
                 \x20 demo [--target <id>]   Run a demo and print its pin events (default: scripted)\n\
+                \x20 serve --target <id> [--listen <address>] [--encoding cbor|json]\n\
+                \x20                        Serve one engine over the draft protocol (MSpice docs/protocol/DRAFT.md)\n\
+                \x20                        address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),\n\
+                \x20                        tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)\n\
                 \n\
                 Options:\n\
                 \x20 --help                 Show this help\n\

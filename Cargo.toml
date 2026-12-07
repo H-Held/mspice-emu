@@ -11,7 +11,7 @@ repository = "https://github.com/H-Held/mspice-emu"
 publish = false
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 unwrap_used = "deny"

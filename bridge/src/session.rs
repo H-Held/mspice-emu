@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 The MSpice Authors
+
+//! One endpoint session over one connection, with the timeouts of DRAFT.md
+//! section 3.3. Every read has a deadline while a message is due; nothing
+//! hangs.
+
+use std::io::{self, Read};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::Error;
+use crate::protocol::{
+    Encoding, Endpoint, Failure, FrameBuffer, Message, Outcome, ProtocolError, Role, State, decode,
+    encode,
+};
+use crate::transport::{Connection, Listener};
+
+/// `T_HELLO` in ms.
+pub const T_HELLO: u64 = 5000;
+/// `T_FRAME` in ms.
+pub const T_FRAME: u64 = 1000;
+/// `T_BYE` in ms.
+pub const T_BYE: u64 = 1000;
+
+/// How a session ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SessionEnd {
+    /// Engine sent `bye` `done`.
+    Done,
+    /// Engine sent `bye` `error`.
+    PeerError { code: String, text: String },
+    /// This endpoint found a protocol error and sent `bye`.
+    Sent(ProtocolError),
+    /// Connection lost without `bye` (`EMU027`).
+    Lost,
+    /// Emulator error; closed without `bye`.
+    Adapter(Error),
+}
+
+enum Chunk {
+    Data(Vec<u8>),
+    End,
+}
+
+fn spawn_reader(mut reader: Box<dyn Read + Send>) -> Receiver<Chunk> {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let mut buffer = vec![0u8; 65_536];
+        loop {
+            match reader.read(&mut buffer) {
+                Ok(0) | Err(_) => {
+                    let _ = sender.send(Chunk::End);
+                    return;
+                }
+                Ok(count) => {
+                    if sender.send(Chunk::Data(buffer[..count].to_vec())).is_err() {
+                        return;
+                    }
+                }
+            }
+        }
+    });
+    receiver
+}
+
+enum Received {
+    Message(Message),
+    Error(ProtocolError),
+    End,
+}
+
+struct Wire {
+    encoding: Encoding,
+    frames: FrameBuffer,
+    chunks: Receiver<Chunk>,
+    /// When the first byte of the current partial frame arrived.
+    frame_start: Option<Instant>,
+}
+
+impl Wire {
+    /// Next message from the engine. `due`: deadline and `<what>` of
+    /// `P0006` while a message is due.
+    fn receive(&mut self, due: Option<(Instant, &str, u64)>) -> Received {
+        loop {
+            match self.frames.next_frame() {
+                Err(error) => return Received::Error(error),
+                Ok(Some(payload)) => {
+                    self.frame_start = self.frames.partial().then(Instant::now);
+                    return match decode(&payload, self.encoding, Role::Engine) {
+                        Ok(message) => Received::Message(message),
+                        Err(error) => Received::Error(error),
+                    };
+                }
+                Ok(None) => {}
+            }
+            let deadline = match self.frame_start {
+                Some(start) => Some((
+                    start + Duration::from_millis(T_FRAME),
+                    "complete frame".to_string(),
+                    T_FRAME,
+                )),
+                None => due.map(|(at, what, ms)| (at, what.to_string(), ms)),
+            };
+            let chunk = match &deadline {
+                None => self
+                    .chunks
+                    .recv()
+                    .map_err(|_| RecvTimeoutError::Disconnected),
+                Some((at, _, _)) => self
+                    .chunks
+                    .recv_timeout(at.saturating_duration_since(Instant::now())),
+            };
+            match chunk {
+                Ok(Chunk::Data(bytes)) => {
+                    if !self.frames.partial() && !bytes.is_empty() {
+                        self.frame_start = Some(Instant::now());
+                    }
+                    self.frames.push(&bytes);
+                }
+                Ok(Chunk::End) | Err(RecvTimeoutError::Disconnected) => return Received::End,
+                Err(RecvTimeoutError::Timeout) => {
+                    if let Some((_, what, ms)) = deadline {
+                        return Received::Error(ProtocolError::timeout(&what, ms));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Waits up to `T_BYE` for the other side to close.
+    fn linger(&self) {
+        let end = Instant::now() + Duration::from_millis(T_BYE);
+        loop {
+            match self
+                .chunks
+                .recv_timeout(end.saturating_duration_since(Instant::now()))
+            {
+                Ok(Chunk::Data(_)) => {}
+                Ok(Chunk::End) | Err(_) => return,
+            }
+        }
+    }
+}
+
+/// Runs one session on an accepted connection.
+pub fn run(connection: Connection, encoding: Encoding, endpoint: &mut Endpoint) -> SessionEnd {
+    let Connection {
+        reader,
+        mut writer,
+        mut shutdown,
+    } = connection;
+    let accepted = Instant::now();
+    let mut wire = Wire {
+        encoding,
+        frames: FrameBuffer::new(encoding),
+        chunks: spawn_reader(reader),
+        frame_start: None,
+    };
+    let mut send = |messages: &[Message]| -> io::Result<()> {
+        let mut bytes = Vec::new();
+        for message in messages {
+            bytes.extend(encode(message, encoding));
+        }
+        writer.write_all(&bytes)?;
+        writer.flush()
+    };
+    let end = loop {
+        // Only `hello` is due on the endpoint side; it offers no `sample`.
+        let due = (endpoint.state() == State::Connected)
+            .then(|| (accepted + Duration::from_millis(T_HELLO), "hello", T_HELLO));
+        let message = match wire.receive(due) {
+            Received::Message(message) => message,
+            Received::Error(error) => break fail(endpoint, &mut send, &wire, error),
+            Received::End => {
+                endpoint.close();
+                break SessionEnd::Lost;
+            }
+        };
+        match endpoint.handle(message) {
+            Ok((replies, outcome)) => {
+                if send(&replies).is_err() {
+                    endpoint.close();
+                    break SessionEnd::Lost;
+                }
+                match outcome {
+                    Outcome::Continue => {}
+                    Outcome::Done => break SessionEnd::Done,
+                    Outcome::PeerError { code, text } => {
+                        break SessionEnd::PeerError { code, text };
+                    }
+                }
+            }
+            Err(Failure::Protocol(error)) => break fail(endpoint, &mut send, &wire, error),
+            Err(Failure::Adapter(error)) => {
+                endpoint.close();
+                break SessionEnd::Adapter(error);
+            }
+        }
+    };
+    shutdown();
+    end
+}
+
+fn fail(
+    endpoint: &mut Endpoint,
+    send: &mut impl FnMut(&[Message]) -> io::Result<()>,
+    wire: &Wire,
+    error: ProtocolError,
+) -> SessionEnd {
+    endpoint.close();
+    if send(&[Message::bye_error(&error)]).is_ok() {
+        wire.linger();
+    }
+    SessionEnd::Sent(error)
+}
+
+/// Accepts one client, refuses others with `P0013`, runs the session.
+pub fn serve(
+    listener: &Listener,
+    encoding: Encoding,
+    endpoint: &mut Endpoint,
+) -> io::Result<SessionEnd> {
+    let connection = listener.accept()?;
+    let refusal = encode(&Message::bye_error(&ProtocolError::one_client()), encoding);
+    let _guard = listener.refuse_others(refusal)?;
+    Ok(run(connection, encoding, endpoint))
+}

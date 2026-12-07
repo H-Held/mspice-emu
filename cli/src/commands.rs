@@ -5,6 +5,9 @@ use std::ffi::OsString;
 use std::fmt;
 use std::io::Write;
 
+use mspice_emu_bridge::protocol::{Code, Encoding, Endpoint, ProtocolError};
+use mspice_emu_bridge::session::{self, SessionEnd};
+use mspice_emu_bridge::transport::{ListenSpec, Listener};
 use mspice_emu_bridge::{EMU_VERSION, Error, SimTime, Stop, TARGETS, start, version_json};
 
 const HELP: &str = "\
@@ -13,6 +16,10 @@ Usage: mspice-emu <command>
 Commands:
   list-targets           Show all targets and their status
   demo [--target <id>]   Run a demo and print its pin events (default: scripted)
+  serve --target <id> [--listen <address>] [--encoding cbor|json]
+                         Serve one engine over the draft protocol (MSpice docs/protocol/DRAFT.md)
+                         address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),
+                         tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)
 
 Options:
   --help                 Show this help
@@ -25,22 +32,27 @@ const DEMO_END: SimTime = SimTime::from_ps(3_000_000);
 pub enum CliError {
     Bridge(Error),
     Arguments(String),
+    /// `EMU006` without the help hint: listen address problems.
+    Listen(String),
     Output(std::io::Error),
+    /// Protocol error found here or reported by the engine.
+    Protocol(ProtocolError),
 }
 
 impl CliError {
     pub const fn code(&self) -> &'static str {
         match self {
             Self::Bridge(error) => error.code(),
-            Self::Arguments(_) => "EMU006",
+            Self::Arguments(_) | Self::Listen(_) => "EMU006",
             Self::Output(_) => "EMU007",
+            Self::Protocol(error) => error.code.as_str(),
         }
     }
 
     pub const fn exit_code(&self) -> u8 {
         match self {
-            Self::Arguments(_) => 2,
-            Self::Bridge(_) | Self::Output(_) => 1,
+            Self::Arguments(_) | Self::Listen(_) => 2,
+            Self::Bridge(_) | Self::Output(_) | Self::Protocol(_) => 1,
         }
     }
 }
@@ -50,7 +62,9 @@ impl fmt::Display for CliError {
         match self {
             Self::Bridge(error) => error.fmt(f),
             Self::Arguments(reason) => write!(f, "{reason}; see 'mspice-emu --help'"),
+            Self::Listen(reason) => f.write_str(reason),
             Self::Output(error) => write!(f, "cannot write output: {error}"),
+            Self::Protocol(error) => f.write_str(&error.text),
         }
     }
 }
@@ -91,11 +105,68 @@ pub fn run(args: impl Iterator<Item = OsString>, out: &mut impl Write) -> Result
             "missing value for '--target'".to_string(),
         )),
         ["demo", "--target", id] => demo(id, out),
+        ["serve", options @ ..] => serve(options, out),
         ["demo", "--target", _, extra, ..]
         | ["--help" | "--version" | "list-targets" | "demo", extra, ..] => Err(
             CliError::Arguments(format!("unexpected argument '{extra}'")),
         ),
         [other, ..] => Err(CliError::Arguments(format!("unknown command '{other}'"))),
+    }
+}
+
+fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
+    let mut target = None;
+    let mut listen = None;
+    let mut encoding = None;
+    let mut rest = options.iter();
+    while let Some(option) = rest.next() {
+        let slot = match *option {
+            "--target" => &mut target,
+            "--listen" => &mut listen,
+            "--encoding" => &mut encoding,
+            other => {
+                return Err(CliError::Arguments(format!(
+                    "unexpected argument '{other}'"
+                )));
+            }
+        };
+        if slot.is_some() {
+            return Err(CliError::Arguments(format!(
+                "unexpected argument '{option}'"
+            )));
+        }
+        let value = rest
+            .next()
+            .ok_or_else(|| CliError::Arguments(format!("missing value for '{option}'")))?;
+        *slot = Some(*value);
+    }
+    let target =
+        target.ok_or_else(|| CliError::Arguments("missing option '--target'".to_string()))?;
+    let encoding = match encoding {
+        None => Encoding::Cbor,
+        Some(text) => Encoding::parse(text).ok_or_else(|| {
+            CliError::Arguments(format!("invalid encoding '{text}'; expected cbor or json"))
+        })?,
+    };
+    let spec = ListenSpec::parse(listen.unwrap_or("tcp:127.0.0.1:0")).map_err(CliError::Listen)?;
+    let mut endpoint = Endpoint::for_target(target)?;
+    let address = listen.unwrap_or("tcp:127.0.0.1:0");
+    let listener = Listener::bind(&spec)
+        .map_err(|error| CliError::Listen(format!("cannot listen on '{address}': {error}")))?;
+    writeln!(out, "listening on {}", listener.spec())?;
+    out.flush()?;
+    let end = session::serve(&listener, encoding, &mut endpoint)
+        .map_err(|error| CliError::Listen(format!("cannot listen on '{address}': {error}")))?;
+    match end {
+        SessionEnd::Done => Ok(()),
+        SessionEnd::Sent(error) => Err(CliError::Protocol(error)),
+        SessionEnd::PeerError { code, text } => Err(CliError::Protocol(ProtocolError {
+            // The decoder accepts only known codes.
+            code: Code::parse(&code).unwrap_or(Code::P0004),
+            text,
+        })),
+        SessionEnd::Lost => Err(CliError::Bridge(Error::ConnectionLost)),
+        SessionEnd::Adapter(error) => Err(CliError::Bridge(error)),
     }
 }
 

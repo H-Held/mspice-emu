@@ -1,6 +1,6 @@
 # 008 - E7 FPGA / RTL target with Verilator
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (external compiler flow, generated C++ with runtime library, licence choice, time from RTL clock)
 - Task: E7
 - Requested by: Henry

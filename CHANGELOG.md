@@ -15,3 +15,7 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   pinned SHA-256; external programs table in `THIRD_PARTY.md`. (Z)
 - `mspice-emu --version --json` (name, version, protocol range) and README
   compatibility table, checked by tests. (Y)
+- `mspice-emu serve`: endpoint of the draft protocol 0 (MSpice
+  `docs/protocol/DRAFT.md`) for the scripted target over TCP, Unix socket or
+  Windows named pipe, CBOR or JSON lines; child process helper (`EMU008` to
+  `EMU010`); `EMU027` for a connection closed without `bye`. (Y)

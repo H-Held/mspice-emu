@@ -2,9 +2,11 @@
 
 | Component | Version | Licence | Why |
 |---|---|---|---|
+| windows-sys | 0.61.2 | MIT OR Apache-2.0 (used under MIT) | Windows only: named pipe server (`CreateNamedPipeW`, `ConnectNamedPipe`, `PeekNamedPipe`) in `bridge/src/transport/pipe.rs` |
+| windows-link | 0.2.1 | MIT OR Apache-2.0 (used under MIT) | Windows only: dependency of windows-sys |
 
-None. The Rust workspace uses only the Rust standard library. Every new package
-gets a row with reason and licence. Allowed licences: [deny.toml](deny.toml).
+Otherwise only the Rust standard library. Every new package gets a row with
+reason and licence. Allowed licences: [deny.toml](deny.toml).
 
 ## External programs (not part of this repository)
 

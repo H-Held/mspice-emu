@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright 2026 The MSpice Authors
 
-//! Target list, adapter interface and scripted test microcontroller.
-//!
-//! No network protocol yet: MSpice task SIL-00 defines it first.
+//! Target list, adapter interface, scripted test microcontroller and the
+//! endpoint of the draft co-simulation protocol (MSpice
+//! `docs/protocol/DRAFT.md`, protocol version 0).
 
 mod adapter;
+pub mod child;
 mod error;
+pub mod protocol;
 mod script;
 mod scripted;
+pub mod session;
 mod target;
+pub mod transport;
 mod types;
 mod version;
 

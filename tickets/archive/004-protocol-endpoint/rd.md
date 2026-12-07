@@ -1,10 +1,10 @@
 # 004 - E0 protocol endpoint in bridge
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (wire format, three transports, time rules, no-hang guarantees)
 - Task: E0 (reference endpoint; conformance suite and final protocol stay with MSpice SIL-00)
 - Requested by: Henry
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/004-protocol-endpoint
 - Merge into: dev
