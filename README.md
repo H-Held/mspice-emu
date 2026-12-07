@@ -24,6 +24,8 @@ developed in separate repositories.
 | [simavr/](simavr/) | Bridge program for simavr (AVR) | GPL-3.0-or-later |
 | [renode/](renode/) | Renode platforms and endpoint (STM32) | GPL-2.0-or-later |
 | [examples/](examples/) | Test firmware | GPL-2.0-or-later |
+| [scripts/](scripts/) | `fetch.sh`/`fetch.ps1`: downloads with pinned SHA-256 into `downloads/` | GPL-2.0-or-later |
+| [tools/hygiene/](tools/hygiene/) | Licence hygiene check `mspice-emu-hygiene`, runs in `cargo test` | GPL-2.0-or-later |
 
 The protocol specification lives in the MSpice repository so that other
 emulators and hardware adapters can implement it under any licence.
