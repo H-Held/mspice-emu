@@ -38,6 +38,10 @@ pub struct Client {
     chunks: Receiver<Option<Vec<u8>>>,
     outstanding: bool,
     closed: bool,
+    /// Check for messages after `stopped` (100 ms read). Off on Windows
+    /// pipes: a pending synchronous read there blocks the next write and
+    /// cannot be cancelled without `unsafe`.
+    drain: bool,
     writer: Box<dyn Write + Send>,
     // Rule state of the engine side.
     t_acc: u64,
@@ -76,6 +80,7 @@ impl Client {
             chunks,
             outstanding: false,
             closed: false,
+            drain: true,
             writer,
             t_acc: 0,
             out_pins: Vec::new(),
@@ -108,7 +113,9 @@ impl Client {
                 .open(format!(r"\\.\pipe\{name}"))
                 .unwrap();
             let reader = file.try_clone().unwrap();
-            return Self::new(Box::new(reader), Box::new(file), encoding);
+            let mut client = Self::new(Box::new(reader), Box::new(file), encoding);
+            client.drain = false;
+            return client;
         }
         panic!("unsupported address {spec}");
     }
@@ -308,6 +315,9 @@ impl Client {
                     ));
                 }
             }
+        }
+        if !self.drain {
+            return Ok(events);
         }
         match self.recv(Duration::from_millis(100)) {
             Got::Timeout => Ok(events),

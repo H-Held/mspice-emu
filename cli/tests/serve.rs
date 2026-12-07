@@ -137,6 +137,13 @@ fn transports_unix_socket() {
 #[cfg(windows)]
 #[test]
 fn transports_named_pipe() {
+    // A blocked pipe write cannot time out: end the test process instead of
+    // hanging.
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(30));
+        eprintln!("transports_named_pipe: no result within 30 s");
+        std::process::exit(101);
+    });
     let listen = format!("pipe:mspice-emu-test-{}", std::process::id());
     let mut child = spawn(&[
         "serve",
