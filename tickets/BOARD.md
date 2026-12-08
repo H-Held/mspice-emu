@@ -46,4 +46,5 @@ None.
 - TC-005-1 (emu#005, archived): atmega328p no longer `planned`.
 - TC-005-2 (emu#005, archived): simavr tests compile only on Linux.
 - TC-006-1 (emu#006): esp32s3 no longer `planned`.
+- TC-006-2 (emu#006): help names the esp32s3 flash image.
   Entries stay after archiving.

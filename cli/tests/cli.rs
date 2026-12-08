@@ -82,6 +82,8 @@ fn demo_prints_events_in_order_and_end_time() {
 #[test]
 // TC-005-1: `serve` help gained `--firmware` (emu#005 R6).
 fn help_shows_every_command() {
+    // TC-006-2: the firmware line named only atmega328p; emu#006 R1 needs
+    // `--firmware <flash image>` for esp32s3 too.
     let help = "Usage: mspice-emu <command>\n\
                 \n\
                 Commands:\n\
@@ -89,7 +91,7 @@ fn help_shows_every_command() {
                 \x20 demo [--target <id>]   Run a demo and print its pin events (default: scripted)\n\
                 \x20 serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]\n\
                 \x20                        Serve one engine over the draft protocol (MSpice docs/protocol/DRAFT.md)\n\
-                \x20                        firmware: Intel HEX or ELF, needed by atmega328p\n\
+                \x20                        firmware: Intel HEX or ELF (atmega328p), flash image (esp32s3)\n\
                 \x20                        address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),\n\
                 \x20                        tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)\n\
                 \n\
