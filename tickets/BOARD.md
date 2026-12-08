@@ -10,9 +10,12 @@ counts.
 | 008 | E7 FPGA / RTL target with Verilator | ready | hard | none | dev | emu#004, emu#002 (both done) |
 | 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | ready | hard | none | dev | emu#005 (done) |
 | 010 | Emulator errors as `bye` with the new draft code | blocked | medium | none | dev | MSpice#043 |
+| 011 | Cleanup after 001 to 005 | ready | medium | none | dev | none |
 
 ## Can start now
 
+- 011: cleanup after 5 merged tickets (001 to 005, emu#005 merged 2026-12-08).
+  Goes before new feature tickets (WORKFLOW "Cleanup ticket").
 - 006, 007, 008: emu#004 (endpoint, child helper `bridge/src/child.rs`)
   and emu#002 (hygiene check, `scripts/fetch.sh`) on `dev` since 2026-12-08.
   They test against the emu#004 test client (`bridge/tests/client/`). MSpice
