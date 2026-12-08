@@ -100,8 +100,13 @@ hex/elf 645, blink 528, echo 440, others below 140; determinism 3140.
 - TC-005-1: existing expectations for atmega328p (`planned`, help text,
   planned count) changed for R1/R6. Row in `docs/TEST_CHANGES.md`. Proof:
   status back to `planned` in a temp copy fails the list test.
+- TC-005-2 (decision 2026-12-08-005 point 3): simavr tests and helpers in
+  `cli/tests/avr.rs` compile only on Linux. Assertions unchanged. Comment at
+  the test, row in `docs/TEST_CHANGES.md`, board. Proof: Linux still 15 `avr`
+  tests and 103 in all, pass; Windows clippy clean.
 
 ## Open problems
 
-- Windows/WSL not run.
+- Windows/WSL: run by Henry 2026-12-08 (103 passed, two runs equal,
+  `fetch-avr.ps1` exit 0).
 - Licences in `THIRD_PARTY.md` still `verify` (simavr header scan done).

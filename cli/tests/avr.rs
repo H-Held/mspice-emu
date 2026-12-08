@@ -12,22 +12,30 @@
 #[path = "../../bridge/tests/client/mod.rs"]
 mod client;
 
-use std::io::{BufRead, BufReader, Read};
+use std::io::Read;
+#[cfg(target_os = "linux")]
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use client::{Client, Got, STEP};
+use client::STEP;
+#[cfg(target_os = "linux")]
+use client::{Client, Got};
+#[cfg(target_os = "linux")]
 use mspice_emu_bridge::protocol::{Encoding, Message, StopReason, Uart};
 
+#[cfg(target_os = "linux")]
 /// One CPU cycle at 16 MHz.
 const CYCLE: u64 = 62_500;
+#[cfg(target_os = "linux")]
 const MS: u64 = 1_000_000_000;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
+#[cfg(target_os = "linux")]
 fn firmware(name: &str) -> String {
     format!("downloads/examples/avr/{name}")
 }
@@ -74,6 +82,7 @@ fn finish(mut child: Child) -> (Option<i32>, String, String) {
     (status.code(), stdout, stderr)
 }
 
+#[cfg(target_os = "linux")]
 /// Runs `serve` for `firmware`; returns the process and a connected client
 /// after the handshake (capabilities `sample` and `uart`).
 fn serve(firmware: &str) -> (Child, Client) {
@@ -103,6 +112,7 @@ fn serve(firmware: &str) -> (Child, Client) {
     (child, client)
 }
 
+#[cfg(target_os = "linux")]
 /// Ends the session with `bye`; returns the stderr of `serve`.
 fn close(mut client: Client, child: Child) -> String {
     client.bye();
@@ -111,6 +121,7 @@ fn close(mut client: Client, child: Child) -> String {
     stderr
 }
 
+#[cfg(target_os = "linux")]
 /// Output events (`edge`, `uart`, `sample`) of `advance` steps up to `end`.
 fn run_to(client: &mut Client, end: u64, volts: &dyn Fn(&str) -> f64) -> Vec<Message> {
     let mut events = Vec::new();
@@ -127,6 +138,7 @@ fn run_to(client: &mut Client, end: u64, volts: &dyn Fn(&str) -> f64) -> Vec<Mes
     events
 }
 
+#[cfg(target_os = "linux")]
 fn edges(events: &[Message]) -> Vec<(u64, String, u8)> {
     events
         .iter()
@@ -137,6 +149,7 @@ fn edges(events: &[Message]) -> Vec<(u64, String, u8)> {
         .collect()
 }
 
+#[cfg(target_os = "linux")]
 fn uart_bytes(events: &[Message]) -> Vec<(u64, u8)> {
     events
         .iter()
@@ -148,10 +161,12 @@ fn uart_bytes(events: &[Message]) -> Vec<(u64, u8)> {
         .collect()
 }
 
+#[cfg(target_os = "linux")]
 fn near(t: u64, expected: u64) -> bool {
     t.abs_diff(expected) <= CYCLE
 }
 
+#[cfg(target_os = "linux")]
 /// Event list of `firmware` up to `end` (all pins `out` that the example
 /// uses), for the determinism checks.
 fn event_list(firmware: &str, pins: &[(&str, &str)], end: u64) -> Vec<Message> {
@@ -229,6 +244,11 @@ fn list_targets_status_follows_the_build() {
 
 // ---------------------------------------------------------------- simavr
 
+// TC-005-2: tests that need simavr compile only on Linux (decision
+// 2026-12-08-005 point 3). simavr builds only there; on Windows and macOS
+// `missing_build_is_emu008` checks the EMU008 text. Assertions unchanged.
+
+#[cfg(target_os = "linux")]
 mod speed_medium {
     use super::*;
 

@@ -36,4 +36,5 @@ None.
 ## Test changes
 
 - TC-005-1 (on `ticket/005-avr-simavr`): atmega328p no longer `planned`.
+- TC-005-2 (on `ticket/005-avr-simavr`): simavr tests compile only on Linux.
   Entries stay after archiving.
