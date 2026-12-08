@@ -1,16 +1,16 @@
 # 005 - E1 AVR target (ATmega328P, Arduino Uno) with simavr
 
-- Status: in-progress
+- Status: blocked
 - Difficulty: hard (C library in own GPL-3.0 process, cycle-exact time, four peripherals, toolchain download)
 - Task: E1
 - Requested by: Henry
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/005-avr-simavr
 - Merge into: dev
 - Needs: emu#004 (protocol endpoint and child helper merged on dev), emu#002 (hygiene check and `scripts/fetch.sh` merged on dev)
 - Related: MSpice SIL-01, emu#007
-- Decision: none
+- Decision: [2026-12-08-005-avr-pwm-emu012](../../decisions/open/2026-12-08-005-avr-pwm-emu012.md)
 - Version impact: Y
 
 ## Goal
