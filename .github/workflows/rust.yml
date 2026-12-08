@@ -6,6 +6,13 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  # Weekly run: new security advisories show up without a push.
+  schedule:
+    - cron: "17 5 * * 1"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -36,6 +43,15 @@ jobs:
         run: cargo fmt --check
       - name: Lint
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # AVR target (emu#005): simavr builds only on Linux. Runs once the
+      # script exists on the branch.
+      - name: AVR toolchain and simavr (Linux)
+        if: runner.os == 'Linux' && hashFiles('scripts/fetch-avr.sh') != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libelf-dev bzip2
+          sh scripts/fetch-avr.sh
+          sh scripts/build-examples-avr.sh
       - name: Test
         run: cargo test --workspace --release --locked
 
