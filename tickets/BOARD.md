@@ -22,7 +22,9 @@ counts.
 
 - 005: code done on `ticket/005-avr-simavr` (Linux checks pass, see its
   `PROGRESS.md`). Merge waits for decision 2026-12-08-005 (pwm message,
-  EMU012 on the wire, test class). Windows/WSL not run.
+  EMU012 on the wire, test class). WSL check 2026-12-08 on Henry's PC
+  (Ryzen 5 5600): 103 passed, 2 runs equal; `scripts/fetch-avr.ps1` exit 0.
+  Windows native: 12 simavr tests fail with EMU008 (expected), fast run green.
 - 009: needs emu#005 on `dev` (Henry 2026-12-08: `pwm` after 005).
 
 ## Stale locks
