@@ -210,10 +210,11 @@ fn transports_rejected_addresses_and_arguments() {
         1,
         "error EMU001: unknown target 'nope'\n",
     );
+    // TC-006-1: esp32s3 is no longer planned (emu#006 R1); stm32f4 is.
     assert_fails(
-        &["serve", "--target", "esp32s3"],
+        &["serve", "--target", "stm32f4"],
         1,
-        "error EMU002: target 'esp32s3' is planned and cannot be started yet\n",
+        "error EMU002: target 'stm32f4' is planned and cannot be started yet\n",
     );
 }
 
