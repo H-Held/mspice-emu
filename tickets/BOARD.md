@@ -9,6 +9,7 @@ counts.
 | 006 | E2 ESP32-S3 target with QEMU: base, GPIO, LEDC, UART | ready | expert | none | dev | emu#004, emu#002 (both done) |
 | 007 | E3 STM32 targets (F4 and G0) with Renode | ready | hard | none | dev | emu#004, emu#002 (both done) |
 | 008 | E7 FPGA / RTL target with Verilator | ready | hard | none | dev | emu#004, emu#002 (both done) |
+| 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | blocked | hard | none | dev | emu#005 |
 
 ## Can start now
 
@@ -22,6 +23,7 @@ counts.
 - 005: code done on `ticket/005-avr-simavr` (Linux checks pass, see its
   `PROGRESS.md`). Merge waits for decision 2026-12-08-005 (pwm message,
   EMU012 on the wire, test class). Windows/WSL not run.
+- 009: needs emu#005 on `dev` (Henry 2026-12-08: `pwm` after 005).
 
 ## Stale locks
 
