@@ -4,8 +4,10 @@ Firmware-in-the-loop for [MSpice](https://github.com/H-Held/MSpice): runs
 microcontroller firmware (ESP32, AVR, STM32) in emulators and couples it to
 the circuit simulation over an open protocol.
 
-> Status: early. Target list and a scripted test microcontroller work. No
-> emulator and no protocol yet. See [docs/PLAN.md](docs/PLAN.md).
+> Status: early. `mspice-emu serve` speaks the draft protocol (version 0)
+> for the scripted test microcontroller (`scripted`) and the AVR target
+> `atmega328p` (simavr, Linux). Other targets follow. See
+> [docs/PLAN.md](docs/PLAN.md).
 
 ## Why a separate repository
 
@@ -18,13 +20,13 @@ developed in separate repositories.
 
 | Folder | Content | Licence |
 |---|---|---|
-| [bridge/](bridge/) | Target list, adapter interface, scripted test microcontroller. Later: protocol encoding, transport | GPL-2.0-or-later |
+| [bridge/](bridge/) | Target list, adapter interface, scripted test microcontroller, simavr adapter, draft protocol endpoint (encoding, session, transports) | GPL-2.0-or-later |
 | [cli/](cli/) | Command line tool `mspice-emu` | GPL-2.0-or-later |
 | [qemu/](qemu/) | Device hooks for the Espressif QEMU fork (ESP32) | GPL-2.0-or-later |
 | [simavr/](simavr/) | Bridge program for simavr (AVR) | GPL-3.0-or-later |
 | [renode/](renode/) | Renode platforms and endpoint (STM32) | GPL-2.0-or-later |
 | [examples/](examples/) | Test firmware | GPL-2.0-or-later |
-| [scripts/](scripts/) | `fetch.sh`/`fetch.ps1`: downloads with pinned SHA-256 into `downloads/` | GPL-2.0-or-later |
+| [scripts/](scripts/) | `fetch.sh`/`fetch.ps1`: downloads with pinned SHA-256 into `downloads/`; per target: `fetch-avr.sh`/`fetch-avr.ps1`, `build-examples-avr.sh` | GPL-2.0-or-later |
 | [tools/hygiene/](tools/hygiene/) | Licence hygiene check `mspice-emu-hygiene`, runs in `cargo test` | GPL-2.0-or-later |
 
 The protocol specification lives in the MSpice repository so that other

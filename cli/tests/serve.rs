@@ -4,69 +4,29 @@
 //! `mspice-emu serve` as a process: transports, exit codes, error texts.
 
 // clippy.toml covers only test functions, not their helpers.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::panic)]
 
 #[path = "../../bridge/tests/client/mod.rs"]
 mod client;
 
-use std::io::{BufRead, BufReader, Read};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+#[cfg(windows)]
+use std::time::Duration;
+
+mod common;
 
 use client::{Client, STEP};
+use common::{finish, spawn_in};
 use mspice_emu_bridge::protocol::{Encoding, Message};
 
 fn spawn(args: &[&str]) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap()
+    spawn_in(Path::new("."), args)
 }
 
 /// Reads the `listening on <address>` line; returns the address.
 fn listening(child: &mut Child) -> String {
-    let mut line = String::new();
-    BufReader::new(child.stdout.as_mut().unwrap())
-        .read_line(&mut line)
-        .unwrap();
-    line.strip_prefix("listening on ")
-        .unwrap_or_else(|| panic!("unexpected stdout {line:?}"))
-        .trim_end()
-        .to_string()
-}
-
-/// Waits at most 10 s for the exit; returns exit code, rest of stdout,
-/// stderr.
-fn finish(mut child: Child) -> (Option<i32>, String, String) {
-    let end = Instant::now() + STEP;
-    let status = loop {
-        if let Some(status) = child.try_wait().unwrap() {
-            break status;
-        }
-        if Instant::now() > end {
-            child.kill().unwrap();
-            panic!("serve did not exit within 10 s");
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    };
-    let mut stdout = String::new();
-    let mut stderr = String::new();
-    child
-        .stdout
-        .take()
-        .unwrap()
-        .read_to_string(&mut stdout)
-        .unwrap();
-    child
-        .stderr
-        .take()
-        .unwrap()
-        .read_to_string(&mut stderr)
-        .unwrap();
-    (status.code(), stdout, stderr)
+    common::read_listening(child).unwrap_or_else(|line| panic!("unexpected stdout {line:?}"))
 }
 
 fn handshake_and_demo(spec: &str, encoding: Encoding) {

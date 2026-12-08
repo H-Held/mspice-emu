@@ -4,7 +4,7 @@
 //! Framing of DRAFT.md section 3: length-prefixed CBOR and JSON lines.
 
 use super::error::{MAX_FRAME, ProtocolError};
-use super::item::{self, SyntaxError};
+use super::item;
 use super::message::{Message, Role};
 
 /// Wire encoding, fixed for a connection.
@@ -50,7 +50,7 @@ pub fn decode(payload: &[u8], encoding: Encoding, sender: Role) -> Result<Messag
         Encoding::Cbor => item::from_cbor(payload),
         Encoding::Json => item::from_json(payload),
     }
-    .map_err(|error: SyntaxError| ProtocolError::malformed(error.detail()))?;
+    .map_err(|error| ProtocolError::malformed(error.detail()))?;
     Message::from_item(&item, sender)
 }
 

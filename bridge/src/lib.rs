@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright 2026 The MSpice Authors
 
-//! Target list, adapter interface, scripted test microcontroller and the
-//! endpoint of the draft co-simulation protocol (MSpice
-//! `docs/protocol/DRAFT.md`, protocol version 0).
+//! Target list, adapter interface, scripted test microcontroller, simavr
+//! adapter (`atmega328p`) and the endpoint of the draft co-simulation
+//! protocol (MSpice `docs/protocol/DRAFT.md`, protocol version 0) with its
+//! session and transports (TCP, Unix socket, named pipe).
 
 mod adapter;
 pub mod child;

@@ -153,12 +153,12 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
             CliError::Arguments(format!("invalid encoding '{text}'; expected cbor or json"))
         })?,
     };
-    let spec = ListenSpec::parse(listen.unwrap_or("tcp:127.0.0.1:0")).map_err(CliError::Listen)?;
+    let address = listen.unwrap_or("tcp:127.0.0.1:0");
+    let spec = ListenSpec::parse(address).map_err(CliError::Listen)?;
     let options = StartOptions {
         firmware: firmware.map(std::path::PathBuf::from),
     };
     let mut endpoint = Endpoint::for_target_with(target, &options)?;
-    let address = listen.unwrap_or("tcp:127.0.0.1:0");
     let listener = Listener::bind(&spec)
         .map_err(|error| CliError::Listen(format!("cannot listen on '{address}': {error}")))?;
     writeln!(out, "listening on {}", listener.spec())?;
