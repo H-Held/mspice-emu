@@ -8,7 +8,9 @@ use std::io::Write;
 use mspice_emu_bridge::protocol::{Code, Encoding, Endpoint, ProtocolError};
 use mspice_emu_bridge::session::{self, SessionEnd};
 use mspice_emu_bridge::transport::{ListenSpec, Listener};
-use mspice_emu_bridge::{EMU_VERSION, Error, SimTime, Stop, TARGETS, start, version_json};
+use mspice_emu_bridge::{
+    EMU_VERSION, Error, SimTime, StartOptions, Stop, TARGETS, start, version_json,
+};
 
 const HELP: &str = "\
 Usage: mspice-emu <command>
@@ -16,8 +18,9 @@ Usage: mspice-emu <command>
 Commands:
   list-targets           Show all targets and their status
   demo [--target <id>]   Run a demo and print its pin events (default: scripted)
-  serve --target <id> [--listen <address>] [--encoding cbor|json]
+  serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]
                          Serve one engine over the draft protocol (MSpice docs/protocol/DRAFT.md)
+                         firmware: Intel HEX or ELF, needed by atmega328p
                          address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),
                          tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)
 
@@ -51,7 +54,7 @@ impl CliError {
 
     pub const fn exit_code(&self) -> u8 {
         match self {
-            Self::Arguments(_) | Self::Listen(_) => 2,
+            Self::Arguments(_) | Self::Listen(_) | Self::Bridge(Error::NeedsFirmware { .. }) => 2,
             Self::Bridge(_) | Self::Output(_) | Self::Protocol(_) => 1,
         }
     }
@@ -118,12 +121,14 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
     let mut target = None;
     let mut listen = None;
     let mut encoding = None;
+    let mut firmware = None;
     let mut rest = options.iter();
     while let Some(option) = rest.next() {
         let slot = match *option {
             "--target" => &mut target,
             "--listen" => &mut listen,
             "--encoding" => &mut encoding,
+            "--firmware" => &mut firmware,
             other => {
                 return Err(CliError::Arguments(format!(
                     "unexpected argument '{other}'"
@@ -149,7 +154,10 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
         })?,
     };
     let spec = ListenSpec::parse(listen.unwrap_or("tcp:127.0.0.1:0")).map_err(CliError::Listen)?;
-    let mut endpoint = Endpoint::for_target(target)?;
+    let options = StartOptions {
+        firmware: firmware.map(std::path::PathBuf::from),
+    };
+    let mut endpoint = Endpoint::for_target_with(target, &options)?;
     let address = listen.unwrap_or("tcp:127.0.0.1:0");
     let listener = Listener::bind(&spec)
         .map_err(|error| CliError::Listen(format!("cannot listen on '{address}': {error}")))?;
@@ -173,11 +181,7 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
 fn list_targets(out: &mut impl Write) -> Result<(), CliError> {
     writeln!(out, "{:<12}{:<26}{:<10}status", "id", "name", "emulator")?;
     for target in TARGETS {
-        let status = if target.is_available() {
-            "available"
-        } else {
-            "planned"
-        };
+        let status = target.status();
         writeln!(
             out,
             "{:<12}{:<26}{:<10}{status}",
@@ -198,6 +202,21 @@ fn demo(id: &str, out: &mut impl Write) -> Result<(), CliError> {
                     "{}  {:<width$}  {}",
                     event.time, event.pin, event.level
                 )?;
+            }
+            Stop::Uart(uart) => {
+                writeln!(
+                    out,
+                    "{}  {:<width$}  uart {:?}",
+                    uart.time, uart.pin, uart.data
+                )?;
+            }
+            Stop::Sample(request) => {
+                return Err(CliError::Bridge(Error::Emulator {
+                    text: format!(
+                        "demo cannot answer the ADC sample on '{}'; use 'serve'",
+                        request.pin
+                    ),
+                }));
             }
             Stop::Reached(time) => return Ok(writeln!(out, "{time}  end")?),
         }

@@ -48,3 +48,31 @@ pub struct PinEvent {
     pub pin: String,
     pub level: Level,
 }
+
+/// Bytes sent by a UART of the firmware.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UartEvent {
+    /// Start bit of the first byte.
+    pub time: SimTime,
+    pub pin: String,
+    /// Bit rate in bit/s, rounded to an integer.
+    pub baud: u64,
+    /// `8N1`, `8E1`, `8O1` or `8N2`.
+    pub format: String,
+    pub data: Vec<u8>,
+}
+
+/// An analog-to-digital conversion that needs the node voltage.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SampleRequest {
+    pub time: SimTime,
+    pub pin: String,
+}
+
+/// What a pin can be mapped as (`modes` in the protocol `hello`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PinCaps {
+    pub output: bool,
+    pub input: bool,
+    pub adc: bool,
+}

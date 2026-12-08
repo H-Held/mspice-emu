@@ -166,10 +166,18 @@ pub fn run(connection: Connection, encoding: Encoding, endpoint: &mut Endpoint) 
         writer.write_all(&bytes)?;
         writer.flush()
     };
+    // When the last `sample` went out (T_REPLY for `value`).
+    let mut sample_sent: Option<Instant> = None;
     let end = loop {
-        // Only `hello` is due on the endpoint side; it offers no `sample`.
-        let due = (endpoint.state() == State::Connected)
-            .then(|| (accepted + Duration::from_millis(T_HELLO), "hello", T_HELLO));
+        // Due on the endpoint side: `hello` (T_HELLO) and `value` (T_REPLY).
+        let due = if endpoint.state() == State::Connected {
+            Some((accepted + Duration::from_millis(T_HELLO), "hello", T_HELLO))
+        } else if endpoint.sample_open() {
+            let ms = endpoint.timeout_ms();
+            sample_sent.map(|sent| (sent + Duration::from_millis(ms), "value", ms))
+        } else {
+            None
+        };
         let message = match wire.receive(due) {
             Received::Message(message) => message,
             Received::Error(error) => break fail(endpoint, &mut send, &wire, error),
@@ -183,6 +191,9 @@ pub fn run(connection: Connection, encoding: Encoding, endpoint: &mut Endpoint) 
                 if send(&replies).is_err() {
                     endpoint.close();
                     break SessionEnd::Lost;
+                }
+                if endpoint.sample_open() {
+                    sample_sent = Some(Instant::now());
                 }
                 match outcome {
                     Outcome::Continue => {}

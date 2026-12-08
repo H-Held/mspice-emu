@@ -8,7 +8,7 @@
 
 use std::ffi::OsStr;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::Error;
@@ -55,6 +55,42 @@ impl ChildProcess {
             child,
             program: name,
         })
+    }
+
+    /// Starts `program` with `args`, stdin and stdout as pipes for a line
+    /// protocol; stderr is inherited.
+    pub fn start_piped<I, S>(
+        program: &Path,
+        args: I,
+    ) -> Result<(Self, ChildStdin, ChildStdout), Error>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        let name = program.display().to_string();
+        let cannot = |reason: String| Error::CannotStart {
+            program: name.clone(),
+            reason,
+        };
+        let mut child = Command::new(program)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|error| cannot(error.to_string()))?;
+        let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(cannot("no pipe to the child process".to_string()));
+        };
+        Ok((
+            Self {
+                child,
+                program: name,
+            },
+            stdin,
+            stdout,
+        ))
     }
 
     /// OS process id.
