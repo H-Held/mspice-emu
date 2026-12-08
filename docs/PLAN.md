@@ -163,9 +163,9 @@ E2 emu#006 (base, GPIO, LEDC, UART; RMT/MCPWM/PCNT/ADC stay EMU-01 to 04),
 E3 emu#007, E7 emu#008. Cross-cutting: EMU-05 emu#002 (licence hygiene),
 EMU-06 emu#003 (version info).
 
-State 2026-12-08: E1 code done on `ticket/005-avr-simavr` (emu#005): GPIO,
-timer PWM as edges, ADC, UART. No `pwm` message yet. Open:
-[decision](../decisions/open/2026-12-08-005-avr-pwm-emu012.md).
+State 2026-12-08: E1 on `dev` (emu#005): GPIO, timer PWM as edges, ADC,
+UART. `pwm` message: emu#009
+([decision](../decisions/closed/2026-12-08-005-avr-pwm-emu012.md)).
 
 Order: E7 needs only E0, not E1 to E3. Timing accuracy differs: simavr is
 cycle exact, QEMU and Renode count instructions, so E2 and E3 limits are in

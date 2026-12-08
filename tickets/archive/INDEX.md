@@ -6,3 +6,4 @@
 | 002 | Licence hygiene check and pinned downloads | done | 2026-12-07 | dev | [002](002-licence-hygiene/SUMMARY.md) |
 | 003 | Version info for compatibility checks | done | 2026-12-07 | dev | [003](003-version-info/SUMMARY.md) |
 | 004 | E0 protocol endpoint in bridge | done | 2026-12-08 | dev | [004](004-protocol-endpoint/SUMMARY.md) |
+| 005 | E1 AVR target (ATmega328P, Arduino Uno) with simavr | done | 2026-12-08 | dev | [005](005-avr-simavr/SUMMARY.md) |
