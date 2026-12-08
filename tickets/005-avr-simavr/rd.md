@@ -1,10 +1,10 @@
 # 005 - E1 AVR target (ATmega328P, Arduino Uno) with simavr
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (C library in own GPL-3.0 process, cycle-exact time, four peripherals, toolchain download)
 - Task: E1
 - Requested by: Henry
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/005-avr-simavr
 - Merge into: dev
