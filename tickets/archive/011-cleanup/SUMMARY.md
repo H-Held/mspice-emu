@@ -1,16 +1,13 @@
-# 011 - Progress
+# 011 - Summary
 
-Updated: 2026-12-08
-
-## State
-
-Review, refactor and tests done. Full run green on Linux (AVR tests with the
-simavr build) and clippy clean for Linux and `x86_64-pc-windows-gnu`.
-Base commit: `dev` at lock time `5fc3b5a`.
-
-## Next step
-
-CI, then SUMMARY and merge.
+- Result: done. Review of 001 to 005: 30 findings (F1 to F30). 18 fixed (F27 in part)
+  (test helpers, unneeded allows, duplicated texts and constants, README
+  state, 3 new test checks), 5 bugs as new tickets 013 to 017, the rest kept
+  with reason. No behaviour change: same CLI output, error codes and texts.
+- Merged into: `dev`
+- Version impact: none
+- Last complete progress: `PROGRESS.md` on the ticket branch (`709ccae`),
+  replaced by this summary.
 
 ## Scope
 
@@ -54,6 +51,19 @@ ticket locked, so no file skipped (R5).
 | F29 | `bridge/src/protocol/frame.rs` | missing test | `pending_cr` branch (JSON line of maximum length, `\r`, then `\n`) | fixed: `json_line_of_maximum_length_with_crlf_split` |
 | F30 | `bridge/src/protocol/item.rs` | missing test | CBOR float16/float32 decode and duplicate CBOR keys | fixed: `cbor_short_floats_and_duplicate_keys` |
 
+## Eval checks
+
+| # | Result |
+|---|---|
+| C1 | pass: findings table above, every row with file, kind, result |
+| C2 | pass: every changed code file has a finding; `tickets/` changes are ticket admin |
+| C3 | pass: see Tests |
+| C4 | pass: negative tests of 001 to 005 unchanged and green (EMU, FETCH, HYG and P codes, texts unchanged) |
+| C5 | pass: no behaviour change; bugs F1 to F5 link tickets 013 to 017 |
+| C6 | pass: no test merged or removed, no `Test-Change` needed |
+| C7 | pass: no expected value, tolerance or skip changed; only helpers moved and allows removed |
+| C8 | pass: no ticket locked besides 011 |
+
 ## Tests
 
 | Command | Result |
@@ -63,7 +73,14 @@ ticket locked, so no file skipped (R5).
 | `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings`, Linux and `--target x86_64-pc-windows-gnu` | pass |
 | Negative: `pending_cr` forced false, float16 subnormal scale changed (temporary) | both new tests fail |
 
+CI run 48171898316 (`709ccae`): all jobs success (ubuntu-24.04 with AVR
+tests, macos-15, windows-2025, dependencies and licences).
+
 ## Test changes
 
-- None: no expectation changed, no test merged or removed. 3 test checks
-  added (2 tests, `-h` in an existing test).
+- None (no expectation changed, no test merged or removed).
+
+## Skipped files for the next cleanup
+
+- None (no other locks). Kept findings F13, F14, F19, F20, F22, F24, F25,
+  F27 (`item.rs`) are candidates for the next cleanup.
