@@ -10,7 +10,7 @@ counts.
 | 008 | E7 FPGA / RTL target with Verilator | ready | hard | none | dev | emu#004, emu#002 (both done) |
 | 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | ready | hard | none | dev | emu#005 (done) |
 | 010 | Emulator errors as `bye` with the new draft code | blocked | medium | none | dev | MSpice#043 |
-| 011 | Cleanup after 001 to 005 | ready | medium | none | dev | none |
+| 011 | Cleanup after 001 to 005 | in-progress | medium | DennisPockrandt | dev | none |
 | 012 | Protocol trace: record every message, replay as test | ready | medium | none | dev | none |
 
 ## Can start now
