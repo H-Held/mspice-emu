@@ -7,21 +7,21 @@
 //! `EMU008` text (R9), they are not skipped.
 
 // clippy.toml covers only test functions, not their helpers.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::panic)]
 
 #[path = "../../bridge/tests/client/mod.rs"]
 mod client;
 
-use std::io::Read;
-#[cfg(target_os = "linux")]
-use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
-
-use client::STEP;
 #[cfg(target_os = "linux")]
-use client::{Client, Got};
+use std::process::Child;
+use std::process::Command;
+
+mod common;
+
+#[cfg(target_os = "linux")]
+use client::{Client, Got, STEP};
+use common::{finish, spawn_in};
 #[cfg(target_os = "linux")]
 use mspice_emu_bridge::protocol::{Encoding, Message, StopReason, Uart};
 
@@ -40,48 +40,6 @@ fn firmware(name: &str) -> String {
     format!("downloads/examples/avr/{name}")
 }
 
-fn spawn_in(dir: &Path, args: &[&str]) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
-        .current_dir(dir)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap()
-}
-
-/// Waits at most 10 s for the exit; returns exit code, rest of stdout,
-/// stderr.
-fn finish(mut child: Child) -> (Option<i32>, String, String) {
-    let end = Instant::now() + STEP;
-    let status = loop {
-        if let Some(status) = child.try_wait().unwrap() {
-            break status;
-        }
-        if Instant::now() > end {
-            child.kill().unwrap();
-            panic!("serve did not exit within 10 s");
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    };
-    let mut stdout = String::new();
-    let mut stderr = String::new();
-    child
-        .stdout
-        .take()
-        .unwrap()
-        .read_to_string(&mut stdout)
-        .unwrap();
-    child
-        .stderr
-        .take()
-        .unwrap()
-        .read_to_string(&mut stderr)
-        .unwrap();
-    (status.code(), stdout, stderr)
-}
-
 #[cfg(target_os = "linux")]
 /// Runs `serve` for `firmware`; returns the process and a connected client
 /// after the handshake (capabilities `sample` and `uart`).
@@ -98,15 +56,11 @@ fn serve(firmware: &str) -> (Child, Client) {
             "json",
         ],
     );
-    let mut line = String::new();
-    BufReader::new(child.stdout.as_mut().unwrap())
-        .read_line(&mut line)
-        .unwrap();
-    let Some(spec) = line.strip_prefix("listening on ") else {
+    let Ok(spec) = common::read_listening(&mut child) else {
         let (code, _, stderr) = finish(child);
         panic!("serve did not start (exit {code:?}): {stderr}");
     };
-    let mut client = Client::connect(spec.trim_end(), Encoding::Json);
+    let mut client = Client::connect(&spec, Encoding::Json);
     let hello = client.hello_with(&["sample", "uart"]);
     assert_eq!(hello.capabilities, ["sample", "uart"]);
     (child, client)

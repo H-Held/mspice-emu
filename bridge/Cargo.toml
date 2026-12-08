@@ -1,6 +1,6 @@
 [package]
 name = "mspice-emu-bridge"
-description = "Target list, adapter interface and scripted test microcontroller of mspice-emu"
+description = "Target list, adapter interface, scripted test microcontroller, simavr adapter and draft protocol endpoint (session, transports) of mspice-emu"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

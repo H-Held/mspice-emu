@@ -6,8 +6,8 @@ use crate::{Error, Level, PinEvent, SimTime};
 /// Checked script of the test microcontroller.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Script {
-    pub(crate) pins: Vec<String>,
-    pub(crate) events: Vec<PinEvent>,
+    pins: Vec<String>,
+    events: Vec<PinEvent>,
 }
 
 impl Script {

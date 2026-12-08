@@ -6,13 +6,13 @@
 
 #![cfg(unix)]
 // clippy.toml covers only test functions, not their helpers.
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
 mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::{TempDir, run_in};
+use common::{TempDir, outcome, run_in};
 
 fn script() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/fetch.sh")
@@ -24,12 +24,7 @@ fn fetch(cwd: &Path, args: &[&str]) -> (Option<i32>, String, String) {
     let script = script();
     let mut all = vec![script.to_str().unwrap()];
     all.extend_from_slice(args);
-    let output = run_in(Path::new("sh"), &all, cwd);
-    (
-        output.status.code(),
-        String::from_utf8(output.stdout).unwrap(),
-        String::from_utf8(output.stderr).unwrap(),
-    )
+    outcome(run_in(Path::new("sh"), &all, cwd))
 }
 
 /// SHA-256 of "hello".

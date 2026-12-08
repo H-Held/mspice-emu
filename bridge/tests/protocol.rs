@@ -445,6 +445,67 @@ fn decode_rejects_cbor_details() {
     );
 }
 
+/// emu#011: CBOR float16 and float32 (the encoder writes only float64, so
+/// round trips never reach them) and duplicate CBOR map keys.
+#[test]
+fn cbor_short_floats_and_duplicate_keys() {
+    let float = |bytes: &[u8]| match from_cbor(bytes).unwrap() {
+        Item::Float(value) => value,
+        other => panic!("{bytes:02x?}: {other:?}"),
+    };
+    assert_eq!(float(&[0xf9, 0x3c, 0x00]), 1.0);
+    assert_eq!(float(&[0xf9, 0xc0, 0x00]), -2.0);
+    assert_eq!(float(&[0xf9, 0x00, 0x01]), 2f64.powi(-24)); // smallest subnormal
+    assert_eq!(float(&[0xf9, 0x7c, 0x00]), f64::INFINITY);
+    assert_eq!(float(&[0xf9, 0xfc, 0x00]), f64::NEG_INFINITY);
+    assert!(float(&[0xf9, 0x7e, 0x00]).is_nan());
+    assert_eq!(float(&[0xfa, 0x3f, 0x80, 0x00, 0x00]), 1.0);
+    assert_eq!(float(&[0xfa, 0x00, 0x00, 0x00, 0x01]), 2f64.powi(-149));
+    assert_eq!(float(&[0xfa, 0xff, 0x80, 0x00, 0x00]), f64::NEG_INFINITY);
+    assert!(float(&[0xfa, 0x7f, 0xc0, 0x00, 0x00]).is_nan());
+    // Short or missing float bytes.
+    assert!(from_cbor(&[0xf9, 0x3c]).is_err());
+    assert!(from_cbor(&[0xfa, 0x3f, 0x80, 0x00]).is_err());
+    // {"a": 1, "a": 2}: duplicate key, also through `decode`.
+    assert!(from_cbor(&[0xa2, 0x61, b'a', 0x01, 0x61, b'a', 0x02]).is_err());
+    let mut duplicate = vec![0xa2, 0x64];
+    duplicate.extend(b"type");
+    duplicate.push(0x63);
+    duplicate.extend(b"bye");
+    duplicate.push(0x64);
+    duplicate.extend(b"type");
+    duplicate.push(0x63);
+    duplicate.extend(b"bye");
+    let error = decode(&duplicate, Encoding::Cbor, E).expect_err("duplicate key");
+    assert_eq!(error.text, "malformed frame: not valid CBOR");
+}
+
+/// emu#011: a JSON line of exactly the maximum followed by `\r` waits for
+/// the `\n` (the `\r` alone is not over the limit); one byte more fails.
+#[test]
+fn json_line_of_maximum_length_with_crlf_split() {
+    let mut line = b"{\"type\":\"bye\",\"reason\":\"done\"}".to_vec();
+    line.resize(MAX_FRAME, b' ');
+    let mut buffer = FrameBuffer::new(Encoding::Json);
+    buffer.push(&line);
+    buffer.push(b"\r");
+    assert_eq!(buffer.next_frame().unwrap(), None);
+    buffer.push(b"\n");
+    let payload = buffer.next_frame().unwrap().unwrap();
+    assert_eq!(payload.len(), MAX_FRAME);
+    assert_eq!(
+        decode(&payload, Encoding::Json, E).unwrap(),
+        Message::Bye(ByeReason::Done)
+    );
+    let mut buffer = FrameBuffer::new(Encoding::Json);
+    buffer.push(&line);
+    buffer.push(b"\rx");
+    assert_eq!(
+        buffer.next_frame().unwrap_err().to_string(),
+        "P0005: frame exceeds the maximum of 1048576 bytes"
+    );
+}
+
 #[test]
 fn decode_rejects_keeps_frame_buffer_usable() {
     for encoding in [Encoding::Json, Encoding::Cbor] {

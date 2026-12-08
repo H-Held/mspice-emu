@@ -11,6 +11,9 @@ use super::message::{
 use crate::version::{EMU_VERSION, PROTOCOL_MAX, PROTOCOL_MIN};
 use crate::{Adapter, Error, Level, SimTime, StartOptions, Stop, UartEvent};
 
+/// Default reply timeout `T_REPLY` in ms when the engine `hello` sets none.
+const DEFAULT_TIMEOUT_MS: u64 = 10_000;
+
 /// Endpoint states (DRAFT.md section 8, endpoint view).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
@@ -116,7 +119,7 @@ impl Endpoint {
             offered: capabilities,
             state: State::Connected,
             agreed: Vec::new(),
-            timeout_ms: 10_000,
+            timeout_ms: DEFAULT_TIMEOUT_MS,
             t_acc: 0,
             mapped: Vec::new(),
             pending: Vec::new(),
@@ -313,7 +316,7 @@ impl Endpoint {
             .filter(|cap| engine.capabilities.contains(cap))
             .cloned()
             .collect();
-        self.timeout_ms = engine.timeout_ms.unwrap_or(10_000);
+        self.timeout_ms = engine.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS);
         self.state = State::Ready;
         let reply = Hello {
             role: Role::Endpoint,

@@ -6,7 +6,7 @@
 //! folder, simavr (GPL-3.0) separated, downloads only through `fetch.sh`.
 //! Standard library only.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
 use std::io::Read;
@@ -147,8 +147,8 @@ fn markers() -> Vec<String> {
 }
 
 /// Paths allowed by `.hygiene-allow` (HYG001 and HYG002 only).
-fn read_allow_file(dir: &Path) -> Result<std::collections::BTreeSet<String>, UsageError> {
-    let mut allowed = std::collections::BTreeSet::new();
+fn read_allow_file(dir: &Path) -> Result<BTreeSet<String>, UsageError> {
+    let mut allowed = BTreeSet::new();
     let Ok(bytes) = fs::read(dir.join(ALLOW_FILE)) else {
         return Ok(allowed);
     };
@@ -321,20 +321,20 @@ fn check_text(rel: &str, ext: Option<&str>, text: &str, markers: &[String]) -> V
 
     for (index, line) in text.lines().enumerate() {
         let number = Some(index + 1);
-        if !docs && rel != MARKERS_FILE {
-            let lower = line.to_lowercase();
-            for (marker, lower_marker) in markers.iter().zip(&lower_markers) {
-                if lower.contains(lower_marker.as_str()) {
-                    out.push(finding(
-                        "HYG003",
-                        rel,
-                        number,
-                        format!("forbidden licence marker '{marker}'"),
-                    ));
+        if !docs {
+            if rel != MARKERS_FILE {
+                let lower = line.to_lowercase();
+                for (marker, lower_marker) in markers.iter().zip(&lower_markers) {
+                    if lower.contains(lower_marker.as_str()) {
+                        out.push(finding(
+                            "HYG003",
+                            rel,
+                            number,
+                            format!("forbidden licence marker '{marker}'"),
+                        ));
+                    }
                 }
             }
-        }
-        if !docs {
             if in_simavr {
                 if QEMU_INCLUDES.iter().any(|pattern| line.contains(pattern)) {
                     out.push(finding(
@@ -446,12 +446,12 @@ fn check_third_party(path: &Path) -> Vec<Finding> {
             .map(|(index, _)| index)
     });
     let Some(header) = header else {
-        return vec![Finding {
-            code: "HYG007",
-            path: THIRD_PARTY_FILE.to_string(),
-            line: None,
-            text: format!("table '{EXTERNAL_HEADING}' not found"),
-        }];
+        return vec![finding(
+            "HYG007",
+            THIRD_PARTY_FILE,
+            None,
+            format!("table '{EXTERNAL_HEADING}' not found"),
+        )];
     };
     let mut out = Vec::new();
     // Rows follow the separator line after the header.
@@ -462,12 +462,12 @@ fn check_third_party(path: &Path) -> Vec<Finding> {
         let row = cells(line);
         for (column, name) in EXTERNAL_COLUMNS.iter().enumerate() {
             if row.get(column).is_none_or(|cell| cell.is_empty()) {
-                out.push(Finding {
-                    code: "HYG009",
-                    path: THIRD_PARTY_FILE.to_string(),
-                    line: Some(index + 1),
-                    text: format!("external program row has empty column '{name}'"),
-                });
+                out.push(finding(
+                    "HYG009",
+                    THIRD_PARTY_FILE,
+                    Some(index + 1),
+                    format!("external program row has empty column '{name}'"),
+                ));
             }
         }
     }

@@ -624,17 +624,21 @@ impl<'a> Obj<'a> {
         for (key, _) in self.map {
             let top_type = self.path.is_empty() && key == "type";
             if !top_type && !allowed.contains(&key.as_str()) {
-                return Err(ProtocolError::malformed(format!(
-                    "unknown field '{}' in '{}'",
-                    self.field(key),
-                    self.message
-                )));
+                return Err(self.unknown_field(key));
             }
         }
         for key in required {
             self.require(key)?;
         }
         Ok(())
+    }
+
+    fn unknown_field(&self, key: &str) -> ProtocolError {
+        ProtocolError::malformed(format!(
+            "unknown field '{}' in '{}'",
+            self.field(key),
+            self.message
+        ))
     }
 
     fn require(&self, key: &str) -> Result<&'a Item, ProtocolError> {
@@ -649,11 +653,7 @@ impl<'a> Obj<'a> {
 
     fn not_allowed(&self, key: &str) -> Result<(), ProtocolError> {
         match self.get(key) {
-            Some(_) => Err(ProtocolError::malformed(format!(
-                "unknown field '{}' in '{}'",
-                self.field(key),
-                self.message
-            ))),
+            Some(_) => Err(self.unknown_field(key)),
             None => Ok(()),
         }
     }

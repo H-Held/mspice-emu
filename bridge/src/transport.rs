@@ -27,9 +27,7 @@ impl ListenSpec {
     /// the reason text for `EMU006`.
     pub fn parse(text: &str) -> Result<Self, String> {
         if let Some(addr) = text.strip_prefix("tcp:") {
-            let parsed: SocketAddr = addr.parse().map_err(|_| {
-                format!("invalid listen address '{text}'; expected tcp:<ip>:<port>, unix:<path> or pipe:<name>")
-            })?;
+            let parsed: SocketAddr = addr.parse().map_err(|_| invalid_address(text))?;
             if !parsed.ip().is_loopback() {
                 return Err(format!("listen address '{addr}' is not a loopback address"));
             }
@@ -56,10 +54,13 @@ impl ListenSpec {
             }
             return Ok(Self::Pipe(name.to_string()));
         }
-        Err(format!(
-            "invalid listen address '{text}'; expected tcp:<ip>:<port>, unix:<path> or pipe:<name>"
-        ))
+        Err(invalid_address(text))
     }
+}
+
+/// Reason text of an address that matches no transport.
+fn invalid_address(text: &str) -> String {
+    format!("invalid listen address '{text}'; expected tcp:<ip>:<port>, unix:<path> or pipe:<name>")
 }
 
 /// One accepted connection: a reader for the reader thread, a writer, and a
@@ -117,7 +118,6 @@ impl Listener {
                 inner: Inner::Pipe(pipe::PipeServer::create(name)?),
                 spec: format!("pipe:{name}"),
             }),
-            #[allow(unreachable_patterns)]
             _ => Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "transport not supported on this system",

@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright 2026 The MSpice Authors
 
-// clippy.toml covers only test functions, not their helpers.
-#![allow(clippy::unwrap_used, clippy::panic)]
-
 mod common;
 
 use common::{TempDir, assert_clean, assert_findings, check, hygiene};
@@ -74,6 +71,11 @@ fn help_and_clean_directories() {
             .starts_with("Usage: mspice-emu-hygiene check <dir>\n")
     );
     assert_eq!(output.status.code(), Some(0));
+    // `-h` is the same as `--help` (emu#011).
+    let long = hygiene(&["--help"]);
+    let short = hygiene(&["-h"]);
+    assert_eq!(short.status.code(), Some(0));
+    assert_eq!(short.stdout, long.stdout);
 
     let dir = TempDir::new("empty");
     assert_clean(dir.path(), 0);

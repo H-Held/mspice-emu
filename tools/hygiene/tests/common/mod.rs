@@ -78,14 +78,18 @@ pub fn hygiene(args: &[&str]) -> Output {
     )
 }
 
-/// Runs `check <dir>`; returns exit code, stdout, stderr.
-pub fn check(dir: &Path) -> (Option<i32>, String, String) {
-    let output = hygiene(&["check", dir.to_str().unwrap()]);
+/// Exit code, stdout and stderr of a finished process.
+pub fn outcome(output: Output) -> (Option<i32>, String, String) {
     (
         output.status.code(),
         String::from_utf8(output.stdout).unwrap(),
         String::from_utf8(output.stderr).unwrap(),
     )
+}
+
+/// Runs `check <dir>`; returns exit code, stdout, stderr.
+pub fn check(dir: &Path) -> (Option<i32>, String, String) {
+    outcome(hygiene(&["check", dir.to_str().unwrap()]))
 }
 
 /// Asserts exit 1, empty stdout and exactly `lines` on stderr.

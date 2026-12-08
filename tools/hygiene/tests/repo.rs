@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright 2026 The MSpice Authors
 
-// clippy.toml covers only test functions, not their helpers.
-#![allow(clippy::unwrap_used, clippy::panic)]
-
 mod common;
 
 use std::path::Path;
