@@ -2,14 +2,16 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright 2026 The MSpice Authors
 #
-# Usage: sh scripts/build-qemu.sh    (after scripts/fetch-esp32.sh; Linux or WSL)
+# Usage: sh scripts/build-qemu.sh    (from the repository root, Linux or WSL;
+#        also run by scripts/fetch-esp32.sh)
 #
-# Target esp32s3 (emu#006). Unpacks the pinned Espressif QEMU source fresh,
+# Target esp32s3 (emu#006). Fetches the pinned Espressif QEMU source release
+# with scripts/fetch.sh (kept when its SHA-256 matches), unpacks it fresh,
 # adds the bridge (qemu/hooks/, bridge/include/mspice_emu.h), applies
 # qemu/patches/*.patch and builds qemu-system-xtensa into
 #   downloads/esp32/qemu/bin/qemu-system-xtensa
 #   downloads/esp32/qemu/share/qemu/esp32s3_rev0_rom.bin  (ROM, from the source)
-# Needs: tar, xz, patch, a C compiler, ninja, python3 with venv, pkg-config,
+# Needs: the tools of scripts/fetch.sh, tar, xz, patch, a C compiler, ninja, python3 with venv, pkg-config,
 # glib2, pixman, libgcrypt and libslirp with headers
 # (Debian/Ubuntu: ninja-build python3-venv libglib2.0-dev libpixman-1-dev
 # libgcrypt20-dev libslirp-dev).
@@ -21,11 +23,13 @@ fail() {
     exit 1
 }
 
+QEMU_URL=https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20261109/qemu-esp_develop_9.2.2_20261109-src.tar.xz
+QEMU_SHA=8de22e32eccaccfdc4c3429abf9a3a546c76120fcf129ee8d66a75383e33bdc4
+
 [ -d qemu/hooks ] || fail "FETCH003: run from the repository root"
 
 d=downloads/esp32
-[ -f "$d/qemu-src.tar.xz" ] \
-    || fail "EMU008: target 'esp32s3' needs '$d/qemu-src.tar.xz'; run scripts/fetch-esp32.sh"
+sh scripts/fetch.sh "$QEMU_URL" "$QEMU_SHA" "$d/qemu-src.tar.xz" || exit 1
 
 rm -rf "$d/qemu-src" "$d/qemu-build" "$d/qemu"
 mkdir -p "$d/qemu-src" "$d/qemu-build"
