@@ -11,8 +11,10 @@
 #   - ESP-IDF v6.1.1 (Apache-2.0)
 #   - xtensa-esp-elf toolchain esp-15.2.0_20251204 (the one ESP-IDF v6.1.1
 #     pins in tools/tools.json, x64 Linux build)
-# and unpacks them. Then: scripts/build-qemu.sh, scripts/build-examples-esp32.sh.
-# Needs: the tools of scripts/fetch.sh, tar, xz, unzip.
+# unpacks them and builds QEMU with scripts/build-qemu.sh. Then:
+# scripts/build-examples-esp32.sh.
+# Needs: the tools of scripts/fetch.sh, tar, xz, unzip, and those of
+# scripts/build-qemu.sh.
 
 set -u
 
@@ -42,4 +44,6 @@ tar -xJf "$d/qemu-src.tar.xz" -C "$d/qemu-src" --strip-components=1 \
     || fail "FETCH004: cannot unpack the QEMU source"
 unzip -q "$d/esp-idf-v6.1.1.zip" -d "$d" || fail "FETCH004: cannot unpack ESP-IDF"
 tar -xJf "$d/xtensa-esp-elf.tar.xz" -C "$d" || fail "FETCH004: cannot unpack xtensa-esp-elf"
-printf 'fetch-esp32: sources in %s; next: sh scripts/build-qemu.sh\n' "$d"
+printf 'fetch-esp32: sources in %s\n' "$d"
+# QEMU with the mspice-emu patches (also alone after a patch change).
+exec sh scripts/build-qemu.sh

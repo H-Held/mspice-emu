@@ -23,6 +23,7 @@ use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{ChildStdin, ChildStdout};
+use std::time::Duration;
 
 use crate::child::ChildProcess;
 use crate::{Error, Level, PinEvent, PwmEvent, SampleRequest, SimTime, Stop, UartEvent};
@@ -39,6 +40,9 @@ pub(crate) struct Wire {
     /// Pin field of `uart` to the TX pin name.
     pub uart_pin: fn(&str) -> String,
 }
+
+/// How long a child whose output closed may take to exit.
+const EXIT_WAIT: Duration = Duration::from_secs(2);
 
 /// Writes one log line of the emulator to stderr.
 fn log_line(code: &str, text: &str) {
@@ -59,6 +63,8 @@ pub(crate) struct LineChild {
     /// Horizon of a run that waits for `value`.
     running: Option<SimTime>,
     sample_open: bool,
+    /// `ready` was read: an exit is a crash during the run.
+    ready: bool,
 }
 
 impl std::fmt::Debug for LineChild {
@@ -90,9 +96,11 @@ impl LineChild {
             queue: VecDeque::new(),
             running: None,
             sample_open: false,
+            ready: false,
         };
         let line = child.read_line()?;
         if line == "ready" {
+            child.ready = true;
             Ok(child)
         } else {
             Err(child.unexpected(&line))
@@ -124,9 +132,14 @@ impl LineChild {
                     text: format!("cannot read from '{program}': {error}"),
                 })?;
             if count == 0 {
-                self.process.check_running()?;
-                return Err(Error::Emulator {
-                    text: format!("'{program}' closed its output"),
+                // The output closes just before the exit: wait for the code.
+                let program = program.to_string();
+                return Err(match self.process.wait_exit(EXIT_WAIT) {
+                    Some(code) if self.ready => Error::ExitedDuringRun { program, code },
+                    Some(code) => Error::ExitedEarly { program, code },
+                    None => Error::Emulator {
+                        text: format!("'{program}' closed its output"),
+                    },
                 });
             }
             let line = line.trim_end().to_string();
@@ -321,5 +334,74 @@ fn coded_error(code: &str, text: &str) -> Error {
         _ => Error::Emulator {
             text: text.to_string(),
         },
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    const SH: Wire = Wire {
+        program: "sh",
+        unit_ps: 1,
+        pin_name: str::to_string,
+        uart_pin: str::to_string,
+    };
+
+    fn start(script: &str) -> Result<LineChild, Error> {
+        LineChild::start(SH, ["-c", script], &["P0"])
+    }
+
+    #[test]
+    fn exit_after_ready_is_emu010_during_the_run() {
+        let mut child = start("echo ready; read line; exit 7").unwrap();
+        child.send("run 10").unwrap();
+        let error = child.read_line().unwrap_err();
+        assert_eq!(error.code(), "EMU010");
+        assert_eq!(error.to_string(), "'sh' exited with code 7 during the run");
+    }
+
+    #[test]
+    fn signal_after_ready_is_emu010_during_the_run() {
+        let mut child = start("echo ready; read line; kill -9 $$").unwrap();
+        child.send("run 10").unwrap();
+        let error = child.read_line().unwrap_err();
+        assert_eq!(error.code(), "EMU010");
+        assert_eq!(
+            error.to_string(),
+            "'sh' was ended by a signal during the run"
+        );
+    }
+
+    #[test]
+    fn exit_before_ready_is_emu010_before_the_handshake() {
+        let error = start("exit 3").unwrap_err();
+        assert_eq!(error.code(), "EMU010");
+        assert_eq!(
+            error.to_string(),
+            "'sh' exited with code 3 before the handshake"
+        );
+    }
+
+    #[test]
+    fn abi_error_line_is_emu016() {
+        // R4: the core in the emulator refuses a device model.
+        let error =
+            start("echo 'error EMU016 ABI version mismatch: device model 2, bridge 1'; exit 1")
+                .unwrap_err();
+        assert_eq!(error.code(), "EMU016");
+        assert_eq!(
+            error.to_string(),
+            "ABI version mismatch: device model 2, bridge 1"
+        );
+    }
+
+    #[test]
+    fn closed_output_of_a_running_child_is_not_emu010() {
+        // Closes stdout, keeps running: no exit code to report.
+        let mut child = start("echo ready; exec >&-; sleep 5").unwrap();
+        let error = child.read_line().unwrap_err();
+        assert_eq!(error.code(), "EMU015");
+        assert_eq!(error.to_string(), "'sh' closed its output");
     }
 }

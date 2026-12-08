@@ -1,3 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# ESP-IDF settings shared by all examples: no logs on UART0 (the ROM still
+# prints its banner), no image check at boot (faster under -icount), 4 MB
+# flash, esp_timer callbacks in the ISR.
 CONFIG_IDF_TARGET="esp32s3"
 CONFIG_ESP_TIMER_SUPPORTS_ISR_DISPATCH_METHOD=y
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y

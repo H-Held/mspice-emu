@@ -113,6 +113,21 @@ impl ChildProcess {
         }
     }
 
+    /// Waits up to `timeout` for the child to exit. `Some(code)` after the
+    /// exit (`code` `None`: ended by a signal), `None` if it still runs.
+    pub fn wait_exit(&mut self, timeout: Duration) -> Option<Option<i32>> {
+        let end = Instant::now() + timeout;
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(status)) => return Some(status.code()),
+                Ok(None) if Instant::now() < end => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                _ => return None,
+            }
+        }
+    }
+
     /// Polls `ready` until it returns `true` (handshake done) or `timeout`
     /// passes. `Ok(false)`: timeout, child still running; the caller
     /// decides. `EMU010` if the child exits first.

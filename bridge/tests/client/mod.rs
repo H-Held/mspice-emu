@@ -339,7 +339,8 @@ impl Client {
                     self.send(&reply);
                 }
                 Message::Edge { t, pin, .. }
-                | Message::Uart(mspice_emu_bridge::protocol::Uart { t, pin, .. }) => {
+                | Message::Uart(mspice_emu_bridge::protocol::Uart { t, pin, .. })
+                | Message::Pwm(mspice_emu_bridge::protocol::Pwm { t, pin, .. }) => {
                     let kind = message.type_name();
                     if !self.out_pins.contains(pin) {
                         return Err(format!("rule: '{kind}' on pin '{pin}' not mapped as 'out'"));

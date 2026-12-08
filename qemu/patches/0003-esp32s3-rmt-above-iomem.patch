@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# mspice-emu (emu#006 R9): the unimplemented RMT device is mapped above the
+# catch-all esp32s3.iomem, so writes reach the EMU017 hook. Before, it lay
+# at priority -1000 below the catch-all and never saw an access.
+# Applies after 0001 to Espressif QEMU esp-develop-9.2.2-20261109.
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -718,6 +718,23 @@
+     g_free(name_apb);
+ }
+ 
++/*
++ * mspice-emu (emu#006 R9): create_unimplemented_device() maps at priority
++ * -1000, below the catch-all esp32s3.iomem (priority 0), so the device never
++ * sees an access and cannot report EMU017. Peripherals that firmware uses
++ * on purpose (RMT) are mapped above the catch-all. IO_MUX stays below: every
++ * GPIO program writes it and the GPIO model does not need it.
++ */
++static void esp32s3_soc_add_visible_unimp_device(const char *name, hwaddr base, size_t size)
++{
++    DeviceState *dev = qdev_new(TYPE_UNIMPLEMENTED_DEVICE);
++
++    qdev_prop_set_string(dev, "name", name);
++    qdev_prop_set_uint64(dev, "size", size);
++    sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
++    sysbus_mmio_map_overlap(SYS_BUS_DEVICE(dev), 0, base, 1);
++}
++
+ static void esp32s3_machine_init(MachineState *machine)
+ {
+     DriveInfo *dinfo = drive_get(IF_MTD, 0, 0);
+@@ -1010,7 +1027,8 @@
+         memory_region_add_subregion_overlap(sys_mem, esp32s3_memmap[ESP32S3_MEMREGION_FRAMEBUF].base, &ss->rgb.vram, 0);
+     }
+ 
+-    esp32s3_soc_add_unimp_device(sys_mem, "esp32s3.rmt", DR_REG_RMT_BASE, 0x1000);
++    esp32s3_soc_add_visible_unimp_device("esp32s3.rmt", DR_REG_RMT_BASE, 0x1000);
++    esp32s3_soc_add_visible_unimp_device("esp32s3.rmt-apb", DR_REG_RMT_BASE + APB_REG_BASE, 0x1000);
+     esp32s3_soc_add_unimp_device(sys_mem, "esp32s3.iomux", DR_REG_IO_MUX_BASE, 0x2000);
+ 
+     

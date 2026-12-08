@@ -104,6 +104,9 @@ impl Qemu {
             "null",
             "-nic",
             "none",
+            // A guest reset (panic, watchdog, esp_restart) ends QEMU instead
+            // of starting the firmware again unseen: EMU010 during the run.
+            "-no-reboot",
             // qemu_log ("Adding SPI flash device") off stderr.
             "-D",
             "/dev/null",

@@ -39,6 +39,12 @@ pub enum Error {
         program: String,
         code: Option<i32>,
     },
+    /// Exit after the handshake, e.g. guest crash (emu#006). `code`: `None`
+    /// if ended by a signal.
+    ExitedDuringRun {
+        program: String,
+        code: Option<i32>,
+    },
     ConnectionLost,
     /// Target needs `--firmware`.
     NeedsFirmware {
@@ -78,7 +84,7 @@ impl Error {
             Self::InvalidScript { .. } => "EMU005",
             Self::MissingFile { .. } => "EMU008",
             Self::CannotStart { .. } => "EMU009",
-            Self::ExitedEarly { .. } => "EMU010",
+            Self::ExitedEarly { .. } | Self::ExitedDuringRun { .. } => "EMU010",
             Self::ConnectionLost => "EMU027",
             Self::NeedsFirmware { .. } => "EMU006",
             Self::Firmware { .. } => "EMU011",
@@ -127,6 +133,14 @@ impl fmt::Display for Error {
                 program,
                 code: None,
             } => write!(f, "'{program}' was ended by a signal before the handshake"),
+            Self::ExitedDuringRun {
+                program,
+                code: Some(code),
+            } => write!(f, "'{program}' exited with code {code} during the run"),
+            Self::ExitedDuringRun {
+                program,
+                code: None,
+            } => write!(f, "'{program}' was ended by a signal during the run"),
             Self::ConnectionLost => f.write_str("connection closed by the client without 'bye'"),
             Self::NeedsFirmware { target } => {
                 write!(f, "target '{target}' needs '--firmware <file>'")
