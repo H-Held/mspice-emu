@@ -1,10 +1,10 @@
 # 006 - E2 ESP32-S3 target with QEMU: base, GPIO, LEDC, UART
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (large external build, patches to GPL-2.0 code, C ABI, instruction-based time, ROM and SDK handling)
 - Task: E2 (base only; RMT, MCPWM, PCNT, ADC stay in EMU-01 to EMU-04, so E2 stays open)
 - Requested by: Henry
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/006-esp32-qemu
 - Merge into: dev
