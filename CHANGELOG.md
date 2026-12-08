@@ -19,3 +19,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `docs/protocol/DRAFT.md`) for the scripted target over TCP, Unix socket or
   Windows named pipe, CBOR or JSON lines; child process helper (`EMU008` to
   `EMU010`); `EMU027` for a connection closed without `bye`. (Y)
+- Target `atmega328p` (ATmega328P, Arduino Uno) in simavr 1.7: bridge
+  program `simavr/bridge.c` (GPL-3.0-or-later), `serve --firmware` (HEX or
+  ELF), GPIO edges, UART (`uart`), ADC (`sample`/`value`, endpoint state
+  `running`), inputs; `scripts/fetch-avr.sh`, `scripts/build-examples-avr.sh`,
+  example firmware in `examples/avr/`; `list-targets` status `not built`;
+  `EMU011` to `EMU015`. (Y)

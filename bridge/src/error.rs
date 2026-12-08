@@ -40,6 +40,22 @@ pub enum Error {
         code: Option<i32>,
     },
     ConnectionLost,
+    /// Target needs `--firmware`.
+    NeedsFirmware {
+        target: String,
+    },
+    /// Firmware missing, invalid or for another chip. `text` is the full
+    /// message after the code.
+    Firmware {
+        text: String,
+    },
+    AdcUnmapped {
+        channel: u32,
+    },
+    /// The emulator program reported an internal error.
+    Emulator {
+        text: String,
+    },
 }
 
 impl Error {
@@ -55,6 +71,10 @@ impl Error {
             Self::CannotStart { .. } => "EMU009",
             Self::ExitedEarly { .. } => "EMU010",
             Self::ConnectionLost => "EMU027",
+            Self::NeedsFirmware { .. } => "EMU006",
+            Self::Firmware { .. } => "EMU011",
+            Self::AdcUnmapped { .. } => "EMU012",
+            Self::Emulator { .. } => "EMU015",
         }
     }
 }
@@ -97,6 +117,13 @@ impl fmt::Display for Error {
                 code: None,
             } => write!(f, "'{program}' was ended by a signal before the handshake"),
             Self::ConnectionLost => f.write_str("connection closed by the client without 'bye'"),
+            Self::NeedsFirmware { target } => {
+                write!(f, "target '{target}' needs '--firmware <file>'")
+            }
+            Self::Firmware { text } | Self::Emulator { text } => f.write_str(text),
+            Self::AdcUnmapped { channel } => {
+                write!(f, "ADC channel {channel} has no mapped node")
+            }
         }
     }
 }

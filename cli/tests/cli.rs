@@ -52,12 +52,15 @@ fn assert_error(args: &[&str], exit_code: i32, stderr: &str) {
 
 #[test]
 fn list_targets_shows_status_of_every_target() {
+    // TC-005-1: atmega328p was `planned`; emu#005 R1 makes it startable.
+    // Working folder of the test is `cli/`: no downloads there, so
+    // atmega328p is `not built` (built case: tests/avr.rs).
     assert_ok(
         &["list-targets"],
         "id          name                      emulator  status\n\
          scripted    Scripted microcontroller  built-in  available\n\
          esp32s3     ESP32-S3                  QEMU      planned\n\
-         atmega328p  ATmega328P                simavr    planned\n\
+         atmega328p  ATmega328P                simavr    not built\n\
          stm32f4     STM32F4                   Renode    planned\n\
          stm32g0     STM32G0                   Renode    planned\n",
     );
@@ -75,14 +78,16 @@ fn demo_prints_events_in_order_and_end_time() {
 }
 
 #[test]
+// TC-005-1: `serve` help gained `--firmware` (emu#005 R6).
 fn help_shows_every_command() {
     let help = "Usage: mspice-emu <command>\n\
                 \n\
                 Commands:\n\
                 \x20 list-targets           Show all targets and their status\n\
                 \x20 demo [--target <id>]   Run a demo and print its pin events (default: scripted)\n\
-                \x20 serve --target <id> [--listen <address>] [--encoding cbor|json]\n\
+                \x20 serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]\n\
                 \x20                        Serve one engine over the draft protocol (MSpice docs/protocol/DRAFT.md)\n\
+                \x20                        firmware: Intel HEX or ELF, needed by atmega328p\n\
                 \x20                        address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),\n\
                 \x20                        tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)\n\
                 \n\
@@ -99,7 +104,8 @@ fn rejects_unknown_and_planned_targets() {
         1,
         "error EMU001: unknown target 'nope'\n",
     );
-    for id in ["esp32s3", "atmega328p", "stm32f4", "stm32g0"] {
+    // TC-005-1: atmega328p is no longer planned (emu#005 R1).
+    for id in ["esp32s3", "stm32f4", "stm32g0"] {
         assert_error(
             &["demo", "--target", id],
             1,

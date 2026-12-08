@@ -5,9 +5,11 @@
 //! I/O. A rejected message changes nothing.
 
 use super::error::ProtocolError;
-use super::message::{ByeReason, Hello, Message, Mode, PinInfo, Role, StopReason, TargetInfo};
+use super::message::{
+    ByeReason, Hello, Message, Mode, PinInfo, Role, StopReason, TargetInfo, Uart,
+};
 use crate::version::{EMU_VERSION, PROTOCOL_MAX, PROTOCOL_MIN};
-use crate::{Adapter, Error, Level, SimTime, Stop};
+use crate::{Adapter, Error, Level, SimTime, StartOptions, Stop, UartEvent};
 
 /// Endpoint states (DRAFT.md section 8, endpoint view).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +17,7 @@ pub enum State {
     Connected,
     Ready,
     Idle,
+    Running,
     Closed,
 }
 
@@ -24,6 +27,7 @@ impl State {
             Self::Connected => "connected",
             Self::Ready => "ready",
             Self::Idle => "idle",
+            Self::Running => "running",
             Self::Closed => "closed",
         }
     }
@@ -67,6 +71,14 @@ struct Input {
     t: u64,
 }
 
+/// The `sample` that waits for its `value`.
+#[derive(Clone, Debug)]
+struct OpenSample {
+    id: u64,
+    t: u64,
+    pin: String,
+}
+
 pub struct Endpoint {
     target: TargetInfo,
     adapter: Box<dyn Adapter>,
@@ -77,6 +89,12 @@ pub struct Endpoint {
     t_acc: u64,
     mapped: Vec<(String, Mode)>,
     pending: Vec<Input>,
+    /// `until` of the `advance` in state `running`.
+    until: Option<u64>,
+    sample: Option<OpenSample>,
+    next_sample_id: u64,
+    /// Unmapped pins already logged with `EMU014`.
+    ignored: Vec<String>,
 }
 
 impl std::fmt::Debug for Endpoint {
@@ -102,32 +120,58 @@ impl Endpoint {
             t_acc: 0,
             mapped: Vec::new(),
             pending: Vec::new(),
+            until: None,
+            sample: None,
+            next_sample_id: 0,
+            ignored: Vec::new(),
         }
     }
 
-    /// Endpoint for a target of the target list: all pins `out`, no
-    /// capability.
+    /// Endpoint for a target of the target list, without start options.
     pub fn for_target(id: &str) -> Result<Self, Error> {
+        Self::for_target_with(id, &StartOptions::default())
+    }
+
+    /// Endpoint for a target of the target list. Pin modes, resolution and
+    /// capabilities come from the adapter.
+    pub fn for_target_with(id: &str, options: &StartOptions) -> Result<Self, Error> {
         let target = crate::find_target(id)?;
-        let adapter = crate::start(id)?;
+        let adapter = crate::start_with(id, options)?;
         let info = TargetInfo {
             id: target.id.to_string(),
             name: target.name.to_string(),
-            resolution_ps: 1,
+            resolution_ps: adapter.resolution_ps(),
             pins: adapter
                 .pins()
                 .iter()
-                .map(|name| PinInfo {
-                    name: name.clone(),
-                    modes: vec![Mode::Out],
+                .map(|name| {
+                    let caps = adapter.caps(name);
+                    let modes = [
+                        (caps.output, Mode::Out),
+                        (caps.input, Mode::In),
+                        (caps.adc, Mode::Adc),
+                    ]
+                    .into_iter()
+                    .filter_map(|(offered, mode)| offered.then_some(mode))
+                    .collect();
+                    PinInfo {
+                        name: name.clone(),
+                        modes,
+                    }
                 })
                 .collect(),
         };
-        Ok(Self::new(info, adapter, Vec::new()))
+        let capabilities = adapter.capabilities();
+        Ok(Self::new(info, adapter, capabilities))
     }
 
     pub const fn state(&self) -> State {
         self.state
+    }
+
+    /// `true` while a `sample` waits for its `value` (a reply is due).
+    pub const fn sample_open(&self) -> bool {
+        self.sample.is_some()
     }
 
     /// Accepted time `t_acc` in ps.
@@ -164,6 +208,7 @@ impl Endpoint {
                     | Message::Restore { .. }
                     | Message::Bye(_)
             ),
+            State::Running => matches!(message, Message::Value { .. } | Message::Bye(_)),
             State::Closed => false,
         };
         if !allowed {
@@ -197,18 +242,45 @@ impl Endpoint {
                     })
                     .collect();
                 self.mapped = mapped;
+                let adc: Vec<String> = self
+                    .mapped
+                    .iter()
+                    .filter(|(_, mode)| *mode == Mode::Adc)
+                    .map(|(pin, _)| pin.clone())
+                    .collect();
+                self.adapter.map_adc(&adc)?;
                 self.state = State::Idle;
                 Ok((Vec::new(), Outcome::Continue))
             }
-            Message::Edge { t, ref pin, .. } => {
+            Message::Edge { t, ref pin, level } => {
                 self.input(name, t, pin)?;
+                let level = if level == 0 { Level::Low } else { Level::High };
+                self.adapter.input_edge(SimTime::from_ps(t), pin, level)?;
                 Ok((Vec::new(), Outcome::Continue))
             }
-            Message::Uart(ref uart) => {
+            Message::Uart(uart) => {
+                if self.mode_of(&uart.pin) == Some(Mode::In)
+                    && !self.adapter.uart_receiver(&uart.pin)
+                {
+                    return Err(ProtocolError::invalid(
+                        "pin",
+                        name,
+                        format!("pin '{}' has no UART receiver", uart.pin),
+                    )
+                    .into());
+                }
                 self.input(name, uart.t, &uart.pin)?;
+                self.adapter.input_uart(&UartEvent {
+                    time: SimTime::from_ps(uart.t),
+                    pin: uart.pin,
+                    baud: uart.baud,
+                    format: uart.format,
+                    data: uart.data,
+                })?;
                 Ok((Vec::new(), Outcome::Continue))
             }
             Message::Advance { until } => self.advance(until),
+            Message::Value { id, t, pin, volts } => self.value(id, t, &pin, volts),
             Message::Bye(reason) => {
                 self.state = State::Closed;
                 Ok((
@@ -220,7 +292,6 @@ impl Endpoint {
                 ))
             }
             // Checkpoint, restore: capability never offered, P0009 above.
-            // Value: never allowed in an endpoint state without `sample`.
             other => Err(ProtocolError::unexpected(other.type_name(), self.state.as_str()).into()),
         }
     }
@@ -294,39 +365,129 @@ impl Endpoint {
         if let Some(late) = self.pending.iter().find(|input| input.t > until) {
             return Err(ProtocolError::after_horizon(late.t, until).into());
         }
+        self.until = Some(until);
+        self.state = State::Running;
+        self.run()
+    }
+
+    /// Answer to the open `sample`; the run goes on.
+    fn value(
+        &mut self,
+        id: u64,
+        t: u64,
+        pin: &str,
+        volts: f64,
+    ) -> Result<(Vec<Message>, Outcome), Failure> {
+        let Some(open) = &self.sample else {
+            return Err(ProtocolError::invalid("id", "value", "no sample open").into());
+        };
+        let mismatch = if id != open.id {
+            Some(("id", open.id.to_string()))
+        } else if t != open.t {
+            Some(("t", open.t.to_string()))
+        } else if pin != open.pin {
+            Some(("pin", open.pin.clone()))
+        } else {
+            None
+        };
+        if let Some((field, expected)) = mismatch {
+            return Err(
+                ProtocolError::invalid(field, "value", format!("must equal {expected}")).into(),
+            );
+        }
+        self.adapter.value(volts)?;
+        self.sample = None;
+        self.run()
+    }
+
+    /// Runs the adapter until `stopped` or the next `sample`.
+    fn run(&mut self) -> Result<(Vec<Message>, Outcome), Failure> {
+        let Some(until) = self.until else {
+            return Err(ProtocolError::unexpected("value", self.state.as_str()).into());
+        };
         let horizon = SimTime::from_ps(until);
         let mut events = Vec::new();
         let at = loop {
-            match self.adapter.advance(horizon)? {
+            let first = match self.adapter.advance(horizon)? {
                 Stop::Reached(_) => break until,
-                Stop::Event(event) => {
-                    if self.mode_of(&event.pin) != Some(Mode::Out) {
-                        // Pin not mapped: not reported, no early stop.
-                        continue;
-                    }
-                    let t_e = event.time;
-                    events.push(edge(event.time.as_ps(), event.pin, event.level));
-                    // Every further event at the same time.
-                    while let Stop::Event(next) = self.adapter.advance(t_e)? {
-                        if self.mode_of(&next.pin) == Some(Mode::Out) {
-                            events.push(edge(next.time.as_ps(), next.pin, next.level));
-                        }
-                    }
-                    break t_e.as_ps();
+                Stop::Sample(request) => {
+                    let id = self.next_sample_id;
+                    self.next_sample_id = (id + 1) % (1 << 32);
+                    let t = request.time.as_ps();
+                    self.sample = Some(OpenSample {
+                        id,
+                        t,
+                        pin: request.pin.clone(),
+                    });
+                    let message = Message::Sample {
+                        id,
+                        t,
+                        pin: request.pin,
+                    };
+                    return Ok((vec![message], Outcome::Continue));
+                }
+                stop => stop,
+            };
+            let Some((t_e, message)) = self.output(first) else {
+                // Pin not mapped as `out`: not reported, no early stop.
+                continue;
+            };
+            events.push(message);
+            // Every further event at the same time.
+            loop {
+                let next = self.adapter.advance(t_e)?;
+                if !matches!(next, Stop::Event(_) | Stop::Uart(_)) {
+                    break;
+                }
+                if let Some((_, message)) = self.output(next) {
+                    events.push(message);
                 }
             }
+            break t_e.as_ps();
         };
         let reason = if events.is_empty() {
             StopReason::Horizon
         } else {
+            // Speculative inputs after `t_e` are dropped (DRAFT.md section 7).
+            self.adapter.discard_inputs_after(SimTime::from_ps(at))?;
             StopReason::Event
         };
-        // Inputs up to `at` are applied (the scripted target has no input
-        // pins); later ones are speculative and discarded.
         self.pending.clear();
+        self.until = None;
+        self.state = State::Idle;
         self.t_acc = at;
         events.push(Message::Stopped { at, reason });
         Ok((events, Outcome::Continue))
+    }
+
+    /// Output event as a message, if its pin is mapped as `out`. A pin
+    /// without mapping is logged once (`EMU014`).
+    fn output(&mut self, stop: Stop) -> Option<(SimTime, Message)> {
+        let pin = match &stop {
+            Stop::Event(event) => event.pin.as_str(),
+            Stop::Uart(uart) => uart.pin.as_str(),
+            _ => "",
+        };
+        if self.mode_of(pin).is_none() && !self.ignored.iter().any(|name| name == pin) {
+            eprintln!("warning EMU014: pin {pin} is not mapped, change ignored");
+            self.ignored.push(pin.to_string());
+        }
+        match stop {
+            Stop::Event(event) if self.mode_of(&event.pin) == Some(Mode::Out) => {
+                Some((event.time, edge(event.time.as_ps(), event.pin, event.level)))
+            }
+            Stop::Uart(uart) if self.mode_of(&uart.pin) == Some(Mode::Out) => Some((
+                uart.time,
+                Message::Uart(Uart {
+                    t: uart.time.as_ps(),
+                    pin: uart.pin,
+                    baud: uart.baud,
+                    format: uart.format,
+                    data: uart.data,
+                }),
+            )),
+            _ => None,
+        }
     }
 }
 

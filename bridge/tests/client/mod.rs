@@ -46,6 +46,7 @@ pub struct Client {
     // Rule state of the engine side.
     t_acc: u64,
     out_pins: Vec<String>,
+    adc_pins: Vec<String>,
 }
 
 impl Client {
@@ -84,6 +85,7 @@ impl Client {
             writer,
             t_acc: 0,
             out_pins: Vec::new(),
+            adc_pins: Vec::new(),
         }
     }
 
@@ -230,6 +232,44 @@ impl Client {
         }
     }
 
+    /// Handshake like [`Client::hello`] with engine `capabilities`.
+    pub fn hello_with(&mut self, capabilities: &[&str]) -> Hello {
+        self.send(&Self::engine_hello((0, 0), capabilities));
+        match self.recv(STEP) {
+            Got::Message(Message::Hello(hello)) => {
+                assert_eq!(hello.role, Role::Endpoint, "rule: endpoint hello role");
+                hello
+            }
+            other => panic!("expected endpoint hello, got {other:?}"),
+        }
+    }
+
+    /// Maps `(pin, mode)` pairs on `target`. No reply is expected.
+    pub fn pinmap_modes(&mut self, target: &str, pins: &[(&str, &str)]) {
+        self.send(&Message::Pinmap(Pinmap {
+            target: target.to_string(),
+            pins: pins
+                .iter()
+                .map(|(pin, mode)| PinMapping {
+                    pin: (*pin).to_string(),
+                    node: format!("node_{pin}"),
+                    mode: (*mode).to_string(),
+                    // ATmega328P at 5 V: 0.3 and 0.6 VCC.
+                    thresholds: (*mode == "in").then_some((1.5, 3.0)),
+                })
+                .collect(),
+        }));
+        let with = |wanted: &str| {
+            pins.iter()
+                .filter(|(_, mode)| *mode == wanted)
+                .map(|(pin, _)| (*pin).to_string())
+                .collect()
+        };
+        self.out_pins = with("out");
+        self.adc_pins = with("adc");
+        self.t_acc = 0;
+    }
+
     /// Maps `pins` as `out` on `target`. No reply is expected on success.
     pub fn pinmap(&mut self, target: &str, pins: &[&str]) {
         self.send(&Message::Pinmap(Pinmap {
@@ -252,6 +292,19 @@ impl Client {
     /// time rules of section 7. Then waits 100 ms: any further message is a
     /// rule violation (nothing may follow `stopped` in state `idle`).
     pub fn advance(&mut self, until: u64) -> Result<Vec<Message>, String> {
+        self.advance_answering(until, &|pin| {
+            panic!("test bug: no voltage for sample on {pin}")
+        })
+    }
+
+    /// Like [`Client::advance`]; answers every `sample` at once with
+    /// `volts(pin)` (section 7: the engine has computed the horizon). The
+    /// returned list holds the `sample` messages too.
+    pub fn advance_answering(
+        &mut self,
+        until: u64,
+        volts: &dyn Fn(&str) -> f64,
+    ) -> Result<Vec<Message>, String> {
         assert!(until > self.t_acc, "test bug: until must exceed t_acc");
         self.send(&Message::Advance { until });
         let mut events: Vec<Message> = Vec::new();
@@ -263,31 +316,55 @@ impl Client {
                 other => return Err(format!("rule: no 'stopped' after 'advance', got {other:?}")),
             };
             match &message {
-                Message::Edge { t, pin, .. } => {
+                Message::Sample { id, t, pin } => {
+                    if !self.adc_pins.contains(pin) {
+                        return Err(format!("rule: 'sample' on pin '{pin}' not mapped as 'adc'"));
+                    }
+                    if *t < self.t_acc || *t > until {
+                        return Err(format!(
+                            "rule: 'sample' at {t} ps outside [{}, {until}]",
+                            self.t_acc
+                        ));
+                    }
+                    if first.is_some() {
+                        return Err("rule: 'sample' after an output event".to_string());
+                    }
+                    let reply = Message::Value {
+                        id: *id,
+                        t: *t,
+                        pin: pin.clone(),
+                        volts: volts(pin),
+                    };
+                    events.push(message.clone());
+                    self.send(&reply);
+                }
+                Message::Edge { t, pin, .. }
+                | Message::Uart(mspice_emu_bridge::protocol::Uart { t, pin, .. }) => {
+                    let kind = message.type_name();
                     if !self.out_pins.contains(pin) {
-                        return Err(format!("rule: 'edge' on pin '{pin}' not mapped as 'out'"));
+                        return Err(format!("rule: '{kind}' on pin '{pin}' not mapped as 'out'"));
                     }
                     if *t < self.t_acc {
                         return Err(format!(
-                            "rule P0003: 'edge' at {t} ps before t_acc {} ps",
+                            "rule P0003: '{kind}' at {t} ps before t_acc {} ps",
                             self.t_acc
                         ));
                     }
                     if *t > until {
                         return Err(format!(
-                            "rule P0007: 'edge' at {t} ps after until {until} ps"
+                            "rule P0007: '{kind}' at {t} ps after until {until} ps"
                         ));
                     }
                     if *t < last {
                         return Err(format!(
-                            "rule: 'edge' at {t} ps before previous event {last} ps"
+                            "rule: '{kind}' at {t} ps before previous event {last} ps"
                         ));
                     }
                     if let Some(t_e) = first
                         && *t > t_e
                     {
                         return Err(format!(
-                            "rule: early stop: 'edge' at {t} ps after first event time {t_e} ps"
+                            "rule: early stop: '{kind}' at {t} ps after first event time {t_e} ps"
                         ));
                     }
                     first.get_or_insert(*t);
