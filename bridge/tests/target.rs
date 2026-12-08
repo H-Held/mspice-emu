@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright 2026 The MSpice Authors
 
-use mspice_emu_bridge::{SimTime, Stop, TARGETS, find_target, start};
+use mspice_emu_bridge::{SimTime, StartOptions, Stop, TARGETS, find_target, start, start_with};
 
 #[test]
-fn lists_one_available_and_four_planned_targets() {
+// TC-005-1: atmega328p became available (emu#005 R1).
+fn lists_two_available_and_three_planned_targets() {
     let list: Vec<_> = TARGETS.iter().map(|t| (t.id, t.is_available())).collect();
     assert_eq!(
         list,
         [
             ("scripted", true),
             ("esp32s3", false),
-            ("atmega328p", false),
+            ("atmega328p", true),
             ("stm32f4", false),
             ("stm32g0", false),
         ]
@@ -19,14 +20,41 @@ fn lists_one_available_and_four_planned_targets() {
 }
 
 #[test]
-fn finds_planned_target_by_id() {
+fn finds_target_by_id() {
     let target = find_target("atmega328p").unwrap();
     assert_eq!((target.name, target.emulator), ("ATmega328P", "simavr"));
+    assert_eq!(target.needs, ["downloads/simavr/mspice-emu-simavr"]);
+    assert_eq!(target.fetch, "avr");
 }
 
 #[test]
-fn starts_every_available_target() {
-    let available: Vec<_> = TARGETS.iter().filter(|t| t.is_available()).collect();
+fn atmega328p_needs_firmware_then_the_build() {
+    let error = start("atmega328p").err().unwrap();
+    assert_eq!(error.code(), "EMU006");
+    assert_eq!(
+        error.to_string(),
+        "target 'atmega328p' needs '--firmware <file>'"
+    );
+    // Working folder `bridge/`: the bridge program is not there.
+    let options = StartOptions {
+        firmware: Some("blink.hex".into()),
+    };
+    let error = start_with("atmega328p", &options).err().unwrap();
+    assert_eq!(error.code(), "EMU008");
+    assert_eq!(
+        error.to_string(),
+        "target 'atmega328p' needs 'downloads/simavr/mspice-emu-simavr'; run scripts/fetch-avr.sh"
+    );
+}
+
+#[test]
+// TC-005-1: atmega328p needs firmware and a build (emu#005 R1, R6).
+fn starts_every_available_target_without_files() {
+    // Targets that need downloads or firmware: tests/avr.rs in `cli`.
+    let available: Vec<_> = TARGETS
+        .iter()
+        .filter(|t| t.is_available() && t.needs.is_empty())
+        .collect();
     assert_eq!(available.len(), 1);
     for target in available {
         let mut adapter = start(target.id).unwrap();
@@ -53,7 +81,7 @@ fn rejects_unknown_target() {
 #[test]
 fn rejects_start_of_every_planned_target() {
     let planned: Vec<_> = TARGETS.iter().filter(|t| !t.is_available()).collect();
-    assert_eq!(planned.len(), 4);
+    assert_eq!(planned.len(), 3); // TC-005-1
     for target in planned {
         let error = start(target.id).err().unwrap();
         assert_eq!(error.code(), "EMU002");
