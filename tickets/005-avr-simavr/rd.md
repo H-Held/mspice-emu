@@ -1,6 +1,6 @@
 # 005 - E1 AVR target (ATmega328P, Arduino Uno) with simavr
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (C library in own GPL-3.0 process, cycle-exact time, four peripherals, toolchain download)
 - Task: E1
 - Requested by: Henry
@@ -10,7 +10,7 @@
 - Merge into: dev
 - Needs: emu#004 (protocol endpoint and child helper merged on dev), emu#002 (hygiene check and `scripts/fetch.sh` merged on dev)
 - Related: MSpice SIL-01, emu#007
-- Decision: [2026-12-08-005-avr-pwm-emu012](../../decisions/open/2026-12-08-005-avr-pwm-emu012.md)
+- Decision: [2026-12-08-005-avr-pwm-emu012](../../decisions/closed/2026-12-08-005-avr-pwm-emu012.md)
 - Version impact: Y
 
 ## Goal
@@ -60,12 +60,17 @@ this chip use the same target. Other AVR chips: later, one entry each.
   avr-gcc/avr-libc with licence and `verify` where unsure.
 - R9: Timing tests that need simavr are in `speed_medium` or `speed_slow`
   modules (measure first). A missing build is a failed test, not a skip.
+  Tests that need simavr compile only on Linux (`#[cfg(target_os = "linux")]`,
+  decision 2026-12-08-005 point 3, test change TC-005-2). On Windows and macOS
+  one test checks that `serve --target atmega328p` fails with the existing
+  `EMU008` text. CI is green on all three systems.
 
 ## Edge cases and errors
 
 - Firmware writes a pin that is not in the pin map: no event, one log line
   `EMU014`: `pin <name> is not mapped, change ignored`.
-- `advance` to the current time: allowed, no cycle runs.
+- `advance` to the current time: `P0010` on the wire (DRAFT 9.3 wins, see
+  `PROGRESS.md`). Engine rule "never send it": MSpice#043.
 - Event exactly at the horizon: reported first (same rule as emu#001).
 - Sleep mode with no wake source: time still advances to the horizon.
 
@@ -92,3 +97,9 @@ this chip use the same target. Other AVR chips: later, one entry each.
   guess hashes: compute them after download.
 - 2026-12-03: PLAN E1 says "1 CPU cycle" for blink and PWM edges. Both use
   that limit. 1 timer tick at prescale 64 is 64 cycles = 4000000 ps.
+- 2026-12-08: Henry closed decision 2026-12-08-005: 1A (`pwm` in emu#009),
+  2A (EMU012 on stderr, draft code later: MSpice#043, emu#010), 3A (simavr
+  tests in `speed_medium`, compiled only on Linux).
+- 2026-12-08: WSL check on Henry's PC (Ryzen 5 5600): 103 passed, two runs
+  equal; `scripts/fetch-avr.ps1` exit 0. CI on `dev` builds simavr on Linux
+  when `scripts/fetch-avr.sh` exists (`173e73e`): Ubuntu green with this branch.

@@ -38,6 +38,8 @@ side that answers `sample` with a fixed voltage per node.
 | C17 | R8 | negative | `sh scripts/fetch.sh <simavr-url> <wrong-sha256> downloads/simavr.tar.gz` | `error FETCH001: sha256 mismatch for downloads/simavr.tar.gz: expected ..., got ...`, file removed |
 | C18 | R9 | positive | `cargo test --workspace --release --locked` | pass; simavr tests sit in `speed_medium`/`speed_slow` |
 | C19 | R9 | negative | run the simavr test group without the build | tests fail (not skipped) with `EMU008` text |
+| C19a | R9 | positive | CI run of the branch on Windows, Linux, macOS | all three `Test` jobs green; Linux job ran the simavr tests |
+| C19b | R9 | negative | Windows or macOS: `mspice-emu serve --target atmega328p --firmware <hex>` | exit 1 with the `EMU008` text; test exists and passes there |
 
 ## Required tests
 

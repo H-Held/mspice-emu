@@ -10,7 +10,7 @@
 - Merge into: dev
 - Needs: emu#005: AVR target with simavr on `dev`
 - Related: MSpice#041
-- Decision: [2026-12-08-005-avr-pwm-emu012](../../decisions/open/2026-12-08-005-avr-pwm-emu012.md) point 1 (Henry: 1A, `pwm` later)
+- Decision: [2026-12-08-005-avr-pwm-emu012](../../decisions/closed/2026-12-08-005-avr-pwm-emu012.md) point 1 (Henry: 1A, `pwm` later)
 - Version impact: Y
 
 ## Goal
