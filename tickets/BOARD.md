@@ -11,9 +11,11 @@ counts.
 | 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | ready | hard | none | dev | emu#005 (done) |
 | 010 | Emulator errors as `bye` with the new draft code | blocked | medium | none | dev | MSpice#043 |
 | 011 | Cleanup after 001 to 005 | ready | medium | none | dev | none |
+| 012 | Protocol trace: record every message, replay as test | ready | medium | none | dev | none |
 
 ## Can start now
 
+- 012: protocol trace (Henry, 2026-12-08: early). After cleanup 011.
 - 011: cleanup after 5 merged tickets (001 to 005, emu#005 merged 2026-12-08).
   Goes before new feature tickets (WORKFLOW "Cleanup ticket").
 - 006, 007, 008: emu#004 (endpoint, child helper `bridge/src/child.rs`)
