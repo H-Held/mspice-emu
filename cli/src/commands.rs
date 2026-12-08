@@ -210,6 +210,13 @@ fn demo(id: &str, out: &mut impl Write) -> Result<(), CliError> {
                     uart.time, uart.pin, uart.data
                 )?;
             }
+            Stop::Pwm(pwm) => {
+                writeln!(
+                    out,
+                    "{}  {:<width$}  pwm {} ps, high {} ps",
+                    pwm.time, pwm.pin, pwm.period_ps, pwm.high_ps
+                )?;
+            }
             Stop::Sample(request) => {
                 return Err(CliError::Bridge(Error::Emulator {
                     text: format!(

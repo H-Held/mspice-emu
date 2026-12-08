@@ -6,10 +6,10 @@
 
 use super::error::ProtocolError;
 use super::message::{
-    ByeReason, Hello, Message, Mode, PinInfo, Role, StopReason, TargetInfo, Uart,
+    ByeReason, Hello, Message, Mode, PinInfo, Polarity, Pwm, Role, StopReason, TargetInfo, Uart,
 };
 use crate::version::{EMU_VERSION, PROTOCOL_MAX, PROTOCOL_MIN};
-use crate::{Adapter, Error, Level, SimTime, StartOptions, Stop, UartEvent};
+use crate::{Adapter, Error, Level, PwmEvent, SimTime, StartOptions, Stop, UartEvent};
 
 /// Default reply timeout `T_REPLY` in ms when the engine `hello` sets none.
 const DEFAULT_TIMEOUT_MS: u64 = 10_000;
@@ -74,6 +74,71 @@ struct Input {
     t: u64,
 }
 
+/// A PWM sent as `edge` messages: the engine did not agree to `pwm`
+/// (emu#006 R6). Edges at `start + k * period` (active) and
+/// `start + k * period + high` (inactive).
+#[derive(Clone, Debug)]
+struct PwmEdges {
+    pin: String,
+    period: u64,
+    high: u64,
+    active: Level,
+    /// Start of the current period.
+    start: u64,
+    /// Time and level of the next edge.
+    next: u64,
+    level: Level,
+}
+
+impl PwmEdges {
+    fn new(pwm: &PwmEvent) -> Self {
+        let active = if pwm.active_high {
+            Level::High
+        } else {
+            Level::Low
+        };
+        let level = if pwm.high_ps > 0 {
+            active
+        } else {
+            opposite(active)
+        };
+        Self {
+            pin: pwm.pin.clone(),
+            period: pwm.period_ps,
+            high: pwm.high_ps,
+            active,
+            start: pwm.time.as_ps(),
+            next: pwm.time.as_ps(),
+            level,
+        }
+    }
+
+    /// The edge at `next`; then moves to the following one. `false`: the
+    /// level stays from now on (duty 0 or 100 %).
+    fn take(&mut self) -> (Message, bool) {
+        let message = edge(self.next, self.pin.clone(), self.level);
+        if self.high == 0 || self.high >= self.period {
+            return (message, false);
+        }
+        if self.level == self.active {
+            self.next = self.start + self.high;
+            self.level = opposite(self.active);
+        } else {
+            self.start += self.period;
+            self.next = self.start;
+            self.level = self.active;
+        }
+        (message, true)
+    }
+}
+
+fn opposite(level: Level) -> Level {
+    match level {
+        Level::Low => Level::High,
+        Level::High => Level::Low,
+    }
+}
+
 /// The `sample` that waits for its `value`.
 #[derive(Clone, Debug)]
 struct OpenSample {
@@ -98,6 +163,8 @@ pub struct Endpoint {
     next_sample_id: u64,
     /// Unmapped pins already logged with `EMU014`.
     ignored: Vec<String>,
+    /// Running PWMs sent as edges (no agreed `pwm`).
+    pwm_edges: Vec<PwmEdges>,
 }
 
 impl std::fmt::Debug for Endpoint {
@@ -127,6 +194,7 @@ impl Endpoint {
             sample: None,
             next_sample_id: 0,
             ignored: Vec::new(),
+            pwm_edges: Vec::new(),
         }
     }
 
@@ -408,10 +476,16 @@ impl Endpoint {
         let Some(until) = self.until else {
             return Err(ProtocolError::unexpected("value", self.state.as_str()).into());
         };
-        let horizon = SimTime::from_ps(until);
         let mut events = Vec::new();
         let at = loop {
-            let first = match self.adapter.advance(horizon)? {
+            // The adapter must not run past the next PWM edge it does not see.
+            let synthetic = self.pwm_edges.iter().map(|pwm| pwm.next).min();
+            let limit = synthetic.map_or(until, |t| t.min(until));
+            let first = match self.adapter.advance(SimTime::from_ps(limit))? {
+                Stop::Reached(_) if synthetic == Some(limit) => {
+                    events.extend(self.pwm_edges_at(limit));
+                    break limit;
+                }
                 Stop::Reached(_) => break until,
                 Stop::Sample(request) => {
                     let id = self.next_sample_id;
@@ -439,13 +513,14 @@ impl Endpoint {
             // Every further event at the same time.
             loop {
                 let next = self.adapter.advance(t_e)?;
-                if !matches!(next, Stop::Event(_) | Stop::Uart(_)) {
+                if !matches!(next, Stop::Event(_) | Stop::Uart(_) | Stop::Pwm(_)) {
                     break;
                 }
                 if let Some((_, message)) = self.output(next) {
                     events.push(message);
                 }
             }
+            events.extend(self.pwm_edges_at(t_e.as_ps()));
             break t_e.as_ps();
         };
         let reason = if events.is_empty() {
@@ -463,14 +538,33 @@ impl Endpoint {
         Ok((events, Outcome::Continue))
     }
 
+    /// `edge` messages of the PWMs sent as edges that are due at `t`.
+    fn pwm_edges_at(&mut self, t: u64) -> Vec<Message> {
+        let mut messages = Vec::new();
+        self.pwm_edges.retain_mut(|pwm| {
+            if pwm.next != t {
+                return true;
+            }
+            let (message, more) = pwm.take();
+            messages.push(message);
+            more
+        });
+        messages
+    }
+
     /// Output event as a message, if its pin is mapped as `out`. A pin
     /// without mapping is logged once (`EMU014`).
     fn output(&mut self, stop: Stop) -> Option<(SimTime, Message)> {
         let pin = match &stop {
             Stop::Event(event) => event.pin.as_str(),
             Stop::Uart(uart) => uart.pin.as_str(),
+            Stop::Pwm(pwm) => pwm.pin.as_str(),
             _ => "",
         };
+        // An edge or a new PWM ends a PWM on the same pin (DRAFT.md 9.5).
+        if matches!(stop, Stop::Event(_) | Stop::Pwm(_)) {
+            self.pwm_edges.retain(|pwm| pwm.pin != pin);
+        }
         if self.mode_of(pin).is_none() && !self.ignored.iter().any(|name| name == pin) {
             eprintln!("warning EMU014: pin {pin} is not mapped, change ignored");
             self.ignored.push(pin.to_string());
@@ -478,6 +572,32 @@ impl Endpoint {
         match stop {
             Stop::Event(event) if self.mode_of(&event.pin) == Some(Mode::Out) => {
                 Some((event.time, edge(event.time.as_ps(), event.pin, event.level)))
+            }
+            Stop::Pwm(pwm) if self.mode_of(&pwm.pin) == Some(Mode::Out) => {
+                if self.agreed.iter().any(|cap| cap == "pwm") {
+                    let message = Message::Pwm(Pwm {
+                        t: pwm.time.as_ps(),
+                        channel: pwm.channel,
+                        pin: pwm.pin,
+                        pin_n: None,
+                        period_ps: pwm.period_ps,
+                        high_ps: pwm.high_ps,
+                        dead_ps: None,
+                        polarity: if pwm.active_high {
+                            Polarity::High
+                        } else {
+                            Polarity::Low
+                        },
+                    });
+                    Some((pwm.time, message))
+                } else {
+                    let mut edges = PwmEdges::new(&pwm);
+                    let (message, more) = edges.take();
+                    if more {
+                        self.pwm_edges.push(edges);
+                    }
+                    Some((pwm.time, message))
+                }
             }
             Stop::Uart(uart) if self.mode_of(&uart.pin) == Some(Mode::Out) => Some((
                 uart.time,

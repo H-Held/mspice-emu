@@ -56,6 +56,15 @@ pub enum Error {
     Emulator {
         text: String,
     },
+    /// A device model in the emulator was built for another `mspice_emu.h`
+    /// ABI (`bridge/include/mspice_emu.h`).
+    AbiMismatch {
+        text: String,
+    },
+    /// Not an ESP32-S3 flash image (emu#006).
+    FlashImage {
+        path: String,
+    },
 }
 
 impl Error {
@@ -75,6 +84,8 @@ impl Error {
             Self::Firmware { .. } => "EMU011",
             Self::AdcUnmapped { .. } => "EMU012",
             Self::Emulator { .. } => "EMU015",
+            Self::AbiMismatch { .. } => "EMU016",
+            Self::FlashImage { .. } => "EMU018",
         }
     }
 }
@@ -120,7 +131,12 @@ impl fmt::Display for Error {
             Self::NeedsFirmware { target } => {
                 write!(f, "target '{target}' needs '--firmware <file>'")
             }
-            Self::Firmware { text } | Self::Emulator { text } => f.write_str(text),
+            Self::Firmware { text } | Self::Emulator { text } | Self::AbiMismatch { text } => {
+                f.write_str(text)
+            }
+            Self::FlashImage { path } => {
+                write!(f, "firmware '{path}' is not a valid ESP32-S3 flash image")
+            }
             Self::AdcUnmapped { channel } => {
                 write!(f, "ADC channel {channel} has no mapped node")
             }
