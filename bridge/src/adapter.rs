@@ -3,6 +3,9 @@
 
 use crate::{Error, Level, PinCaps, PinEvent, PwmEvent, SampleRequest, SimTime, UartEvent};
 
+/// Ends a running emulator from another thread (see [`Adapter::stopper`]).
+pub type Stopper = Box<dyn Fn() + Send + Sync>;
+
 /// Why [`Adapter::advance`] stopped.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stop {
@@ -95,5 +98,12 @@ pub trait Adapter: Send {
     fn discard_inputs_after(&mut self, time: SimTime) -> Result<(), Error> {
         let _ = time;
         Ok(())
+    }
+
+    /// Ends a running [`Adapter::advance`] from another thread: it then
+    /// returns an error soon. For adapters whose `advance` can run long
+    /// (emulator processes). Default: none, `advance` always ends soon.
+    fn stopper(&self) -> Option<Stopper> {
+        None
     }
 }

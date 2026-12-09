@@ -130,6 +130,10 @@ impl Adapter for Qemu {
         self.child.pins()
     }
 
+    fn stopper(&self) -> Option<crate::Stopper> {
+        Some(self.child.stopper())
+    }
+
     fn now(&self) -> SimTime {
         self.child.now()
     }

@@ -170,6 +170,10 @@ impl LineChild {
             })
     }
 
+    pub fn stopper(&self) -> crate::Stopper {
+        self.process.stopper()
+    }
+
     pub fn pins(&self) -> &[String] {
         &self.pins
     }

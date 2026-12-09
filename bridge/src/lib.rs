@@ -21,7 +21,7 @@ pub mod transport;
 mod types;
 mod version;
 
-pub use adapter::{Adapter, Stop};
+pub use adapter::{Adapter, Stop, Stopper};
 pub use error::Error;
 pub use script::Script;
 pub use scripted::ScriptedMcu;

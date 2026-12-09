@@ -322,6 +322,37 @@ mod speed_medium {
         );
     }
 
+    #[test]
+    fn qemu_ends_when_the_client_drops_during_advance() {
+        // C2: `idle` has no event; the run to 1000 s takes about 40 s on the
+        // host (idle cores skip time), the client goes away right after
+        // `advance`.
+        let (child, mut client) = serve(&firmware("idle"), &[]);
+        let qemu = children(child.id());
+        client.pinmap_modes("esp32s3", &[("GPIO4", "out")]);
+        client.send(&Message::Advance {
+            until: 1_000_000 * MS,
+        });
+        let dropped = std::time::Instant::now();
+        drop(client);
+        let gone = loop {
+            if !Path::new(&format!("/proc/{}", qemu[0])).exists() {
+                break Some(dropped.elapsed());
+            }
+            if dropped.elapsed() > std::time::Duration::from_secs(5) {
+                break None;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        let (code, _, stderr) = finish(child);
+        assert!(gone.is_some(), "QEMU still runs 5 s after the drop");
+        assert_eq!(code, Some(1), "{stderr}");
+        assert!(
+            stderr.ends_with("error EMU027: connection closed by the client without 'bye'\n"),
+            "{stderr}"
+        );
+    }
+
     /// Edges of `blink` on GPIO2 up to 60 ms, `advance` horizons of at most
     /// `step` ps.
     fn blink_edges(step: u64) -> (Vec<(u64, u8)>, String) {
@@ -359,12 +390,6 @@ mod speed_medium {
     }
 
     #[test]
-    fn blink_runs_are_identical() {
-        // Determinism: same firmware, same inputs, same events.
-        assert_eq!(blink_edges(CHUNK), blink_edges(CHUNK));
-    }
-
-    #[test]
     fn events_do_not_depend_on_the_step_size() {
         // Determinism across horizons: the stop at each `until` must not
         // change the guest (patch 0004: fixed turns of the two cores).
@@ -376,28 +401,70 @@ mod speed_medium {
     }
 
     #[test]
-    fn blink_advance_to_the_current_time_is_p0010() {
-        // DRAFT.md section 7: `until` must be greater than `t_acc` (the
-        // ticket's "allowed" is open for Henry, see decisions).
-        let (child, mut client) = serve(&firmware("blink"), &[]);
-        client.pinmap_modes("esp32s3", &[("GPIO2", "out")]);
-        let step = client.advance(5 * MS).unwrap();
-        assert_eq!(
-            step,
-            [Message::Stopped {
-                at: 5 * MS,
-                reason: StopReason::Horizon
-            }]
-        );
-        client.send(&Message::Advance { until: 5 * MS });
-        let (code, text) = client.expect_error(STEP);
-        assert_eq!(code, "P0010");
-        assert_eq!(
-            text,
-            "invalid value for 'until' in 'advance': must be greater than 5000000000"
-        );
-        let (code, _, _) = finish(child);
-        assert_eq!(code, Some(1));
+    fn quiet_horizon_then_backward_or_same_advance_is_p0010() {
+        // C10: no edge before 0.5 ms (still in the ROM), `stopped` exactly
+        // there; a lower `until` is the draft's error. DRAFT.md section 7
+        // also refuses `until` equal to `t_acc` (the ticket's "allowed" is
+        // open for Henry, see decisions).
+        for until in [400_000_000, 500_000_000] {
+            let (child, mut client) = serve(&firmware("blink"), &[]);
+            client.pinmap_modes("esp32s3", &[("GPIO2", "out")]);
+            let step = client.advance(500_000_000).unwrap();
+            assert_eq!(
+                step,
+                [Message::Stopped {
+                    at: 500_000_000,
+                    reason: StopReason::Horizon
+                }]
+            );
+            client.send(&Message::Advance { until });
+            let (code, text) = client.expect_error(STEP);
+            assert_eq!(code, "P0010");
+            assert_eq!(
+                text,
+                "invalid value for 'until' in 'advance': must be greater than 500000000"
+            );
+            let (code, _, _) = finish(child);
+            assert_eq!(code, Some(1));
+        }
+    }
+
+    /// All output events of `firmware` up to `end` (no inputs).
+    fn event_list(
+        firmware: &str,
+        capabilities: &[&str],
+        pins: &[(&str, &str)],
+        end: u64,
+    ) -> Vec<Message> {
+        let (child, mut client) = serve(firmware, capabilities);
+        client.pinmap_modes("esp32s3", pins);
+        let events = run_to(&mut client, end);
+        close(client, child);
+        events
+    }
+
+    /// C24: the same firmware twice, same events.
+    fn assert_identical(name: &str, capabilities: &[&str], pins: &[(&str, &str)]) {
+        let first = event_list(&firmware(name), capabilities, pins, 60 * MS);
+        assert!(!first.is_empty(), "{name}");
+        let second = event_list(&firmware(name), capabilities, pins, 60 * MS);
+        assert_eq!(first, second, "{name}");
+    }
+
+    #[test]
+    fn blink_runs_are_identical() {
+        assert_identical("blink", &[], &[("GPIO2", "out")]);
+    }
+
+    #[test]
+    fn ledc_runs_are_identical() {
+        assert_identical("ledc", &["pwm"], &[("GPIO4", "out")]);
+    }
+
+    #[test]
+    fn uart_echo_runs_are_identical() {
+        // ROM banner and '<' '>' on GPIO43.
+        assert_identical("uart_echo", &["uart"], &[("GPIO43", "out")]);
     }
 
     /// R6: 13 bit, APB 80 MHz, divider 1.953125: 5000 Hz, duty 50 %. One
@@ -523,9 +590,10 @@ mod speed_medium {
 
     #[test]
     fn uart_echo_returns_bytes_at_the_bit_time() {
-        let (bytes, stderr) = uart_echo(b'x', b"abc");
+        // C13, C14
+        let (bytes, stderr) = uart_echo(b'x', b"ABC");
         let text: Vec<u8> = bytes.iter().map(|(_, b)| *b).collect();
-        assert_eq!(text, b"<>abc", "{bytes:?}");
+        assert_eq!(text, b"<>ABC", "{bytes:?}");
         // The echo goes out back to back: one frame (10 bits) apart.
         for pair in bytes[2..].windows(2) {
             let gap = pair[1].0 - pair[0].0;
