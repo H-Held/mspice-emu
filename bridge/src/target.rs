@@ -17,6 +17,12 @@ pub struct StartOptions {
     /// ELF). Needed by
     /// emulated targets, ignored by `scripted`.
     pub firmware: Option<PathBuf>,
+    /// `rtl_verilator`: Verilog design (top module file).
+    pub design: Option<PathBuf>,
+    /// `rtl_verilator`: pins file (`in`, `out`, `clock` lines).
+    pub pins: Option<PathBuf>,
+    /// `rtl_verilator`: clock frequency in Hz.
+    pub clock_hz: Option<u64>,
 }
 
 /// One microcontroller in the target list.
@@ -96,7 +102,18 @@ pub static TARGETS: &[Target] = &[
         needs: &[crate::renode::PROGRAM],
         fetch: "stm32",
     },
-    // emu#008 (E7). Listed so that `EMU002` stays reachable.
+    // emu#008 (E7). Available on Linux only; Windows and macOS: planned
+    // (R8, decision 2026-12-09-008 point 3: only Linux is tested in CI).
+    #[cfg(target_os = "linux")]
+    Target {
+        id: "rtl_verilator",
+        name: "RTL design",
+        emulator: "Verilator",
+        start: Some(start_rtl),
+        needs: &[crate::rtl::PROGRAM],
+        fetch: "verilator",
+    },
+    #[cfg(not(target_os = "linux"))]
     planned("rtl_verilator", "RTL design", "Verilator"),
 ];
 
@@ -109,6 +126,8 @@ at 2000000 LED low
 at 2000000 TX low
 ";
 
+// Planned targets exist on Windows and macOS only (rtl_verilator, emu#008 R8).
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 const fn planned(id: &'static str, name: &'static str, emulator: &'static str) -> Target {
     Target {
         id,
@@ -152,6 +171,27 @@ fn start_stm32(chip: Chip, options: &StartOptions) -> Result<Box<dyn Adapter>, E
             target: chip.id().to_string(),
         })?;
     Ok(Box::new(Renode::start(chip, firmware)?))
+}
+
+#[cfg(target_os = "linux")]
+fn start_rtl(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
+    let needs = |option: &str| Error::RtlOptions {
+        text: format!("target 'rtl_verilator' needs '{option}'"),
+    };
+    let design = options
+        .design
+        .as_deref()
+        .ok_or_else(|| needs("--design <file>"))?;
+    let pins = options
+        .pins
+        .as_deref()
+        .ok_or_else(|| needs("--pins <file>"))?;
+    let clock_hz = options.clock_hz.ok_or_else(|| needs("--clock-hz <n>"))?;
+    Ok(Box::new(crate::rtl::Rtl::start(&crate::rtl::RtlOptions {
+        design,
+        pins,
+        clock_hz,
+    })?))
 }
 
 fn start_stm32f4(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {

@@ -10,7 +10,10 @@ use mspice_emu_bridge::{SimTime, StartOptions, Stop, TARGETS, find_target, start
 // TC-007-1: was `lists_three_available_and_two_planned_targets`; stm32f4
 // and stm32g0 are available since emu#007 R1, rtl_verilator (emu#008) is
 // the planned target.
-fn lists_five_available_and_one_planned_target() {
+// TC-008-2: was `lists_five_available_and_one_planned_target`;
+// rtl_verilator is available since emu#008 R1 on Linux only (R8, decision
+// 2026-12-09-008 point 3).
+fn lists_every_target_and_its_status() {
     let list: Vec<_> = TARGETS.iter().map(|t| (t.id, t.is_available())).collect();
     assert_eq!(
         list,
@@ -20,7 +23,7 @@ fn lists_five_available_and_one_planned_target() {
             ("atmega328p", true),
             ("stm32f4", true),
             ("stm32g0", true),
-            ("rtl_verilator", false),
+            ("rtl_verilator", cfg!(target_os = "linux")),
         ]
     );
 }
@@ -42,8 +45,11 @@ fn atmega328p_needs_firmware_then_the_build() {
         "target 'atmega328p' needs '--firmware <file>'"
     );
     // Working folder `bridge/`: the bridge program is not there.
+    // TC-008-1: StartOptions got the rtl_verilator fields (emu#008); the
+    // rest stays default. Same check as before.
     let options = StartOptions {
         firmware: Some("blink.hex".into()),
+        ..StartOptions::default()
     };
     let error = start_with("atmega328p", &options).err().unwrap();
     assert_eq!(error.code(), "EMU008");
@@ -87,7 +93,10 @@ fn rejects_unknown_target() {
 #[test]
 fn rejects_start_of_every_planned_target() {
     let planned: Vec<_> = TARGETS.iter().filter(|t| !t.is_available()).collect();
-    assert_eq!(planned.len(), 1); // TC-005-1, TC-006-1, TC-007-1
+    // TC-005-1, TC-006-1, TC-007-1. TC-008-2: was 1 on every system;
+    // rtl_verilator is planned on Windows and macOS (emu#008 R8), so on
+    // Linux no target is planned (rtl case: test below).
+    assert_eq!(planned.len(), usize::from(!cfg!(target_os = "linux")));
     for target in planned {
         let error = start(target.id).err().unwrap();
         assert_eq!(error.code(), "EMU002");
@@ -99,4 +108,36 @@ fn rejects_start_of_every_planned_target() {
             )
         );
     }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn rtl_verilator_needs_design_pins_and_clock() {
+    // TC-008-2: replaces the EMU002 case of rtl_verilator on Linux.
+    let error = start("rtl_verilator").err().unwrap();
+    assert_eq!(error.code(), "EMU006");
+    assert_eq!(
+        error.to_string(),
+        "target 'rtl_verilator' needs '--design <file>'"
+    );
+}
+
+/// DRAFT.md: a target id holds only `a`-`z`, `0`-`9` and `_`.
+fn draft_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+#[test]
+fn target_ids_follow_the_draft_rule() {
+    // Decision 2026-12-09-008 point 6B: list id = wire id, so every list id
+    // must already be a valid wire id.
+    for target in TARGETS {
+        assert!(draft_id(target.id), "{}", target.id);
+    }
+    assert!(!draft_id("rtl-verilator"));
+    assert!(!draft_id("RTL"));
+    assert!(!draft_id(""));
 }

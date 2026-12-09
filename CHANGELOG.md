@@ -41,3 +41,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `examples/stm32/`; `EMU019` to `EMU022`, `EMU017` for unmodelled STM32
   registers. `rtl_verilator` (emu#008) listed as planned; `list-targets`
   columns as wide as their entries. (Y)
+- Target `rtl_verilator` (RTL design in Verilator 5.054, Linux; `planned` on
+  Windows and macOS):
+  `serve --design <file.v> --pins <file> --clock-hz <n>`, pins file with
+  `in`, `out` and `clock` lines, driver program `fpga/driver.cpp`
+  (GPL-2.0-or-later) built per design into `downloads/rtl-cache/`, clock
+  driven in whole ps, inputs at the next clock edge; examples
+  `examples/rtl/blink.v` and `echo.v`; `scripts/fetch-verilator.sh`;
+  `EMU023` to `EMU026`. (Y)

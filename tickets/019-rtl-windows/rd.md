@@ -1,6 +1,6 @@
 # 019 - RTL on Windows without own build: evaluate two routes
 
-- Status: blocked
+- Status: ready
 - Difficulty: medium (two prototypes, measurement, licence check; no product code)
 - Task: none
 - Requested by: Henry

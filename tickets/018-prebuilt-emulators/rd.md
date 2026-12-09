@@ -1,6 +1,6 @@
 # 018 - Prebuilt emulator package for the installer
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (four external programs, two platforms, licence duties when shipping)
 - Task: none
 - Requested by: Henry

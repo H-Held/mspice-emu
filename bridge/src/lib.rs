@@ -13,6 +13,8 @@ mod line_child;
 pub mod protocol;
 mod qemu;
 mod renode;
+#[cfg(target_os = "linux")]
+mod rtl;
 mod script;
 mod scripted;
 pub mod session;

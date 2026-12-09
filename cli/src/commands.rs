@@ -21,6 +21,7 @@ Commands:
   serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]
                          Serve one engine over the draft protocol (MSpice docs/protocol/DRAFT.md)
                          firmware: Intel HEX or ELF (atmega328p), flash image (esp32s3), ELF (stm32f4, stm32g0)
+                         rtl_verilator: --design <file.v> --pins <file> --clock-hz <n> instead of --firmware
                          address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),
                          tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)
 
@@ -54,7 +55,9 @@ impl CliError {
 
     pub const fn exit_code(&self) -> u8 {
         match self {
-            Self::Arguments(_) | Self::Listen(_) | Self::Bridge(Error::NeedsFirmware { .. }) => 2,
+            Self::Arguments(_)
+            | Self::Listen(_)
+            | Self::Bridge(Error::NeedsFirmware { .. } | Error::RtlOptions { .. }) => 2,
             Self::Bridge(_) | Self::Output(_) | Self::Protocol(_) => 1,
         }
     }
@@ -122,6 +125,9 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
     let mut listen = None;
     let mut encoding = None;
     let mut firmware = None;
+    let mut design = None;
+    let mut pins = None;
+    let mut clock_hz = None;
     let mut rest = options.iter();
     while let Some(option) = rest.next() {
         let slot = match *option {
@@ -129,6 +135,9 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
             "--listen" => &mut listen,
             "--encoding" => &mut encoding,
             "--firmware" => &mut firmware,
+            "--design" => &mut design,
+            "--pins" => &mut pins,
+            "--clock-hz" => &mut clock_hz,
             other => {
                 return Err(CliError::Arguments(format!(
                     "unexpected argument '{other}'"
@@ -155,8 +164,17 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
     };
     let address = listen.unwrap_or("tcp:127.0.0.1:0");
     let spec = ListenSpec::parse(address).map_err(CliError::Listen)?;
+    let clock_hz = match clock_hz {
+        None => None,
+        Some(text) => Some(text.parse::<u64>().map_err(|_| {
+            CliError::Arguments(format!("invalid value '{text}' for '--clock-hz'"))
+        })?),
+    };
     let options = StartOptions {
         firmware: firmware.map(std::path::PathBuf::from),
+        design: design.map(std::path::PathBuf::from),
+        pins: pins.map(std::path::PathBuf::from),
+        clock_hz,
     };
     let mut endpoint = Endpoint::for_target_with(target, &options)?;
     let listener = Listener::bind(&spec)

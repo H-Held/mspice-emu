@@ -9,3 +9,8 @@ from one source each (`-DSTM32F4` or `-DSTM32G0`), with an own register
 header (`regs.h`), startup code and linker scripts written from the
 reference manuals. No ST package (STM32Cube, HAL/LL, CMSIS device headers).
 Built by `scripts/build-examples-stm32.sh` into `downloads/examples/stm32/`.
+
+`rtl/` (emu#008): portable Verilog designs with their pins files for
+`rtl_verilator`. `blink.v`: `led` toggles every 1000 rising clock edges.
+`echo.v`: `out` takes `in` at each rising clock edge. Built at `serve` time
+into `downloads/rtl-cache/`.

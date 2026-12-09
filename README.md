@@ -25,6 +25,7 @@ developed in separate repositories.
 | [qemu/](qemu/) | Device hooks for the Espressif QEMU fork (ESP32) | GPL-2.0-or-later |
 | [simavr/](simavr/) | Bridge program for simavr (AVR) | GPL-3.0-or-later |
 | [renode/](renode/) | Renode platforms and endpoint (STM32) | GPL-2.0-or-later |
+| [fpga/](fpga/) | Driver program for Verilator models of RTL designs (`rtl_verilator`) | GPL-2.0-or-later |
 | [examples/](examples/) | Test firmware | GPL-2.0-or-later |
 | [scripts/](scripts/) | `fetch.sh`/`fetch.ps1`: downloads with pinned SHA-256 into `downloads/`; per target: `fetch-avr.sh`/`fetch-avr.ps1`, `build-examples-avr.sh` | GPL-2.0-or-later |
 | [tools/hygiene/](tools/hygiene/) | Licence hygiene check `mspice-emu-hygiene`, runs in `cargo test` | GPL-2.0-or-later |
