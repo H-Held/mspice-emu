@@ -156,7 +156,7 @@ Studio reads the available targets from emu.
 | E4 Checkpoints | `checkpoint`/`restore` on all three targets | Run with restore equals uninterrupted run (bit-identical event list) |
 | E5 Speed | Event batching, emulator running ahead with rollback | Firmware-in-the-loop run of 1 s at least 100x faster than a full-circuit transistor-level run of the same circuit (MSpice benchmark) |
 | E6 HIL | Endpoint firmware for a USB adapter board | Same conformance tests as E0 pass against hardware |
-| E7 FPGA / RTL | Adapter `rtl-verilator`: portable Verilog design plus pin file, simulated by Verilator as its own process; Icarus Verilog (event-driven, 4-state) as possible second adapter. No vendor tools, IP or bitstreams | Example RTL blink: output edges at exact multiples of the clock period (0 ps error); unknown port, wide port, vendor primitive and non-integer half period give exact errors |
+| E7 FPGA / RTL | Adapter `rtl_verilator`: portable Verilog design plus pin file, simulated by Verilator as its own process; Icarus Verilog (event-driven, 4-state) as possible second adapter. No vendor tools, IP or bitstreams | Example RTL blink: output edges at exact multiples of the clock period (0 ps error); unknown port, wide port, vendor primitive and non-integer half period give exact errors |
 
 Tickets per stage: E0 emu#004 (also emu#003 version info), E1 emu#005,
 E2 emu#006 (base, GPIO, LEDC, UART; RMT/MCPWM/PCNT/ADC stay EMU-01 to 04),

@@ -381,9 +381,8 @@ mod speed_medium {
 
     #[test]
     fn advance_to_the_current_time_is_p0010() {
-        // rd.md edge case "advance to the current time: allowed" contradicts
-        // DRAFT.md section 7 (`until` > t_acc); like emu#006 the endpoint
-        // follows DRAFT.md until decision 2026-12-09-006 point 3 is closed.
+        // DRAFT.md section 7 (`until` > t_acc), decision 2026-12-09-006
+        // point 3: `P0010` on every target.
         let (child, mut client) = serve("stm32g0", &firmware("stm32g0", "blink"));
         client.pinmap_modes("stm32g0", &[("PA5", "out")]);
         client.advance(10 * MS).unwrap();
@@ -473,7 +472,7 @@ mod speed_medium {
     }
 
     #[test]
-    fn adc_channel_without_node_stops_with_emu021() {
+    fn adc_channel_without_node_stops_with_emu012() {
         // C8 (second part): PA0 (channel 0) is not mapped as `adc`.
         for chip in CHIPS {
             let (child, mut client) = serve(chip, &firmware(chip, "adc"));
@@ -483,7 +482,7 @@ mod speed_medium {
             loop {
                 match client.recv(STEP) {
                     Got::Closed => break,
-                    Got::Timeout => panic!("{chip}: hang after EMU021: {got:?}"),
+                    Got::Timeout => panic!("{chip}: hang after EMU012: {got:?}"),
                     other => got.push(other),
                 }
             }
@@ -491,7 +490,7 @@ mod speed_medium {
             let (code, stdout, stderr) = finish(child);
             assert_eq!(code, Some(1));
             assert!(stdout.is_empty());
-            assert_eq!(stderr, "error EMU021: ADC channel 0 has no mapped node\n");
+            assert_eq!(stderr, "error EMU012: ADC channel 0 has no mapped node\n");
         }
     }
 

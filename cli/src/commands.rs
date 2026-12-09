@@ -180,7 +180,7 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
 
 fn list_targets(out: &mut impl Write) -> Result<(), CliError> {
     // Columns as wide as their longest entry plus two spaces (emu#007:
-    // `rtl-verilator` is longer than the old fixed id column).
+    // `rtl_verilator` is longer than the old fixed id column).
     let width = |field: fn(&Target) -> &'static str, title: &str| {
         TARGETS
             .iter()

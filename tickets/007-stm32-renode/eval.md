@@ -26,7 +26,7 @@ Test client: helper from emu#004.
 | C5 | R3 | positive | run `pwm` for 3 periods | period 1000000000 ps, high time 250000000 ps, edges +-1000000 ps |
 | C6 | R3 | negative | temp copy of the test with duty 30 % | test fails and names duty |
 | C7 | R4 | positive | `value` 1.65 V, 0.0 V, 3.3 V | 2048 (+-1), 0, 4095 |
-| C8 | R4 | negative | `value` 3.6 V; channel without mapped node | 4095; then `error EMU021: ADC channel <n> has no mapped node`, run stops, no hang |
+| C8 | R4 | negative | `value` 3.6 V; channel without mapped node | 4095; then `error EMU012: ADC channel <n> has no mapped node`, run stops, no hang |
 | C9 | R5 | positive | send `A`,`B`,`C` | echoed in order; bit time 104187500 ps |
 | C10 | R5 | negative | send a byte while the receiver is off | not echoed; `warning EMU022: UART RX byte 0x41 dropped, receiver disabled` |
 | C11 | R6 | positive | `--firmware` with the example ELF | starts |

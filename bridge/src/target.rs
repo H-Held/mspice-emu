@@ -97,7 +97,7 @@ pub static TARGETS: &[Target] = &[
         fetch: "stm32",
     },
     // emu#008 (E7). Listed so that `EMU002` stays reachable.
-    planned("rtl-verilator", "RTL design", "Verilator"),
+    planned("rtl_verilator", "RTL design", "Verilator"),
 ];
 
 const DEMO_SCRIPT: &str = "\

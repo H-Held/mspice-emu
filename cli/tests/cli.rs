@@ -59,7 +59,7 @@ fn list_targets_shows_status_of_every_target() {
     // without the QEMU build it is `not built` (built case: tests/esp32.rs).
     // TC-007-1: stm32f4 and stm32g0 were `planned`; emu#007 R1 makes them
     // startable, without Renode `not built` (built case: tests/stm32.rs).
-    // rtl-verilator (emu#008) is the one planned target; its longer id and
+    // rtl_verilator (emu#008) is the one planned target; its longer id and
     // emulator widen the id and emulator columns.
     assert_ok(
         &["list-targets"],
@@ -69,7 +69,7 @@ fn list_targets_shows_status_of_every_target() {
          atmega328p     ATmega328P                simavr     not built\n\
          stm32f4        STM32F4                   Renode     not built\n\
          stm32g0        STM32G0                   Renode     not built\n\
-         rtl-verilator  RTL design                Verilator  planned\n",
+         rtl_verilator  RTL design                Verilator  planned\n",
     );
 }
 
@@ -118,9 +118,9 @@ fn rejects_unknown_and_planned_targets() {
     // TC-006-1: esp32s3 is no longer planned (emu#006 R1).
     // TC-007-1: stm32f4 and stm32g0 are no longer planned (emu#007 R1).
     assert_error(
-        &["demo", "--target", "rtl-verilator"],
+        &["demo", "--target", "rtl_verilator"],
         1,
-        "error EMU002: target 'rtl-verilator' is planned and cannot be started yet\n",
+        "error EMU002: target 'rtl_verilator' is planned and cannot be started yet\n",
     );
 }
 

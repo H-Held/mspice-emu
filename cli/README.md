@@ -44,7 +44,7 @@ version 0), then exits.
 `esp32s3` (QEMU, after `sh scripts/fetch-esp32.sh`), `stm32f4` and `stm32g0`
 (Renode, after `sh scripts/fetch-stm32.sh`) can be started. `list-targets`
 status: `available`, `not built` (fetch script not run) or `planned`.
-`rtl-verilator` (emu#008) is planned.
+`rtl_verilator` (emu#008) is planned.
 
 ### atmega328p (emu#005)
 
@@ -141,7 +141,7 @@ cargo run --release --locked -p mspice-emu -- serve --target stm32f4 \
 | `EMU009` | Emulator program cannot be started | 1 |
 | `EMU010` | Emulator program exited before the handshake or during the run | 1 |
 | `EMU011` | Firmware missing, not a valid AVR image, or for another chip | 1 |
-| `EMU012` | ADC channel without mapped node (run stops, connection closed without `bye`) | 1 |
+| `EMU012` | ADC channel without mapped node, every target (run stops, connection closed without `bye`) | 1 |
 | `EMU013` | Warning: UART byte dropped, receiver disabled | - |
 | `EMU014` | Warning: firmware changed an unmapped pin (once per pin) | - |
 | `EMU015` | Emulator program reported an internal error | 1 |
@@ -150,7 +150,6 @@ cargo run --release --locked -p mspice-emu -- serve --target stm32f4 \
 | `EMU018` | Firmware missing or not a valid ESP32-S3 flash image | 1 |
 | `EMU019` | Firmware missing, not an ARM ELF, or for another STM32 core | 1 |
 | `EMU020` | Fetched Renode is not the pinned release | 1 |
-| `EMU021` | STM32 ADC channel without mapped node (run stops, connection closed without `bye`) | 1 |
 | `EMU022` | Warning: STM32 UART byte dropped, receiver disabled | - |
 | `EMU027` | Client closed the connection without `bye` | 1 |
 | `P0001` to `P0013` | Protocol error (texts: MSpice `docs/protocol/DRAFT.md`) | 1 |

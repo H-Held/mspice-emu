@@ -8,7 +8,7 @@ use mspice_emu_bridge::{SimTime, StartOptions, Stop, TARGETS, find_target, start
 // TC-006-1: was `lists_two_available_and_three_planned_targets`; esp32s3
 // is available since emu#006 R1.
 // TC-007-1: was `lists_three_available_and_two_planned_targets`; stm32f4
-// and stm32g0 are available since emu#007 R1, rtl-verilator (emu#008) is
+// and stm32g0 are available since emu#007 R1, rtl_verilator (emu#008) is
 // the planned target.
 fn lists_five_available_and_one_planned_target() {
     let list: Vec<_> = TARGETS.iter().map(|t| (t.id, t.is_available())).collect();
@@ -20,7 +20,7 @@ fn lists_five_available_and_one_planned_target() {
             ("atmega328p", true),
             ("stm32f4", true),
             ("stm32g0", true),
-            ("rtl-verilator", false),
+            ("rtl_verilator", false),
         ]
     );
 }

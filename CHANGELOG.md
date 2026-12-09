@@ -39,5 +39,5 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `scripts/fetch-stm32.sh`/`.ps1`, `scripts/build-examples-stm32.sh`,
   examples with own register header, startup and linker scripts in
   `examples/stm32/`; `EMU019` to `EMU022`, `EMU017` for unmodelled STM32
-  registers. `rtl-verilator` (emu#008) listed as planned; `list-targets`
+  registers. `rtl_verilator` (emu#008) listed as planned; `list-targets`
   columns as wide as their entries. (Y)
