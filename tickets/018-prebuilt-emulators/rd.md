@@ -9,7 +9,7 @@
 - Branch: ticket/018-prebuilt-emulators
 - Merge into: dev
 - Needs: emu#006, emu#007, emu#008 merged
-- Related: emu#019 (RTL on Windows), MSpice#053 (main installer), eda#006
+- Related: emu#019 (RTL on Windows), MSpice#053 (main installer), eda#006, emu#020 (package also ships `examples/bin/esp32s3-demo.elf`, Henry 2026-12-09)
 - Decision: [2026-12-09-008-rtl-licence-ci-finish](../../decisions/closed/2026-12-09-008-rtl-licence-ci-finish.md) point 1 (licence and link matrix)
 - Version impact: Y
 

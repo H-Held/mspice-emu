@@ -16,6 +16,7 @@ counts.
 | 017 | Reply timeout also runs while a frame is partial | ready | medium | none | dev | none |
 | 018 | Prebuilt emulator package for the installer | blocked | hard | none | dev | emu#006, emu#007, emu#008 |
 | 019 | RTL on Windows without own build: evaluate two routes | blocked | medium | none | dev | emu#008 |
+| 020 | ESP32-S3 demo firmware for the product example | ready | easy | none | dev | none (emu#006 done) |
 
 ## Can start now
 
@@ -28,13 +29,16 @@ counts.
   They test against the emu#004 test client (`bridge/tests/client/`). MSpice
   SIL-01 does not block them; co-simulation with MSpice is a later joint test.
 - 009: emu#005 (AVR target with simavr) on `dev` since 2026-12-08.
+- 020: demo firmware for the product example (Henry, 2026-12-09). Release
+  plan: MSpice `docs/RELEASE_0.1.0.md`.
 
 ## Waiting (and why)
 
 - 010: needs MSpice#043 (draft code for emulator errors) on MSpice `dev`,
   and the merge of 008 (R1 names `EMU012` and `EMU026`).
 - 008 merge: 006 and 007 merged 2026-12-09. Waits for the job `emulators`
-  on its branch (Verilator build needs `libfl-dev` on the runner).
+  on its branch (`libfl-dev` on `dev` since 2026-12-09, 926454e; merge `dev`
+  into 008).
 
 - 018, 019: refined 2026-12-09 (Dennis); `blocked` only by `Needs` (018:
   006, 007, 008 merged; 019: 008 merged), `ready` with those merges. 018:
