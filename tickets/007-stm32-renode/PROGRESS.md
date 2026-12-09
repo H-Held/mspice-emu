@@ -99,3 +99,10 @@ tests fail (TC-007-1, TC-007-2).
 
 Henry commits the job `emulators`; after the 006 merge: merge `dev` into
 this branch, CI, SUMMARY, archive, merge.
+- 2026-12-09: CI run 48306511952, job `emulators`:
+  `two_runs_give_identical_event_lists_f4` timed out (`no 'stopped' after
+  'advance', got Timeout`, `STEP` 10 s): 17 Renode sessions at once overload
+  the 4 core runner. `speed_medium` tests now take one of 2 slots
+  (`renode_slot`) before they start Renode; expectations unchanged (own
+  tests, not on `dev`). Local: 17 passed in 144 s.
+

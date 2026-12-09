@@ -192,6 +192,40 @@ mod speed_medium {
     /// USART2 bit time: BRR 1667 / 16 MHz (R5).
     const BIT: u64 = 104_187_500;
 
+    /// Renode sessions at the same time. All 17 tests at once overload a 4 core
+    /// CI runner: Renode then answers an `advance` later than `STEP` (CI run
+    /// 2026-12-09, `two_runs_give_identical_event_lists_f4`).
+    const RENODE_SLOTS: usize = 2;
+
+    /// Slot of one test; freed on drop, also when the test panics.
+    struct Slot;
+
+    static BUSY: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+    static FREED: std::sync::Condvar = std::sync::Condvar::new();
+
+    fn renode_slot() -> Slot {
+        let mut busy = BUSY
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        while *busy >= RENODE_SLOTS {
+            busy = FREED
+                .wait(busy)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+        *busy += 1;
+        Slot
+    }
+
+    impl Drop for Slot {
+        fn drop(&mut self) {
+            let mut busy = BUSY
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            *busy -= 1;
+            FREED.notify_one();
+        }
+    }
+
     fn firmware(chip: &str, name: &str) -> String {
         let family = chip.trim_start_matches("stm32");
         format!("downloads/examples/stm32/{family}/{name}.elf")
@@ -294,6 +328,7 @@ mod speed_medium {
 
     #[test]
     fn serve_starts_and_stops_renode() {
+        let _renode = renode_slot();
         // C1, C11
         let output = Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
             .current_dir(root())
@@ -344,16 +379,19 @@ mod speed_medium {
 
     #[test]
     fn blink_toggles_pa5_every_half_second_f4() {
+        let _renode = renode_slot();
         blink("stm32f4");
     }
 
     #[test]
     fn blink_toggles_pa5_every_half_second_g0() {
+        let _renode = renode_slot();
         blink("stm32g0");
     }
 
     #[test]
     fn quiet_horizon_then_backward_advance_is_rejected() {
+        let _renode = renode_slot();
         // C4: no edge before 100 ms; `stopped` exactly at the horizon.
         for chip in CHIPS {
             let (child, mut client) = serve(chip, &firmware(chip, "blink"));
@@ -381,6 +419,7 @@ mod speed_medium {
 
     #[test]
     fn advance_to_the_current_time_is_p0010() {
+        let _renode = renode_slot();
         // DRAFT.md section 7 (`until` > t_acc), decision 2026-12-09-006
         // point 3: `P0010` on every target.
         let (child, mut client) = serve("stm32g0", &firmware("stm32g0", "blink"));
@@ -426,11 +465,13 @@ mod speed_medium {
 
     #[test]
     fn pwm_has_period_and_high_time_of_the_timer_f4() {
+        let _renode = renode_slot();
         pwm("stm32f4");
     }
 
     #[test]
     fn pwm_has_period_and_high_time_of_the_timer_g0() {
+        let _renode = renode_slot();
         pwm("stm32g0");
     }
 
@@ -461,6 +502,7 @@ mod speed_medium {
 
     #[test]
     fn adc_converts_engine_voltages() {
+        let _renode = renode_slot();
         // C7, C8 (first part)
         for chip in CHIPS {
             let lines = adc_lines(chip, &[1.65, 0.0, 3.3, 3.6]);
@@ -473,6 +515,7 @@ mod speed_medium {
 
     #[test]
     fn adc_channel_without_node_stops_with_emu012() {
+        let _renode = renode_slot();
         // C8 (second part): PA0 (channel 0) is not mapped as `adc`.
         for chip in CHIPS {
             let (child, mut client) = serve(chip, &firmware(chip, "adc"));
@@ -538,6 +581,7 @@ mod speed_medium {
 
     #[test]
     fn uart_echo_returns_bytes_in_order() {
+        let _renode = renode_slot();
         // C9: A, B, C one frame apart, after RX is on (1 ms).
         let start = 2 * MS;
         let frame = 10 * BIT;
@@ -573,6 +617,7 @@ mod speed_medium {
 
     #[test]
     fn uart_line_time_spaces_back_to_back_bytes() {
+        let _renode = renode_slot();
         // The adc example writes "2048\n" as fast as TXE allows: start bits
         // one frame (10 bits) apart.
         for chip in CHIPS {
@@ -590,6 +635,7 @@ mod speed_medium {
 
     #[test]
     fn uart_byte_before_receiver_on_is_dropped_with_emu022() {
+        let _renode = renode_slot();
         // C10: the receiver goes on 1 ms after reset.
         for chip in CHIPS {
             let (bytes, _, stderr) = echo(chip, &[(500 * US, b'A')], 5 * MS);
@@ -603,6 +649,7 @@ mod speed_medium {
 
     #[test]
     fn firmware_for_the_other_chip_is_emu019() {
+        let _renode = renode_slot();
         // C12 (second part)
         for (chip, other) in [("stm32f4", "stm32g0"), ("stm32g0", "stm32f4")] {
             let path = firmware(other, "blink");
@@ -618,6 +665,7 @@ mod speed_medium {
 
     #[test]
     fn client_drop_ends_a_long_run() {
+        let _renode = renode_slot();
         // emu#006 C2 for Renode: the client goes away during a long
         // `advance`; Renode is stopped, serve ends.
         let (child, mut client) = serve("stm32f4", &firmware("stm32f4", "blink"));
@@ -642,6 +690,7 @@ mod speed_medium {
 
     #[test]
     fn unmodelled_register_write_is_logged_once_with_emu017() {
+        let _renode = renode_slot();
         // rd.md edge case: one log line per register, no stop. Fixture
         // built now with the fetched toolchain: two writes to TIM2 DMAR
         // (own model, not modelled) and one to PWR (Renode model, tag only).
@@ -709,11 +758,13 @@ mod speed_medium {
 
     #[test]
     fn two_runs_give_identical_event_lists_f4() {
+        let _renode = renode_slot();
         twice("stm32f4");
     }
 
     #[test]
     fn two_runs_give_identical_event_lists_g0() {
+        let _renode = renode_slot();
         twice("stm32g0");
     }
 }
