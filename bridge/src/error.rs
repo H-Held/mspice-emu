@@ -83,6 +83,18 @@ pub enum Error {
         found: String,
         pinned: String,
     },
+    /// Target `rtl-verilator` (emu#008): options, clock or pins file wrong
+    /// (`EMU006`, exit code 2). `text` is the full message after the code.
+    RtlOptions {
+        text: String,
+    },
+    /// Target `rtl-verilator` (emu#008): `EMU023` (no such port), `EMU024`
+    /// (not a 1-bit in or out port), `EMU025` (design build failed),
+    /// `EMU026` (`$finish`). `text` is the full message after the code.
+    Rtl {
+        code: &'static str,
+        text: String,
+    },
 }
 
 impl Error {
@@ -106,6 +118,8 @@ impl Error {
             Self::FlashImage { .. } => "EMU018",
             Self::ArmFirmware { .. } => "EMU019",
             Self::RenodeVersion { .. } => "EMU020",
+            Self::RtlOptions { .. } => "EMU006",
+            Self::Rtl { code, .. } => code,
         }
     }
 }
@@ -165,7 +179,9 @@ impl fmt::Display for Error {
             Self::FlashImage { path } => {
                 write!(f, "firmware '{path}' is not a valid ESP32-S3 flash image")
             }
-            Self::ArmFirmware { text } => f.write_str(text),
+            Self::ArmFirmware { text } | Self::RtlOptions { text } | Self::Rtl { text, .. } => {
+                f.write_str(text)
+            }
             Self::RenodeVersion { found, pinned } => write!(
                 f,
                 "Renode {found} found, {pinned} pinned; run scripts/fetch-stm32.sh"

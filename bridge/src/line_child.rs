@@ -393,6 +393,10 @@ fn coded_error(code: &str, text: &str) -> Error {
             channel: adc_channel_of(text),
             code: "EMU021",
         },
+        "EMU026" => Error::Rtl {
+            code: "EMU026",
+            text: text.to_string(),
+        },
         "EMU016" => Error::AbiMismatch {
             text: text.to_string(),
         },

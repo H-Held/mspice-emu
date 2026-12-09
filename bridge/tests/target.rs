@@ -10,7 +10,9 @@ use mspice_emu_bridge::{SimTime, StartOptions, Stop, TARGETS, find_target, start
 // TC-007-1: was `lists_three_available_and_two_planned_targets`; stm32f4
 // and stm32g0 are available since emu#007 R1, rtl-verilator (emu#008) is
 // the planned target.
-fn lists_five_available_and_one_planned_target() {
+// TC-008-2: was `lists_five_available_and_one_planned_target`;
+// rtl-verilator is available since emu#008 R1 except on Windows (R8).
+fn lists_every_target_and_its_status() {
     let list: Vec<_> = TARGETS.iter().map(|t| (t.id, t.is_available())).collect();
     assert_eq!(
         list,
@@ -20,7 +22,7 @@ fn lists_five_available_and_one_planned_target() {
             ("atmega328p", true),
             ("stm32f4", true),
             ("stm32g0", true),
-            ("rtl-verilator", false),
+            ("rtl-verilator", cfg!(not(windows))),
         ]
     );
 }
@@ -42,8 +44,11 @@ fn atmega328p_needs_firmware_then_the_build() {
         "target 'atmega328p' needs '--firmware <file>'"
     );
     // Working folder `bridge/`: the bridge program is not there.
+    // TC-008-1: StartOptions got the rtl-verilator fields (emu#008); the
+    // rest stays default. Same check as before.
     let options = StartOptions {
         firmware: Some("blink.hex".into()),
+        ..StartOptions::default()
     };
     let error = start_with("atmega328p", &options).err().unwrap();
     assert_eq!(error.code(), "EMU008");
@@ -87,7 +92,10 @@ fn rejects_unknown_target() {
 #[test]
 fn rejects_start_of_every_planned_target() {
     let planned: Vec<_> = TARGETS.iter().filter(|t| !t.is_available()).collect();
-    assert_eq!(planned.len(), 1); // TC-005-1, TC-006-1, TC-007-1
+    // TC-005-1, TC-006-1, TC-007-1. TC-008-2: was 1 on every system;
+    // rtl-verilator is planned on Windows only (emu#008 R8), so elsewhere
+    // no target is planned (rtl case: test below).
+    assert_eq!(planned.len(), usize::from(cfg!(windows)));
     for target in planned {
         let error = start(target.id).err().unwrap();
         assert_eq!(error.code(), "EMU002");
@@ -99,4 +107,16 @@ fn rejects_start_of_every_planned_target() {
             )
         );
     }
+}
+
+#[cfg(not(windows))]
+#[test]
+fn rtl_verilator_needs_design_pins_and_clock() {
+    // TC-008-2: replaces the EMU002 case of rtl-verilator outside Windows.
+    let error = start("rtl-verilator").err().unwrap();
+    assert_eq!(error.code(), "EMU006");
+    assert_eq!(
+        error.to_string(),
+        "target 'rtl-verilator' needs '--design <file>'"
+    );
 }

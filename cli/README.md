@@ -128,6 +128,35 @@ cargo run --release --locked -p mspice-emu -- serve --target stm32f4 \
 - Linux. `scripts/fetch-stm32.ps1` fetches the Windows builds (not run on
   Windows yet).
 
+### rtl-verilator (emu#008)
+
+```sh
+sh scripts/fetch-verilator.sh        # Verilator 5.054 from source into downloads/verilator/install/
+cargo run --release --locked -p mspice-emu -- serve --target rtl-verilator \
+    --design examples/rtl/blink.v --pins examples/rtl/blink.pins \
+    --clock-hz 50000000 --encoding json
+```
+
+- Portable Verilog RTL, top module in `--design` (files it includes: same
+  folder). No vendor tools, primitives (`BUFG`) or IP: Verilator fails with
+  `EMU025`.
+- Pins file: one pin per line, `in <port>`, `out <port>`, `clock <port>`
+  (exactly one), `#` comments. Only 1-bit `input`/`output` ports.
+- Build: `verilator --cc --exe --build` with `fpga/driver.cpp` into
+  `downloads/rtl-cache/<key>/` (key: design, pins file, driver, Verilator
+  build); the next start of the same design skips the build. Files the
+  design includes are not part of the key: delete the cache after changing
+  them.
+- Time: the clock port is 1 at 0 ps and toggles every half period
+  `1e12 / (2 * clock-hz)` ps (whole ps only); `resolution_ps` 1. Zero-delay,
+  2-state RTL: an output edge carries the time of the clock edge that caused
+  it, several outputs at one edge come in pins-file order. An `in` edge
+  takes effect at the next clock edge at or after its time.
+- `$display` output goes to the `serve` stderr; `$finish` stops the run with
+  `EMU026`.
+- Linux (macOS untested). Windows: `planned` (`EMU002`), Verilator needs a
+  Unix-like build environment (WSL works).
+
 | Code | Meaning | Exit code |
 |---|---|---|
 | `EMU001` | Unknown target | 1 |
@@ -152,10 +181,16 @@ cargo run --release --locked -p mspice-emu -- serve --target stm32f4 \
 | `EMU020` | Fetched Renode is not the pinned release | 1 |
 | `EMU021` | STM32 ADC channel without mapped node (run stops, connection closed without `bye`) | 1 |
 | `EMU022` | Warning: STM32 UART byte dropped, receiver disabled | - |
+| `EMU023` | RTL pins file names a port the design does not have | 1 |
+| `EMU024` | RTL pins file names a port wider than 1 bit or an `inout` port | 1 |
+| `EMU025` | RTL design build failed (first Verilator error line) | 1 |
+| `EMU026` | RTL design called `$finish` (run stops, connection closed without `bye`) | 1 |
 | `EMU027` | Client closed the connection without `bye` | 1 |
 | `P0001` to `P0013` | Protocol error (texts: MSpice `docs/protocol/DRAFT.md`) | 1 |
 
 `EMU006` also covers listen addresses: `listen address '<addr>' is not a
 loopback address`, `cannot listen on '<address>': <os error>` (exit 2).
-`EMU006` also covers `target '<id>' needs '--firmware <file>'` (exit 2).
-Reserved: `EMU023` to `EMU026` for emu#008.
+`EMU006` also covers `target '<id>' needs '--firmware <file>'` (exit 2), and
+for `rtl-verilator` `needs '--design <file>'` (or `--pins`, `--clock-hz`),
+`<file>:<line>: <reason>` for the pins file and `clock-hz <n> gives a half
+period that is not a whole number of ps` (exit 2).

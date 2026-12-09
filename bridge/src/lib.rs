@@ -13,6 +13,8 @@ mod line_child;
 pub mod protocol;
 mod qemu;
 mod renode;
+#[cfg(not(windows))]
+mod rtl;
 mod script;
 mod scripted;
 pub mod session;

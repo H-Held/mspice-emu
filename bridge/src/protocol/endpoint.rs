@@ -209,7 +209,7 @@ impl Endpoint {
         let target = crate::find_target(id)?;
         let adapter = crate::start_with(id, options)?;
         let info = TargetInfo {
-            id: target.id.to_string(),
+            id: wire_id(target.id),
             name: target.name.to_string(),
             resolution_ps: adapter.resolution_ps(),
             pins: adapter
@@ -629,4 +629,11 @@ fn edge(t: u64, pin: String, level: Level) -> Message {
             Level::High => 1,
         },
     }
+}
+
+/// Target id on the wire: the draft allows only `a`-`z`, `0`-`9` and `_`,
+/// so `-` of a list id (`rtl-verilator`, emu#008) becomes `_`
+/// (`rtl_verilator`). Decision 2026-12-09-008 point 6.
+fn wire_id(id: &str) -> String {
+    id.replace('-', "_")
 }
