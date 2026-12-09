@@ -186,7 +186,7 @@ fn list_targets_status_follows_the_build() {
     std::fs::write(dir.join("downloads/simavr/mspice-emu-simavr"), b"").unwrap();
     let after = status(&dir);
     std::fs::remove_dir_all(&dir).unwrap();
-    // TC-007-1: wider id and emulator columns since rtl-verilator (emu#008)
+    // TC-007-1: wider id and emulator columns since rtl_verilator (emu#008)
     // is listed; the status words are unchanged.
     assert_eq!(
         before,
@@ -232,7 +232,7 @@ mod speed_medium {
             .arg("list-targets")
             .output()
             .unwrap();
-        // TC-007-1: wider id and emulator columns since rtl-verilator (emu#008)
+        // TC-007-1: wider id and emulator columns since rtl_verilator (emu#008)
         // is listed; the status words are unchanged.
         assert!(
             String::from_utf8(output.stdout)

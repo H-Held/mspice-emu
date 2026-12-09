@@ -18,8 +18,8 @@ Test client: helper from emu#004.
 
 | # | Req | Kind | Step | Pass when |
 |---|---|---|---|---|
-| C1 | R1 | positive | `mspice-emu list-targets`; `serve --target rtl-verilator --design examples/rtl/blink.v --pins examples/rtl/blink.pins --clock-hz 50000000 --listen tcp:127.0.0.1:0`, `hello`, `bye` | `rtl-verilator` is `available`; handshake ok; no child process after `bye` |
-| C2 | R1 | negative | start without Verilator | `error EMU008: target 'rtl-verilator' needs 'verilator'; run scripts/fetch-verilator.sh`, exit 1, stdout empty |
+| C1 | R1 | positive | `mspice-emu list-targets`; `serve --target rtl_verilator --design examples/rtl/blink.v --pins examples/rtl/blink.pins --clock-hz 50000000 --listen tcp:127.0.0.1:0`, `hello`, `bye` | `rtl_verilator` is `available`; handshake ok; no child process after `bye` |
+| C2 | R1 | negative | start without Verilator | `error EMU008: target 'rtl_verilator' needs 'verilator'; run scripts/fetch-verilator.sh`, exit 1, stdout empty |
 | C3 | R2 | positive | pins file with comments and `in`, `out`, `clock` lines | accepted |
 | C4 | R2 | negative | pins naming `nosuch`; a 8-bit port; a line `foo` | `error EMU023: design has no port 'nosuch'`; `error EMU024: port 'data' is 8 bits wide; only 1-bit ports are pins`; `error EMU006: <file>:<line>: <reason>`; exit 1 (2 for the last), stdout empty |
 | C5 | R3 | positive | `--clock-hz 50000000`; `--clock-hz 100000000` | half periods 10000 ps and 5000 ps |
@@ -34,7 +34,7 @@ Test client: helper from emu#004.
 | C14 | R7 | positive | read `THIRD_PARTY.md`, `fpga/` headers | Verilator row with `verify`; Icarus noted as not used; all `fpga/` source files `GPL-2.0-or-later` |
 | C15 | R7 | negative | temp copy: `fpga/x.cpp` with `GPL-3.0-or-later` | `error HYG005: fpga/x.cpp: licence 'GPL-3.0-or-later' not allowed in this folder, expected 'GPL-2.0-or-later'` |
 | C16 | R8 | positive | `cargo test --workspace --release --locked` on Linux | pass, RTL tests in `speed_medium`/`speed_slow` |
-| C17 | R8 | negative | RTL test group without Verilator; on Windows: `serve --target rtl-verilator ...` | tests fail (not skipped) with `EMU008` text; Windows: `error EMU002: target 'rtl-verilator' is planned and cannot be started yet`, exit 1 |
+| C17 | R8 | negative | RTL test group without Verilator; on Windows and macOS: `serve --target rtl_verilator ...` | tests fail (not skipped) with `EMU008` text; Windows and macOS: `error EMU002: target 'rtl_verilator' is planned and cannot be started yet`, exit 1 |
 | C18 | R9 | positive | run `blink` twice, diff event lists | byte-identical |
 | C19 | R9 | negative | temp copy: let the driver add wall-clock time to an event | diff fails |
 | C20 | R2 | negative | pins file naming an `inout` port | `error EMU024: port '<name>' is inout; only 1-bit in and out ports are pins` |

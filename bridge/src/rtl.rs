@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright 2026 The MSpice Authors
 
-//! Target `rtl-verilator` (emu#008): a portable Verilog design, simulated by
+//! Target `rtl_verilator` (emu#008): a portable Verilog design, simulated by
 //! Verilator as its own child program. The design is verilated together
 //! with the driver `fpga/driver.cpp` and a generated port table; the
 //! program speaks the line protocol of [`crate::line_child`] on
@@ -30,7 +30,7 @@ const CACHE: &str = "downloads/rtl-cache";
 const DRIVER: &str = "fpga/driver.cpp";
 /// Name of the built driver program in the cache.
 const BINARY: &str = "mspice-rtl";
-const TARGET: &str = "rtl-verilator";
+const TARGET: &str = "rtl_verilator";
 
 fn arguments(text: String) -> Error {
     Error::RtlOptions { text }

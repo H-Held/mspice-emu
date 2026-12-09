@@ -5,8 +5,10 @@ Updated: 2026-12-09
 ## State
 
 Code, examples, tests and docs done; all 136 tests pass locally (Linux,
-release). Merge waits for decision 2026-12-09-006 on `dev` (point 4: CI step
-for the QEMU tests is in `.github/`, Henry's file).
+release). Decision
+[2026-12-09-006](../../decisions/closed/2026-12-09-006-esp32-codes-boot-ci.md)
+closed: 1A, 2A, 3A, 5A as built; 4: shared CI job `emulators`. Merge waits
+for that job in `.github/` (Henry's file; YAML sent to Henry 2026-12-09).
 
 Done:
 
@@ -76,10 +78,10 @@ skipped; C25 `LEDC_PERIOD` 201 us in a temp copy: both LEDC tests fail.
 
 ## Open questions
 
-Decision 2026-12-09-006 on `dev`: EMU018, blink after boot, `advance` to
-`t_acc`, CI step, test classes.
+None. Decision 2026-12-09-006 answered; rd.md R9, edge case `advance` and
+eval C9, C18 follow the answer.
 
 ## Next step
 
-After Henry's answer: adapt to the answer, CI green on the ticket branch,
-SUMMARY, archive, merge.
+Henry commits the job `emulators`; then CI green on the ticket branch,
+SUMMARY, archive, merge (order 006, 007, 008).

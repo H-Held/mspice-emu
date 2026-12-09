@@ -21,7 +21,7 @@ Commands:
   serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]
                          Serve one engine over the draft protocol (MSpice docs/protocol/DRAFT.md)
                          firmware: Intel HEX or ELF (atmega328p), flash image (esp32s3), ELF (stm32f4, stm32g0)
-                         rtl-verilator: --design <file.v> --pins <file> --clock-hz <n> instead of --firmware
+                         rtl_verilator: --design <file.v> --pins <file> --clock-hz <n> instead of --firmware
                          address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),
                          tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)
 
@@ -198,7 +198,7 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
 
 fn list_targets(out: &mut impl Write) -> Result<(), CliError> {
     // Columns as wide as their longest entry plus two spaces (emu#007:
-    // `rtl-verilator` is longer than the old fixed id column).
+    // `rtl_verilator` is longer than the old fixed id column).
     let width = |field: fn(&Target) -> &'static str, title: &str| {
         TARGETS
             .iter()

@@ -6,8 +6,9 @@ Updated: 2026-12-09
 
 Code, tests and docs done on `ticket/007-stm32-renode` (based on
 `ticket/006-esp32-qemu`, merged in: line protocol helper, stopper, EMU010
-during the run). Merge waits for decision 2026-12-09-007 (CI step for the
-Renode tests) and for the 006 merge.
+during the run). Decision 2026-12-09-007 closed and built (see Open). Merge
+waits for the shared CI job `emulators` in `.github/` (Henry's file; YAML
+sent 2026-12-09) and for the 006 merge.
 
 Local run (Linux, 12 cores): `cargo test --workspace --release --locked`
 167 passed, 0 failed (stm32: 22 tests, about 105 s). Clippy clean on Linux
@@ -56,7 +57,7 @@ macOS not run (Renode portable fetched for Linux only).
 | C4 | pass (`quiet_horizon_then_backward_advance_is_rejected`) |
 | C5 | pass (`pwm_has_period_and_high_time_of_the_timer_{f4,g0}`) |
 | C6 | pass (manual: expected high 300 us -> fails with "duty: high time 250000000 ps, expected 300000000 ps") |
-| C7, C8 | pass (`adc_converts_engine_voltages`, `adc_channel_without_node_stops_with_emu021`) |
+| C7, C8 | pass (`adc_converts_engine_voltages`, `adc_channel_without_node_stops_with_emu012`) |
 | C9 | pass (`uart_echo_returns_bytes_in_order`) |
 | C10 | pass (`uart_byte_before_receiver_on_is_dropped_with_emu022`) |
 | C11 | pass (every speed_medium test starts with the example ELF) |
@@ -81,18 +82,20 @@ tests fail (TC-007-1, TC-007-2).
 
 ## Test changes
 
-- TC-007-1: STM32 targets no longer `planned`, `rtl-verilator` planned,
+- TC-007-1: STM32 targets no longer `planned`, `rtl_verilator` planned,
   wider `list-targets` columns (commit 9e74a19).
 - TC-007-2: help line names ELF for the STM32 targets (commit 9e74a19).
 
 ## Open
 
-- Decision 2026-12-09-007 (CI step, EMU017, planned rtl-verilator, EMU021).
+- Decision [2026-12-09-007](../../decisions/closed/2026-12-09-007-stm32-ci-codes.md)
+  closed: 1A (shared CI job `emulators`), 2A, 3A with id `rtl_verilator`,
+  4B: `EMU012` for every target, `EMU021` free. Built so on 2026-12-09.
 - Windows: `scripts/fetch-stm32.ps1` and `renode.exe` path not run.
 - Before finishing: remove the test symlinks in `downloads/` (avr, simavr,
   esp32, examples/avr, examples/esp32s3; git-ignored).
 
 ## Next step
 
-Wait for the decision; then merge 006, merge `dev` into this branch, CI,
-SUMMARY, archive, merge.
+Henry commits the job `emulators`; after the 006 merge: merge `dev` into
+this branch, CI, SUMMARY, archive, merge.

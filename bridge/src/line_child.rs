@@ -387,11 +387,6 @@ fn coded_error(code: &str, text: &str) -> Error {
         },
         "EMU012" => Error::AdcUnmapped {
             channel: adc_channel_of(text),
-            code: "EMU012",
-        },
-        "EMU021" => Error::AdcUnmapped {
-            channel: adc_channel_of(text),
-            code: "EMU021",
         },
         "EMU026" => Error::Rtl {
             code: "EMU026",

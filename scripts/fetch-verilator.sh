@@ -4,7 +4,7 @@
 #
 # Usage: sh scripts/fetch-verilator.sh    (from the repository root, Linux or WSL)
 #
-# Target rtl-verilator (emu#008). Downloads the Verilator 5.054 source
+# Target rtl_verilator (emu#008). Downloads the Verilator 5.054 source
 # release (LGPL-3.0-only OR Artistic-2.0) with pinned SHA-256 through
 # scripts/fetch.sh into downloads/verilator/, then builds and installs it
 # into downloads/verilator/install/ (bin/verilator). An install of the

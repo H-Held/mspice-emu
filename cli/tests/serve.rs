@@ -211,20 +211,20 @@ fn transports_rejected_addresses_and_arguments() {
         "error EMU001: unknown target 'nope'\n",
     );
     // TC-006-1: esp32s3 is no longer planned (emu#006 R1); stm32f4 is.
-    // TC-007-1: stm32f4 is no longer planned (emu#007 R1); rtl-verilator is.
-    // TC-008-2: rtl-verilator is planned on Windows only (emu#008 R8);
-    // elsewhere `serve` asks for its design (no planned target left).
-    if cfg!(windows) {
+    // TC-007-1: stm32f4 is no longer planned (emu#007 R1); rtl_verilator is.
+    // TC-008-2: rtl_verilator is planned on Windows and macOS (emu#008 R8);
+    // on Linux `serve` asks for its design (no planned target left).
+    if !cfg!(target_os = "linux") {
         assert_fails(
-            &["serve", "--target", "rtl-verilator"],
+            &["serve", "--target", "rtl_verilator"],
             1,
-            "error EMU002: target 'rtl-verilator' is planned and cannot be started yet\n",
+            "error EMU002: target 'rtl_verilator' is planned and cannot be started yet\n",
         );
     } else {
         assert_fails(
-            &["serve", "--target", "rtl-verilator"],
+            &["serve", "--target", "rtl_verilator"],
             2,
-            "error EMU006: target 'rtl-verilator' needs '--design <file>'\n",
+            "error EMU006: target 'rtl_verilator' needs '--design <file>'\n",
         );
     }
 }

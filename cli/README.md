@@ -44,7 +44,7 @@ version 0), then exits.
 `esp32s3` (QEMU, after `sh scripts/fetch-esp32.sh`), `stm32f4` and `stm32g0`
 (Renode, after `sh scripts/fetch-stm32.sh`) can be started. `list-targets`
 status: `available`, `not built` (fetch script not run) or `planned`.
-`rtl-verilator` (emu#008) is planned.
+`rtl_verilator` (emu#008) is planned.
 
 ### atmega328p (emu#005)
 
@@ -128,11 +128,11 @@ cargo run --release --locked -p mspice-emu -- serve --target stm32f4 \
 - Linux. `scripts/fetch-stm32.ps1` fetches the Windows builds (not run on
   Windows yet).
 
-### rtl-verilator (emu#008)
+### rtl_verilator (emu#008)
 
 ```sh
 sh scripts/fetch-verilator.sh        # Verilator 5.054 from source into downloads/verilator/install/
-cargo run --release --locked -p mspice-emu -- serve --target rtl-verilator \
+cargo run --release --locked -p mspice-emu -- serve --target rtl_verilator \
     --design examples/rtl/blink.v --pins examples/rtl/blink.pins \
     --clock-hz 50000000 --encoding json
 ```
@@ -154,8 +154,8 @@ cargo run --release --locked -p mspice-emu -- serve --target rtl-verilator \
   takes effect at the next clock edge at or after its time.
 - `$display` output goes to the `serve` stderr; `$finish` stops the run with
   `EMU026`.
-- Linux (macOS untested). Windows: `planned` (`EMU002`), Verilator needs a
-  Unix-like build environment (WSL works).
+- Linux only. Windows and macOS: `planned` (`EMU002`); macOS is not tested
+  in CI with Verilator, Windows follows with emu#019.
 
 | Code | Meaning | Exit code |
 |---|---|---|
@@ -170,7 +170,7 @@ cargo run --release --locked -p mspice-emu -- serve --target rtl-verilator \
 | `EMU009` | Emulator program cannot be started | 1 |
 | `EMU010` | Emulator program exited before the handshake or during the run | 1 |
 | `EMU011` | Firmware missing, not a valid AVR image, or for another chip | 1 |
-| `EMU012` | ADC channel without mapped node (run stops, connection closed without `bye`) | 1 |
+| `EMU012` | ADC channel without mapped node, every target (run stops, connection closed without `bye`) | 1 |
 | `EMU013` | Warning: UART byte dropped, receiver disabled | - |
 | `EMU014` | Warning: firmware changed an unmapped pin (once per pin) | - |
 | `EMU015` | Emulator program reported an internal error | 1 |
@@ -179,7 +179,6 @@ cargo run --release --locked -p mspice-emu -- serve --target rtl-verilator \
 | `EMU018` | Firmware missing or not a valid ESP32-S3 flash image | 1 |
 | `EMU019` | Firmware missing, not an ARM ELF, or for another STM32 core | 1 |
 | `EMU020` | Fetched Renode is not the pinned release | 1 |
-| `EMU021` | STM32 ADC channel without mapped node (run stops, connection closed without `bye`) | 1 |
 | `EMU022` | Warning: STM32 UART byte dropped, receiver disabled | - |
 | `EMU023` | RTL pins file names a port the design does not have | 1 |
 | `EMU024` | RTL pins file names a port wider than 1 bit or an `inout` port | 1 |
@@ -191,6 +190,6 @@ cargo run --release --locked -p mspice-emu -- serve --target rtl-verilator \
 `EMU006` also covers listen addresses: `listen address '<addr>' is not a
 loopback address`, `cannot listen on '<address>': <os error>` (exit 2).
 `EMU006` also covers `target '<id>' needs '--firmware <file>'` (exit 2), and
-for `rtl-verilator` `needs '--design <file>'` (or `--pins`, `--clock-hz`),
+for `rtl_verilator` `needs '--design <file>'` (or `--pins`, `--clock-hz`),
 `<file>:<line>: <reason>` for the pins file and `clock-hz <n> gives a half
 period that is not a whole number of ps` (exit 2).

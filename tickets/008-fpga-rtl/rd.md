@@ -23,9 +23,9 @@ FPGA chip.
 
 ## Requirements
 
-- R1: New target `rtl-verilator` (name `RTL design`, emulator `Verilator`) in
+- R1: New target `rtl_verilator` (name `RTL design`, emulator `Verilator`) in
   the target list. `available` only when `verilator` is found. `mspice-emu
-  serve --target rtl-verilator --design <top.v> --pins <file.pins>
+  serve --target rtl_verilator --design <top.v> --pins <file.pins>
   --clock-hz <n>` builds the model (cache in `downloads/rtl-cache/`) and runs
   it as its own child program `fpga/` (emu#004 helper).
 - R2 (pins file): text lines `in <port>`, `out <port>`, `clock <port>`;
@@ -63,21 +63,27 @@ FPGA chip.
   (GPL-2.0-or-later, `verify`) is a possible second adapter, not used here.
   The generated model code belongs to the design owner (`verify` in Verilator
   docs). `mspice-emu-hygiene check .` passes.
-- R8: Windows: not required in this ticket (Verilator needs a Unix-like build
-  environment, WSL is fine) `(assumed)`. On Windows the target is `planned`
-  with `error EMU002` text, not an error crash. Tests: `speed_medium` or
+- R8: Linux only: the target is `available` on Linux. On Windows and macOS
+  it is `planned` with `error EMU002` text, not an error crash (decision
+  [2026-12-09-008](../../decisions/closed/2026-12-09-008-rtl-licence-ci-finish.md)
+  point 3: macOS is not tested in CI with Verilator; Windows: emu#019). Tests: `speed_medium` or
   `speed_slow`, missing Verilator is a failed test, not a skip.
 - R9: Determinism: two runs give identical event lists.
 
 ## Edge cases and errors
 
 - Design with `$display`/`$finish`: output goes to the log, `$finish` ends the
-  run with the draft's `bye` reason `design finished`. (assumed)
+  run with `error EMU026` (run stops, connection closed without `bye`, as
+  `EMU012`; decision 2026-12-09-008 point 2). emu#010 later sends it as `bye`
+  with the MSpice#043 code.
 - X or Z values do not exist (Verilator is 2-state). Tri-state pins are out of
   scope. A design with `inout` port named in the pins file: `EMU024` text
   `port '<name>' is inout; only 1-bit in and out ports are pins`.
-- `advance` to the current time: allowed, no clock edge runs.
-- Same-time events: one per call, in port order of the pins file.
+- `advance` to the current time (`until` = `t_acc`): `P0010`, as DRAFT.md
+  section 7 (decision 2026-12-09-006 point 3).
+- Same-time events: every output event at `t_e` comes before `stopped`, in
+  port order of the pins file (DRAFT.md section 7, decision 2026-12-09-008
+  point 5).
 
 ## Affected areas
 

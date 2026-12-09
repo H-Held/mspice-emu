@@ -6,9 +6,11 @@ Updated: 2026-12-09
 
 Code, tests and docs done on `ticket/008-fpga-rtl` (based on `dev` with
 `ticket/007-stm32-renode` merged in: line protocol helper, target list with
-the planned `rtl-verilator`). Merge waits for decision 2026-12-09-008
-(licence route R7, CI step, `$finish`, `EMU002`, same-time edges, wire id)
-and for the 006 and 007 merges.
+the planned `rtl_verilator`). Decision
+[2026-12-09-008](../../decisions/closed/2026-12-09-008-rtl-licence-ci-finish.md)
+closed and built on 2026-12-09 (see "Decision"). Merge waits for the shared
+CI job `emulators` in `.github/` (Henry's file; YAML sent 2026-12-09) and
+for the 006 and 007 merges.
 
 Local run (Linux, 12 cores): `cargo test --workspace --release --locked`
 189 passed, 0 failed (rtl: 14 tests, about 10 s with a warm build cache,
@@ -43,10 +45,9 @@ clean, hygiene ok. Windows and macOS not run.
   changes go out as `edge` lines (pins-file order) and `stopped <t> event`.
   `$display` and Verilator messages go to stderr (fd 1 is redirected, the
   protocol keeps its own copy of stdout). `$finish` gives `error EMU026`.
-- Target id on the wire: the draft allows only `a`-`z`, `0`-`9`, `_` in
-  target ids, so the endpoint sends `rtl_verilator` for the list id
-  `rtl-verilator` (`bridge/src/protocol/endpoint.rs` `wire_id`; no other
-  id has a `-`). Decision point 6.
+- Target id: the draft allows only `a`-`z`, `0`-`9`, `_` in target ids;
+  the list id is `rtl_verilator` too (decision point 6B), so the endpoint
+  sends every list id unchanged. Test `target_ids_follow_the_draft_rule`.
 - Windows: target stays `planned` (`EMU002`), `bridge/src/rtl.rs` is not
   compiled there.
 
@@ -78,7 +79,7 @@ clean, hygiene ok. Windows and macOS not run.
 | C14 | pass: `THIRD_PARTY.md` Verilator row (5.054, SHA, Artistic-2.0 route, `verify`), Icarus row "not used"; `fpga/driver.cpp` GPL-2.0-or-later |
 | C15 | pass: temp copy `fpga/x.cpp` GPL-3.0-or-later: `error HYG005: fpga/x.cpp: licence 'GPL-3.0-or-later' not allowed in this folder, expected 'GPL-2.0-or-later'` |
 | C16 | pass: full workspace run on Linux |
-| C17 | pass (Linux part): without Verilator the RTL tests fail with the `EMU008` text (seen before the build); Windows part: test `rtl_verilator_is_planned_on_windows`, compiled for `x86_64-pc-windows-gnu`, not run |
+| C17 | pass (Linux part): without Verilator the RTL tests fail with the `EMU008` text (seen before the build); Windows and macOS part: test `rtl_verilator_is_planned_on_windows_and_macos`, compiled for `x86_64-pc-windows-gnu`, not run |
 | C18 | pass: `two_runs_give_identical_event_lists` |
 | C19 | pass: driver adding wall-clock ns to edge times: `two_runs_give_identical_event_lists` fails |
 | C20 | pass: inout case in `unknown_wide_and_inout_ports_are_emu023_emu024` |
@@ -87,24 +88,28 @@ clean, hygiene ok. Windows and macOS not run.
 
 - TC-008-1: `bridge/tests/target.rs` `StartOptions` literal gets
   `..StartOptions::default()` (new fields).
-- TC-008-2: rtl-verilator available except on Windows; `EMU002` checks
-  only on Windows, Linux checks `EMU006 needs '--design <file>'`.
-- TC-008-3: help line for the rtl-verilator options.
+- TC-008-2: rtl_verilator available on Linux only; `EMU002` checks on
+  Windows and macOS, Linux checks `EMU006 needs '--design <file>'`
+  (2026-12-09: macOS added, decision 2026-12-09-008 point 3).
+- TC-008-3: help line for the rtl_verilator options.
 
 All with negative check (old behaviour makes them fail), rows in
 `docs/TEST_CHANGES.md`, board list, commit trailers.
 
-## Deviations from the ticket (decision 2026-12-09-008)
+## Decision 2026-12-09-008 (answered by Henry)
 
-- `$finish`: `EMU026` error instead of a `bye` reason `design finished`
-  (not in the draft).
-- `advance` to the current time: `P0010` (as 2026-12-09-006 point 3), not
-  "allowed, no clock edge runs".
-- Same-time edges: all output edges of one clock edge in one `advance`.
-- Wire id `rtl_verilator`.
+- 1A with conditions: Verilator runtime as Artistic-2.0; `mspice-rtl` is
+  never passed on. `THIRD_PARTY.md` has the column "Shipped" (all: no).
+- 2A: `$finish` is `EMU026` (rd.md edge case changed).
+- 3A, macOS `planned` too: `available` on Linux only (target list,
+  `#[cfg(target_os = "linux")]`, tests, R8, C17, TC-008-2).
+- 4A: Verilator in the shared CI job `emulators`.
+- 5A: all output events at `t_e` before `stopped` (rd.md edge case changed).
+- 6B: id `rtl_verilator` everywhere (list, CLI, wire, docs); the endpoint's
+  `-` to `_` mapping is gone.
 
 ## Open
 
-- Decision 2026-12-09-008; CI step (point 4).
+- CI job `emulators` (Henry commits it to `.github/`).
 - Before merge: remove the test symlinks in `downloads/` of this worktree
   (avr, simavr, esp32, renode, arm-none-eabi, stm32, examples/*).

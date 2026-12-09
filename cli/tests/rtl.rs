@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright 2026 The MSpice Authors
 
-//! Target `rtl-verilator` (emu#008) through `mspice-emu serve`: Verilog
+//! Target `rtl_verilator` (emu#008) through `mspice-emu serve`: Verilog
 //! design plus pins file, verilated with the driver `fpga/driver.cpp`,
 //! protocol. Needs `sh scripts/fetch-verilator.sh`; without it the tests
 //! fail with the `EMU008` text (R8), they are not skipped. Windows: the
@@ -26,25 +26,25 @@ fn root() -> PathBuf {
 }
 
 /// Empty folder for one test.
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("mspice-emu-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
 
-/// Exit code, stdout, stderr of `serve --target rtl-verilator <args>` in
+/// Exit code, stdout, stderr of `serve --target rtl_verilator <args>` in
 /// `dir`.
 fn serve_in(dir: &Path, args: &[&str]) -> (Option<i32>, String, String) {
-    let mut all = vec!["serve", "--target", "rtl-verilator"];
+    let mut all = vec!["serve", "--target", "rtl_verilator"];
     all.extend(args);
     finish(spawn_in(dir, &all))
 }
 
-#[cfg(windows)]
+#[cfg(not(target_os = "linux"))]
 #[test]
-fn rtl_verilator_is_planned_on_windows() {
-    // C17 (Windows part)
+fn rtl_verilator_is_planned_on_windows_and_macos() {
+    // C17 (Windows and macOS part, decision 2026-12-09-008 point 3)
     let (code, stdout, stderr) = serve_in(
         &root(),
         &[
@@ -59,12 +59,12 @@ fn rtl_verilator_is_planned_on_windows() {
     assert_eq!((code, stdout.as_str()), (Some(1), ""));
     assert_eq!(
         stderr,
-        "error EMU002: target 'rtl-verilator' is planned and cannot be started yet\n"
+        "error EMU002: target 'rtl_verilator' is planned and cannot be started yet\n"
     );
 }
 
-#[cfg(not(windows))]
-mod unix {
+#[cfg(target_os = "linux")]
+mod linux {
     use super::*;
 
     const BLINK: [&str; 6] = [
@@ -98,7 +98,7 @@ mod unix {
         assert_eq!((code, stdout.as_str()), (Some(1), ""));
         assert_eq!(
             stderr,
-            "error EMU008: target 'rtl-verilator' needs 'verilator'; run scripts/fetch-verilator.sh\n"
+            "error EMU008: target 'rtl_verilator' needs 'verilator'; run scripts/fetch-verilator.sh\n"
         );
     }
 
@@ -115,7 +115,7 @@ mod unix {
             assert_eq!((code, stdout.as_str()), (Some(2), ""), "{args:?}");
             assert_eq!(
                 stderr,
-                format!("error EMU006: target 'rtl-verilator' needs '{option}'\n")
+                format!("error EMU006: target 'rtl_verilator' needs '{option}'\n")
             );
         }
         let (code, _, stderr) = serve_in(
@@ -191,7 +191,7 @@ mod unix {
                 &[
                     "serve",
                     "--target",
-                    "rtl-verilator",
+                    "rtl_verilator",
                     "--design",
                     design,
                     "--pins",
@@ -210,7 +210,7 @@ mod unix {
             let hello = client.hello_with(&[]);
             assert!(hello.capabilities.is_empty());
             // The draft allows no `-` in target ids (decision 2026-12-09-008
-            // point 6): list id `rtl-verilator`, wire id `rtl_verilator`.
+            // point 6): list id `rtl_verilator`, wire id `rtl_verilator`.
             let target = &hello.targets.as_ref().unwrap()[0];
             assert_eq!(
                 (
@@ -294,7 +294,7 @@ mod unix {
                 &[
                     "serve",
                     "--target",
-                    "rtl-verilator",
+                    "rtl_verilator",
                     "--design",
                     design.to_str().unwrap(),
                     "--pins",
@@ -326,7 +326,7 @@ mod unix {
             assert!(
                 String::from_utf8(output.stdout)
                     .unwrap()
-                    .contains("rtl-verilator  RTL design                Verilator  available\n")
+                    .contains("rtl_verilator  RTL design                Verilator  available\n")
             );
             let (child, client) = blink();
             let driver = children(child.id());

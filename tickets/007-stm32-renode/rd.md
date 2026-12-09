@@ -34,7 +34,8 @@ enters the repository or the build.
   (1000000 ps).
 - R4 (ADC): example `adc`: 12 bit, reference 3.3 V. 1.65 V gives 2048 within
   1 LSB, 0.0 V gives 0, 3.3 V gives 4095. Above 3.3 V: 4095. Channel without
-  mapped node: `error EMU021: ADC channel <n> has no mapped node`, run stops.
+  mapped node: `error EMU012: ADC channel <n> has no mapped node`, run stops
+  (same code as AVR, decision 2026-12-09-007 point 4).
 - R5 (UART): example `uart_echo`: USART2, 9600 baud with `BRR` 1667 (bit
   time 1667 / 16 MHz = 104187500 ps). TX bytes become `uart` messages with
   time stamps, RX bytes reach the firmware, echo works. Byte sent while the
@@ -64,7 +65,8 @@ enters the repository or the build.
 - Renode not found or wrong version: `EMU008` / `error EMU020: Renode
   <found> found, <pinned> pinned; run scripts/fetch-stm32.sh`.
 - Renode exits at start: `EMU010` (emu#004).
-- `advance` to the current time: allowed.
+- `advance` to the current time (`until` = `t_acc`): `P0010`, as DRAFT.md
+  section 7 (decision 2026-12-09-006 point 3).
 - Firmware writes an unmodelled register: one log line, no stop `(assumed)`.
 
 ## Affected areas

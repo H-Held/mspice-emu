@@ -1,6 +1,6 @@
 # fpga
 
-Driver side of the target `rtl-verilator` (emu#008). Own work
+Driver side of the target `rtl_verilator` (emu#008). Own work
 (GPL-2.0-or-later). Nothing here is vendor code; no vendor primitive, IP or
 bitstream is used.
 

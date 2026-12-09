@@ -55,10 +55,9 @@ pub enum Error {
     Firmware {
         text: String,
     },
-    /// `code`: `EMU012` (atmega328p) or `EMU021` (STM32, emu#007).
+    /// `EMU012` on every target (decision 2026-12-09-007 point 4).
     AdcUnmapped {
         channel: u32,
-        code: &'static str,
     },
     /// The emulator program reported an internal error.
     Emulator {
@@ -83,12 +82,12 @@ pub enum Error {
         found: String,
         pinned: String,
     },
-    /// Target `rtl-verilator` (emu#008): options, clock or pins file wrong
+    /// Target `rtl_verilator` (emu#008): options, clock or pins file wrong
     /// (`EMU006`, exit code 2). `text` is the full message after the code.
     RtlOptions {
         text: String,
     },
-    /// Target `rtl-verilator` (emu#008): `EMU023` (no such port), `EMU024`
+    /// Target `rtl_verilator` (emu#008): `EMU023` (no such port), `EMU024`
     /// (not a 1-bit in or out port), `EMU025` (design build failed),
     /// `EMU026` (`$finish`). `text` is the full message after the code.
     Rtl {
@@ -112,7 +111,7 @@ impl Error {
             Self::ConnectionLost => "EMU027",
             Self::NeedsFirmware { .. } => "EMU006",
             Self::Firmware { .. } => "EMU011",
-            Self::AdcUnmapped { code, .. } => code,
+            Self::AdcUnmapped { .. } => "EMU012",
             Self::Emulator { .. } => "EMU015",
             Self::AbiMismatch { .. } => "EMU016",
             Self::FlashImage { .. } => "EMU018",
@@ -186,7 +185,7 @@ impl fmt::Display for Error {
                 f,
                 "Renode {found} found, {pinned} pinned; run scripts/fetch-stm32.sh"
             ),
-            Self::AdcUnmapped { channel, .. } => {
+            Self::AdcUnmapped { channel } => {
                 write!(f, "ADC channel {channel} has no mapped node")
             }
         }

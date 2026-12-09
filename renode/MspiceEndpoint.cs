@@ -367,7 +367,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             if(!adcChannels.Contains(channel) || !AdcPins.TryGetValue(chip, out var pins) || channel >= pins.Length)
             {
-                Fail("EMU021", $"ADC channel {channel} has no mapped node");
+                Fail("EMU012", $"ADC channel {channel} has no mapped node");
                 return 0;
             }
             var now = Now();
