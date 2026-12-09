@@ -90,7 +90,7 @@ and for tests that are easy to read.
 | `qemu/` | Patches and device models for the Espressif QEMU fork (GPIO, LEDC/MCPWM, RMT, ADC, UART hooks); the fork itself is a git submodule or a fork repository | GPL-2.0-or-later |
 | `simavr/` | Bridge program linking simavr (GPIO, timers/PWM, ADC, UART) | GPL-3.0-or-later |
 | `renode/` | Renode platform and peripheral descriptions for STM32 and an endpoint plugin | GPL-2.0-or-later here for uniformity (Renode itself is MIT) |
-| `fpga/` | Later (E7): driver program for Verilator models of RTL designs (own adapter, own process) | GPL-2.0-or-later |
+| `fpga/` | E7 (emu#008): driver program for Verilator models of RTL designs (own adapter, own process) | GPL-2.0-or-later |
 | `examples/` | Test firmware: blink, PWM fan with tach, addressable LED over RMT, ADC read, UART echo; small RTL designs | GPL-2.0-or-later |
 | `scripts/` | `fetch.sh`/`fetch.ps1` (pinned SHA-256 downloads), per-target fetch and build scripts | GPL-2.0-or-later |
 | `tools/hygiene/` | Licence hygiene check `mspice-emu-hygiene` | GPL-2.0-or-later |
@@ -178,6 +178,11 @@ timer counts ARR instead of ARR + 1 ticks: 1 us lost per blink period).
 Measured on both chips: blink edges 750 ns after each 500 ms (limit 1 us),
 PWM period and high time exact, UART bit time 104187500 ps, echo 6 to 10
 cycles after the stop bit.
+
+State 2026-12-09: E7 on `ticket/008-fpga-rtl` (emu#008): `rtl-verilator`
+with Verilator 5.054 (Linux, macOS untested, Windows planned). Measured:
+blink edges at exactly n x 20000000 ps (0 ps error), inputs at the next
+clock edge.
 
 Order: E7 needs only E0, not E1 to E3. Timing accuracy differs: simavr is
 cycle exact, QEMU and Renode count instructions, so E2 and E3 limits are in

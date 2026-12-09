@@ -61,4 +61,8 @@ None.
 - TC-007-1 (emu#007): STM32 targets no longer `planned`; rtl-verilator
   planned; wider `list-targets` columns.
 - TC-007-2 (emu#007): help names ELF for the STM32 targets.
+- TC-008-1 (emu#008): `StartOptions` literal gets `..default()`.
+- TC-008-2 (emu#008): rtl-verilator available except on Windows; `EMU002`
+  checks Windows-only.
+- TC-008-3 (emu#008): help names the rtl-verilator options.
   Entries stay after archiving.
