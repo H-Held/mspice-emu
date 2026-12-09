@@ -17,6 +17,15 @@ counts.
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 020 | ESP32-S3 demo firmware for the product example | ready | easy | none | dev | none (emu#006 done) |
 
+## Releases
+
+Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/RELEASE_0.1.0.md)). Next: 0.2.0
+([plan](https://github.com/H-Held/MSpice/blob/dev/docs/RELEASE_0.2.0.md)). Order: cleanup ticket, then open-release
+"Must" tickets, then any `ready` ticket.
+
+- 0.1.0 Must: 013, 014, 015, 016, 017, 018. Nice: 012.
+- 0.2.0 Must: **020**, 010. Nice: 009, 019.
+
 ## Can start now
 
 - 012: protocol trace (Henry, 2026-12-08: early). Cleanup 011 merged
