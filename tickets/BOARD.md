@@ -5,7 +5,6 @@ counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
-| 007 | E3 STM32 targets (F4 and G0) with Renode | in-progress | hard | DennisPockrandt | dev | emu#004, emu#002 (both done) |
 | 008 | E7 FPGA / RTL target with Verilator | in-progress | hard | DennisPockrandt | dev | emu#004, emu#002 (both done) |
 | 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | ready | hard | none | dev | emu#005 (done) |
 | 010 | Emulator errors as `bye` with the new draft code | blocked | medium | none | dev | MSpice#043, emu#007, emu#008 |
@@ -24,7 +23,7 @@ counts.
   2026-12-08.
 - 013 to 017: bugs found by cleanup 011 (fetch destination, ELF device name,
   sample after event, checkpoint capability, reply timeout).
-- 007, 008: emu#004 (endpoint, child helper `bridge/src/child.rs`)
+- 008: emu#004 (endpoint, child helper `bridge/src/child.rs`)
   and emu#002 (hygiene check, `scripts/fetch.sh`) on `dev` since 2026-12-08.
   They test against the emu#004 test client (`bridge/tests/client/`). MSpice
   SIL-01 does not block them; co-simulation with MSpice is a later joint test.
@@ -33,9 +32,9 @@ counts.
 ## Waiting (and why)
 
 - 010: needs MSpice#043 (draft code for emulator errors) on MSpice `dev`,
-  and the merges of 007 and 008 (R1 names `EMU012` and `EMU026`).
-- 007, 008 merge: 006 merged 2026-12-09. Merge order 007, then 008, each
-  after the job `emulators` is green on its branch.
+  and the merge of 008 (R1 names `EMU012` and `EMU026`).
+- 008 merge: 006 and 007 merged 2026-12-09. Waits for the job `emulators`
+  on its branch (Verilator build needs `libfl-dev` on the runner).
 
 - 018, 019: refined 2026-12-09 (Dennis); `blocked` only by `Needs` (018:
   006, 007, 008 merged; 019: 008 merged), `ready` with those merges. 018:
@@ -59,4 +58,7 @@ None. Closed on 2026-12-09:
 - TC-005-2 (emu#005, archived): simavr tests compile only on Linux.
 - TC-006-1 (emu#006): esp32s3 no longer `planned`.
 - TC-006-2 (emu#006): help names the esp32s3 flash image.
+- TC-007-1 (emu#007): STM32 targets no longer `planned`; rtl_verilator
+  planned; wider `list-targets` columns.
+- TC-007-2 (emu#007): help names ELF for the STM32 targets.
   Entries stay after archiving.

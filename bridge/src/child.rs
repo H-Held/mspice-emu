@@ -65,6 +65,30 @@ impl ChildProcess {
         })
     }
 
+    /// Starts `program` with `args`, all standard streams closed (Renode:
+    /// stdout is the monitor, the protocol runs over TCP).
+    pub fn start_quiet<I, S>(program: &Path, args: I) -> Result<Self, Error>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        let name = program.display().to_string();
+        let child = Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| Error::CannotStart {
+                program: name.clone(),
+                reason: error.to_string(),
+            })?;
+        Ok(Self {
+            child: Arc::new(Mutex::new(child)),
+            program: name,
+        })
+    }
+
     /// Starts `program` with `args`, stdin and stdout as pipes for a line
     /// protocol; stderr is inherited.
     pub fn start_piped<I, S>(

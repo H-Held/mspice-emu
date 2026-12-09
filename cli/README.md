@@ -40,10 +40,11 @@ version 0), then exits.
 
 ## Targets
 
-`scripted` (built in), `atmega328p` (simavr, after `sh scripts/fetch-avr.sh`)
-and `esp32s3` (QEMU, after `sh scripts/fetch-esp32.sh`) can be started.
-`list-targets` status: `available`, `not built` (fetch script not run) or
-`planned`. All other targets are planned.
+`scripted` (built in), `atmega328p` (simavr, after `sh scripts/fetch-avr.sh`),
+`esp32s3` (QEMU, after `sh scripts/fetch-esp32.sh`), `stm32f4` and `stm32g0`
+(Renode, after `sh scripts/fetch-stm32.sh`) can be started. `list-targets`
+status: `available`, `not built` (fetch script not run) or `planned`.
+`rtl_verilator` (emu#008) is planned.
 
 ### atmega328p (emu#005)
 
@@ -92,6 +93,41 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32s3 \
 - Linux only (QEMU build). Needs a C compiler, ninja, pkg-config, glib,
   libgcrypt, libslirp, pixman, python3 with venv, cmake.
 
+### stm32f4, stm32g0 (emu#007)
+
+```sh
+sh scripts/fetch-stm32.sh            # Renode 1.17.1 portable, Arm GNU Toolchain 15.2.Rel1
+sh scripts/build-examples-stm32.sh   # blink, pwm, adc, uart_echo into downloads/examples/stm32/{f4,g0}/
+cargo run --release --locked -p mspice-emu -- serve --target stm32f4 \
+    --firmware downloads/examples/stm32/f4/blink.elf --encoding json
+```
+
+- Chips: STM32F407 (`stm32f4`, Cortex-M4) and STM32G071 (`stm32g0`,
+  Cortex-M0+) on Renode's shipped platforms plus the own platform files,
+  models and endpoint in `renode/`. Renode runs headless as a child process;
+  the endpoint connects back to `mspice-emu` over TCP on 127.0.0.1.
+- Firmware: ELF for the chip's core (`Tag_CPU_arch` v7-M/v7E-M for F4,
+  v6-M/v6S-M for G0). Checked before Renode starts.
+- Time: 16 MHz HSI, one instruction per cycle; `resolution_ps` 1. Timers,
+  ADC and USART are own models (`renode/Stm32Timer.cs`, `Stm32Adc.cs`,
+  `Stm32Usart.cs`): Renode's timer counts ARR instead of ARR + 1 ticks per
+  period, its UARTs send without line time.
+- Pins `PA0`-`PD15`; modes `out` and `in`, `adc` on the ADC pins (F4:
+  `PA0`-`PA7`, `PB0`, `PB1`, `PC0`-`PC5`; G0: `PA0`-`PA7`, `PB0`-`PB2`,
+  `PB10`). Timer outputs: TIM2 to TIM5 (F4), TIM2 and TIM3 (G0) on their
+  alternate function pins.
+- Capabilities `sample` (ADC, 12 bit, 3.3 V: `floor(V * 4096 / 3.3)`,
+  saturated to 0 and 4095) and `uart` (USART1: TX `PA9`, RX `PA10`; USART2:
+  TX `PA2`, RX `PA3`; `baud` is `1e12 / bit time` rounded: 9598 for `BRR`
+  1667). A byte reaches the receiver only if it is on at the start bit and
+  at the stop bit.
+- No `pwm` message: timer PWM is reported as `edge` events.
+- Not modelled: PLL and other clocks, DMA, I2C, SPI, CAN, USB, input
+  capture, timer slave modes. A write to an unmodelled register gives
+  `EMU017` once per register (`<peripheral>+<offset>`).
+- Linux. `scripts/fetch-stm32.ps1` fetches the Windows builds (not run on
+  Windows yet).
+
 | Code | Meaning | Exit code |
 |---|---|---|
 | `EMU001` | Unknown target | 1 |
@@ -105,17 +141,20 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32s3 \
 | `EMU009` | Emulator program cannot be started | 1 |
 | `EMU010` | Emulator program exited before the handshake or during the run | 1 |
 | `EMU011` | Firmware missing, not a valid AVR image, or for another chip | 1 |
-| `EMU012` | ADC channel without mapped node (run stops, connection closed without `bye`) | 1 |
+| `EMU012` | ADC channel without mapped node, every target (run stops, connection closed without `bye`) | 1 |
 | `EMU013` | Warning: UART byte dropped, receiver disabled | - |
 | `EMU014` | Warning: firmware changed an unmapped pin (once per pin) | - |
 | `EMU015` | Emulator program reported an internal error | 1 |
 | `EMU016` | Device model of another hook ABI version (QEMU patches) | 1 |
 | `EMU017` | Warning: firmware wrote an unmodelled register (once per address) | - |
 | `EMU018` | Firmware missing or not a valid ESP32-S3 flash image | 1 |
+| `EMU019` | Firmware missing, not an ARM ELF, or for another STM32 core | 1 |
+| `EMU020` | Fetched Renode is not the pinned release | 1 |
+| `EMU022` | Warning: STM32 UART byte dropped, receiver disabled | - |
 | `EMU027` | Client closed the connection without `bye` | 1 |
 | `P0001` to `P0013` | Protocol error (texts: MSpice `docs/protocol/DRAFT.md`) | 1 |
 
 `EMU006` also covers listen addresses: `listen address '<addr>' is not a
 loopback address`, `cannot listen on '<address>': <os error>` (exit 2).
 `EMU006` also covers `target '<id>' needs '--firmware <file>'` (exit 2).
-Reserved: `EMU019` to `EMU026` for emu#007 and emu#008.
+Reserved: `EMU023` to `EMU026` for emu#008.

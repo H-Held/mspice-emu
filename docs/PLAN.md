@@ -116,7 +116,7 @@ SLA0044 marker, SPDX header per folder, no simavr (GPL-3.0) code outside
 |---|---|---|---|
 | QEMU (Espressif fork) | GPL-2.0, per file `verify` (some files GPL-2.0-only) | child process, patches in `qemu/` | patches stay GPL-2.0 compatible |
 | simavr | GPL-3.0-or-later `verify` | linked only in `simavr/` program | never linked with QEMU code |
-| Renode | MIT, third-party parts `verify` | child process, plugin in `renode/` | |
+| Renode | MIT, third-party parts `verify` | child process, own models and endpoint in `renode/` (compiled by Renode at start) | pinned 1.17.1 (emu#007) |
 | Verilator | LGPL-3.0-only OR Artistic-2.0 `verify` | child process; runtime linked into the `fpga/` driver | use the Artistic-2.0 route, GPL-2.0 compatibility `verify`; generated code `verify` |
 | Icarus Verilog | GPL-2.0-or-later `verify`; VPI headers `verify` | possible later adapter | not used yet |
 | avr-gcc, avr-libc | GPL-3.0 with runtime exception `verify`; modified BSD `verify` | toolchain for examples | downloaded |
@@ -156,7 +156,7 @@ Studio reads the available targets from emu.
 | E4 Checkpoints | `checkpoint`/`restore` on all three targets | Run with restore equals uninterrupted run (bit-identical event list) |
 | E5 Speed | Event batching, emulator running ahead with rollback | Firmware-in-the-loop run of 1 s at least 100x faster than a full-circuit transistor-level run of the same circuit (MSpice benchmark) |
 | E6 HIL | Endpoint firmware for a USB adapter board | Same conformance tests as E0 pass against hardware |
-| E7 FPGA / RTL | Adapter `rtl-verilator`: portable Verilog design plus pin file, simulated by Verilator as its own process; Icarus Verilog (event-driven, 4-state) as possible second adapter. No vendor tools, IP or bitstreams | Example RTL blink: output edges at exact multiples of the clock period (0 ps error); unknown port, wide port, vendor primitive and non-integer half period give exact errors |
+| E7 FPGA / RTL | Adapter `rtl_verilator`: portable Verilog design plus pin file, simulated by Verilator as its own process; Icarus Verilog (event-driven, 4-state) as possible second adapter. No vendor tools, IP or bitstreams | Example RTL blink: output edges at exact multiples of the clock period (0 ps error); unknown port, wide port, vendor primitive and non-integer half period give exact errors |
 
 Tickets per stage: E0 emu#004 (also emu#003 version info), E1 emu#005,
 E2 emu#006 (base, GPIO, LEDC, UART; RMT/MCPWM/PCNT/ADC stay EMU-01 to 04),
@@ -171,6 +171,13 @@ State 2026-12-09: E2 base on `ticket/006-esp32-qemu` (emu#006): GPIO, LEDC
 as `pwm`, UART, hook ABI, deterministic core turns. Measured: blink edges
 3.6 us after each ms (limit 10 us), LEDC period and high time exact to the
 timer tick, UART bit time from the divider (8680469 ps for 115200 baud).
+
+State 2026-12-09: E3 on `ticket/007-stm32-renode` (emu#007): STM32F407 and
+STM32G071 in Renode 1.17.1 with own timer, ADC and USART models (Renode's
+timer counts ARR instead of ARR + 1 ticks: 1 us lost per blink period).
+Measured on both chips: blink edges 750 ns after each 500 ms (limit 1 us),
+PWM period and high time exact, UART bit time 104187500 ps, echo 6 to 10
+cycles after the stop bit.
 
 Order: E7 needs only E0, not E1 to E3. Timing accuracy differs: simavr is
 cycle exact, QEMU and Renode count instructions, so E2 and E3 limits are in

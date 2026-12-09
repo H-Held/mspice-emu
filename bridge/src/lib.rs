@@ -12,6 +12,7 @@ mod error;
 mod line_child;
 pub mod protocol;
 mod qemu;
+mod renode;
 mod script;
 mod scripted;
 pub mod session;
