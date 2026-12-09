@@ -1,6 +1,6 @@
 # Ticket board
 
-Last updated: 2026-12-08. Rules: [README.md](README.md). Only the state on `dev`
+Last updated: 2026-12-09. Rules: [README.md](README.md). Only the state on `dev`
 counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
@@ -32,6 +32,8 @@ counts.
 ## Waiting (and why)
 
 - 010: needs MSpice#043 (draft code for emulator errors) on MSpice `dev`.
+- 006 merge: decision 2026-12-09-006 (CI step for the QEMU tests is in
+  `.github/`). Code and tests are done on `ticket/006-esp32-qemu`.
 
 ## Stale locks
 
@@ -39,7 +41,10 @@ None.
 
 ## Open decisions
 
-None.
+- [2026-12-09-006](../decisions/open/2026-12-09-006-esp32-codes-boot-ci.md)
+  (emu#006): flash image code `EMU018`, blink check after the 41 ms boot,
+  `advance` to `t_acc`, CI step for QEMU, test classes. Blocks only the
+  merge of 006.
 
 ## Test changes
 
