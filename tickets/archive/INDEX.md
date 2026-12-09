@@ -8,4 +8,5 @@
 | 004 | E0 protocol endpoint in bridge | done | 2026-12-08 | dev | [004](004-protocol-endpoint/SUMMARY.md) |
 | 005 | E1 AVR target (ATmega328P, Arduino Uno) with simavr | done | 2026-12-08 | dev | [005](005-avr-simavr/SUMMARY.md) |
 | 006 | E2 ESP32-S3 target with QEMU: base, GPIO, LEDC, UART | done | 2026-12-09 | dev | [006](006-esp32-qemu/SUMMARY.md) |
+| 007 | E3 STM32 targets (F4 and G0) with Renode | done | 2026-12-09 | dev | [007](007-stm32-renode/SUMMARY.md) |
 | 011 | Cleanup after 001 to 005 | done | 2026-12-08 | dev | [011](011-cleanup/SUMMARY.md) |

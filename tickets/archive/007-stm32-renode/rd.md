@@ -1,10 +1,10 @@
 # 007 - E3 STM32 targets (F4 and G0) with Renode
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (Renode runtime, C# endpoint plugin, two chips, no ST code allowed)
 - Task: E3
 - Requested by: Henry
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/007-stm32-renode
 - Merge into: dev
