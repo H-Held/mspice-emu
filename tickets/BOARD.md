@@ -34,6 +34,9 @@ counts.
 - 010: needs MSpice#043 (draft code for emulator errors) on MSpice `dev`.
 - 006 merge: decision 2026-12-09-006 (CI step for the QEMU tests is in
   `.github/`). Code and tests are done on `ticket/006-esp32-qemu`.
+- 007 merge: decision 2026-12-09-007 (CI step for the Renode tests) and
+  the 006 merge (007 contains 006). Code and tests are done on
+  `ticket/007-stm32-renode`.
 
 ## Stale locks
 
@@ -45,6 +48,9 @@ None.
   (emu#006): flash image code `EMU018`, blink check after the 41 ms boot,
   `advance` to `t_acc`, CI step for QEMU, test classes. Blocks only the
   merge of 006.
+- [2026-12-09-007](../decisions/open/2026-12-09-007-stm32-ci-codes.md)
+  (emu#007): CI step for Renode, `EMU017` for STM32, planned
+  `rtl-verilator`, `EMU021` next to `EMU012`. Blocks only the merge of 007.
 
 ## Test changes
 
