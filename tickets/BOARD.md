@@ -37,6 +37,9 @@ counts.
 - 007 merge: decision 2026-12-09-007 (CI step for the Renode tests) and
   the 006 merge (007 contains 006). Code and tests are done on
   `ticket/007-stm32-renode`.
+- 008 merge: decision 2026-12-09-008 (licence route, CI step for the
+  Verilator tests, wire id) and the 006/007 merges (008 contains 007). Code
+  and tests are done on `ticket/008-fpga-rtl`.
 
 ## Stale locks
 
@@ -51,6 +54,10 @@ None.
 - [2026-12-09-007](../decisions/open/2026-12-09-007-stm32-ci-codes.md)
   (emu#007): CI step for Renode, `EMU017` for STM32, planned
   `rtl-verilator`, `EMU021` next to `EMU012`. Blocks only the merge of 007.
+- [2026-12-09-008](../decisions/open/2026-12-09-008-rtl-licence-ci-finish.md)
+  (emu#008): Verilator Artistic-2.0 route, `$finish` as `EMU026`, `EMU002`
+  only on Windows, CI step for Verilator, same-time edges, wire id
+  `rtl_verilator`. Blocks only the merge of 008.
 
 ## Test changes
 
