@@ -32,3 +32,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `scripts/fetch-esp32.sh`, `scripts/build-qemu.sh`,
   `scripts/build-examples-esp32.sh`, ESP-IDF examples in `examples/esp32s3/`;
   `EMU016` to `EMU018`, `EMU010` also during the run. (Y)
+- Targets `stm32f4` (STM32F407) and `stm32g0` (STM32G071) in Renode 1.17.1:
+  own platform files, timer, ADC and USART models and a TCP endpoint in
+  `renode/` (GPL-2.0-or-later), `serve --firmware` (ARM ELF), GPIO and timer
+  edges, ADC (`sample`/`value`), UART with line time, inputs;
+  `scripts/fetch-stm32.sh`/`.ps1`, `scripts/build-examples-stm32.sh`,
+  examples with own register header, startup and linker scripts in
+  `examples/stm32/`; `EMU019` to `EMU022`, `EMU017` for unmodelled STM32
+  registers. `rtl-verilator` (emu#008) listed as planned; `list-targets`
+  columns as wide as their entries. (Y)
