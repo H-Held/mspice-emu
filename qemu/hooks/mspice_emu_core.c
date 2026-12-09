@@ -1,0 +1,309 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright 2026 The MSpice Authors */
+
+/* Bridge core, see mspice_emu_core.h. */
+
+#include "mspice_emu.h"
+#include "mspice_emu_core.h"
+
+#include <inttypes.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define UARTS 4
+#define TX_QUEUE 256
+#define RX_QUEUE 4096
+#define UNMODELLED 1024
+
+struct tx {
+	uint64_t start;
+	uint64_t bit_ps;
+	char format[4];
+	uint8_t byte;
+};
+
+struct rx {
+	uint64_t time;
+	unsigned uart;
+	uint8_t byte;
+};
+
+/* 0: no mspice-emu object; the hooks do nothing (plain emulator use). */
+static int active;
+static struct mspice_emu_host host;
+static uint64_t horizon = MSPICE_EMU_NEVER;
+
+/* TX per UART: bytes wait for their start bit (line busy until busy_until). */
+static struct tx tx_queue[UARTS][TX_QUEUE];
+static size_t tx_count[UARTS];
+static uint64_t busy_until[UARTS];
+
+/* RX bytes from mspice-emu, sorted by time, equal times in arrival order. */
+static struct rx rx_queue[RX_QUEUE];
+static size_t rx_count;
+static mspice_emu_rx_fn rx_handler[UARTS];
+static void *rx_opaque[UARTS];
+
+static uint64_t unmodelled[UNMODELLED];
+static size_t unmodelled_count;
+
+#if defined(__GNUC__)
+#define PRINTF_LIKE __attribute__((format(printf, 1, 2)))
+#else
+#define PRINTF_LIKE
+#endif
+
+static void say(const char *format, ...) PRINTF_LIKE;
+static void fail(const char *format, ...) PRINTF_LIKE;
+
+static void say(const char *format, ...)
+{
+	char line[256];
+	va_list ap;
+	va_start(ap, format);
+	vsnprintf(line, sizeof line, format, ap);
+	va_end(ap);
+	host.write_line(host.ctx, line);
+}
+
+static void fail(const char *format, ...)
+{
+	char text[200];
+	va_list ap;
+	va_start(ap, format);
+	vsnprintf(text, sizeof text, format, ap);
+	va_end(ap);
+	say("error %s", text);
+	host.quit(host.ctx, 1);
+}
+
+static uint64_t next_wakeup(void)
+{
+	uint64_t next = horizon;
+	for (unsigned uart = 0; uart < UARTS; uart++) {
+		if (tx_count[uart] && tx_queue[uart][0].start < next)
+			next = tx_queue[uart][0].start;
+	}
+	if (rx_count && rx_queue[0].time < next)
+		next = rx_queue[0].time;
+	return next;
+}
+
+static void rearm(void)
+{
+	host.arm(host.ctx, next_wakeup());
+}
+
+static void add_rx(uint64_t time, unsigned uart, uint8_t byte)
+{
+	if (rx_count == RX_QUEUE)
+		fail("EMU015 more than %d pending UART bytes", RX_QUEUE);
+	size_t at = rx_count;
+	while (at > 0 && rx_queue[at - 1].time > time) {
+		rx_queue[at] = rx_queue[at - 1];
+		at--;
+	}
+	rx_queue[at] = (struct rx){ .time = time, .uart = uart, .byte = byte };
+	rx_count++;
+}
+
+/* Reads commands until a run with a horizon after now. */
+static void wait_for_run(void)
+{
+	char line[128];
+	for (;;) {
+		if (host.read_line(host.ctx, line, sizeof line) != 0)
+			host.quit(host.ctx, 0);
+		uint64_t ps;
+		unsigned uart, byte;
+		if (sscanf(line, "run %" SCNu64, &ps) == 1) {
+			uint64_t now = host.now_ps(host.ctx);
+			if (ps <= now) {
+				say("stopped %" PRIu64 " horizon", now);
+				continue;
+			}
+			horizon = ps;
+			rearm();
+			return;
+		} else if (sscanf(line, "uart %" SCNu64 " %u %u", &ps, &uart, &byte) == 3 &&
+			   uart < UARTS && byte < 256) {
+			add_rx(ps, uart, (uint8_t)byte);
+		} else if (sscanf(line, "discard %" SCNu64, &ps) == 1) {
+			while (rx_count && rx_queue[rx_count - 1].time > ps)
+				rx_count--;
+		} else if (!strcmp(line, "quit")) {
+			host.quit(host.ctx, 0);
+		} else {
+			fail("EMU015 unknown command '%.60s'", line);
+		}
+	}
+}
+
+/* After an output line: stop at <time> and wait for the next run. */
+static void stop_event(uint64_t time)
+{
+	say("stopped %" PRIu64 " event", time);
+	horizon = MSPICE_EMU_NEVER;
+	wait_for_run();
+}
+
+void mspice_emu_core_init(const struct mspice_emu_host *h)
+{
+	host = *h;
+	active = 1;
+}
+
+void mspice_emu_core_start(void)
+{
+	say("ready");
+	wait_for_run();
+}
+
+void mspice_emu_core_timer(void)
+{
+	for (;;) {
+		uint64_t now = host.now_ps(host.ctx);
+		/* Outputs first, then inputs, then the horizon (an output at the
+		 * horizon is reported before "stopped ... horizon"). */
+		unsigned first = UARTS;
+		for (unsigned uart = 0; uart < UARTS; uart++) {
+			if (tx_count[uart] && tx_queue[uart][0].start <= now &&
+			    (first == UARTS || tx_queue[uart][0].start < tx_queue[first][0].start))
+				first = uart;
+		}
+		if (first < UARTS) {
+			struct tx tx = tx_queue[first][0];
+			memmove(&tx_queue[first][0], &tx_queue[first][1],
+				--tx_count[first] * sizeof tx_queue[first][0]);
+			say("uart %" PRIu64 " %u %" PRIu64 " %s %u", tx.start, first, tx.bit_ps, tx.format,
+			    tx.byte);
+			stop_event(tx.start);
+			continue;
+		}
+		if (rx_count && rx_queue[0].time <= now) {
+			struct rx rx = rx_queue[0];
+			memmove(&rx_queue[0], &rx_queue[1], --rx_count * sizeof rx_queue[0]);
+			if (rx_handler[rx.uart])
+				rx_handler[rx.uart](rx_opaque[rx.uart], rx.byte);
+			else
+				say("log EMU013 UART RX byte 0x%02x dropped, no receiver on UART%u", rx.byte,
+				    rx.uart);
+			continue;
+		}
+		if (horizon <= now) {
+			say("stopped %" PRIu64 " horizon", horizon);
+			horizon = MSPICE_EMU_NEVER;
+			wait_for_run();
+			continue;
+		}
+		break;
+	}
+	rearm();
+}
+
+/* ------------------------------------------------------------ mspice_emu.h */
+
+int mspice_emu_register(const struct mspice_emu_model *model)
+{
+	if (!model || model->abi != MSPICE_EMU_ABI) {
+		if (!active)
+			return -1;
+		fail("EMU016 ABI version mismatch: device model %d, bridge %d", model ? model->abi : 0,
+		     MSPICE_EMU_ABI);
+		return -1;
+	}
+	return 0;
+}
+
+void mspice_emu_pin(const struct mspice_emu_model *model, unsigned pin, int level)
+{
+	(void)model;
+	if (!active)
+		return;
+	uint64_t now = host.now_ps(host.ctx);
+	say("edge %" PRIu64 " %u %d", now, pin, level ? 1 : 0);
+	stop_event(now);
+}
+
+void mspice_emu_pwm(const struct mspice_emu_model *model, const char *channel, unsigned pin,
+		    uint64_t period_ps, uint64_t high_ps, int active_high)
+{
+	(void)model;
+	if (!active)
+		return;
+	uint64_t now = host.now_ps(host.ctx);
+	if (period_ps == 0 || high_ps > period_ps)
+		fail("EMU015 PWM %s: period %" PRIu64 " ps, high %" PRIu64 " ps", channel, period_ps,
+		     high_ps);
+	say("pwm %" PRIu64 " %s %u %" PRIu64 " %" PRIu64 " %d", now, channel, pin, period_ps, high_ps,
+	    active_high ? 1 : 0);
+	stop_event(now);
+}
+
+/* Bits per frame of a format like "8N1": start, data, parity, stop. */
+static unsigned frame_bits(const char *format)
+{
+	unsigned data = (unsigned)(format[0] - '0');
+	unsigned parity = format[1] == 'N' ? 0 : 1;
+	unsigned stop = (unsigned)(format[2] - '0');
+	return 1 + data + parity + stop;
+}
+
+void mspice_emu_uart_tx(const struct mspice_emu_model *model, unsigned uart, uint8_t byte,
+			uint64_t bit_ps, const char *format)
+{
+	(void)model;
+	if (!active)
+		return;
+	if (uart >= UARTS)
+		return;
+	if (tx_count[uart] == TX_QUEUE)
+		fail("EMU015 UART%u: more than %d bytes wait for the line", uart, TX_QUEUE);
+	uint64_t now = host.now_ps(host.ctx);
+	uint64_t start = busy_until[uart] > now ? busy_until[uart] : now;
+	struct tx *tx = &tx_queue[uart][tx_count[uart]++];
+	tx->start = start;
+	tx->bit_ps = bit_ps;
+	snprintf(tx->format, sizeof tx->format, "%.3s", format);
+	tx->byte = byte;
+	busy_until[uart] = start + frame_bits(tx->format) * bit_ps;
+	/* A byte that starts now is reported at once; later ones by the timer. */
+	if (start == now)
+		mspice_emu_core_timer();
+	else
+		rearm();
+}
+
+void mspice_emu_uart_rx_handler(const struct mspice_emu_model *model, unsigned uart,
+				mspice_emu_rx_fn handler, void *opaque)
+{
+	(void)model;
+	if (uart < UARTS) {
+		rx_handler[uart] = handler;
+		rx_opaque[uart] = opaque;
+	}
+}
+
+void mspice_emu_uart_dropped(const struct mspice_emu_model *model, unsigned uart, uint8_t byte)
+{
+	(void)model;
+	(void)uart;
+	if (active)
+		say("log EMU013 UART RX byte 0x%02x dropped, receiver disabled", byte);
+}
+
+void mspice_emu_unmodelled_write(const struct mspice_emu_model *model, uint64_t addr)
+{
+	(void)model;
+	if (!active)
+		return;
+	for (size_t i = 0; i < unmodelled_count; i++) {
+		if (unmodelled[i] == addr)
+			return;
+	}
+	if (unmodelled_count < UNMODELLED)
+		unmodelled[unmodelled_count++] = addr;
+	say("log EMU017 write to unmodelled register 0x%08" PRIx64 " ignored", addr);
+}

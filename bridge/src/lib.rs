@@ -9,7 +9,10 @@
 mod adapter;
 pub mod child;
 mod error;
+mod line_child;
 pub mod protocol;
+mod qemu;
+mod renode;
 mod script;
 mod scripted;
 pub mod session;
@@ -19,10 +22,10 @@ pub mod transport;
 mod types;
 mod version;
 
-pub use adapter::{Adapter, Stop};
+pub use adapter::{Adapter, Stop, Stopper};
 pub use error::Error;
 pub use script::Script;
 pub use scripted::ScriptedMcu;
 pub use target::{StartOptions, TARGETS, Target, find_target, start, start_with};
-pub use types::{Level, PinCaps, PinEvent, SampleRequest, SimTime, UartEvent};
+pub use types::{Level, PinCaps, PinEvent, PwmEvent, SampleRequest, SimTime, UartEvent};
 pub use version::{EMU_VERSION, PROTOCOL_MAX, PROTOCOL_MIN, protocol_range, version_json};

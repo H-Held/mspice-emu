@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 The MSpice Authors
+//
+// blink (emu#006 R5): GPIO2 toggles every 1 ms, driven by a periodic
+// esp_timer (system timer, ISR dispatch).
+//
+// Alignment: esp_timer counts from reset like the emulator's virtual time.
+// The periodic timer starts at a whole millisecond, so the edges lie at
+// n x 1 ms plus the interrupt latency (the tests check the times).
+
+#include "driver/gpio.h"
+#include "esp_timer.h"
+
+static int level;
+
+static void toggle(void *arg)
+{
+	(void)arg;
+	level = !level;
+	gpio_set_level(GPIO_NUM_2, level);
+}
+
+void app_main(void)
+{
+	gpio_reset_pin(GPIO_NUM_2);
+	gpio_set_direction(GPIO_NUM_2, GPIO_MODE_OUTPUT);
+	gpio_set_level(GPIO_NUM_2, 0);
+	const esp_timer_create_args_t args = {
+		.callback = toggle,
+		.dispatch_method = ESP_TIMER_ISR,
+		.name = "blink",
+	};
+	esp_timer_handle_t timer;
+	ESP_ERROR_CHECK(esp_timer_create(&args, &timer));
+	// Wait for the next whole millisecond, then start.
+	int64_t start = (esp_timer_get_time() / 1000 + 1) * 1000;
+	while (esp_timer_get_time() < start)
+		;
+	ESP_ERROR_CHECK(esp_timer_start_periodic(timer, 1000));
+}

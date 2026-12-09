@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::qemu::Qemu;
+use crate::renode::{Chip, Renode};
 use crate::simavr::Simavr;
 use crate::{Adapter, Error, Script, ScriptedMcu};
 
@@ -11,8 +13,9 @@ type StartFn = fn(&StartOptions) -> Result<Box<dyn Adapter>, Error>;
 /// Options for starting a target.
 #[derive(Clone, Debug, Default)]
 pub struct StartOptions {
-    /// Firmware image (Intel HEX or ELF). Needed by emulated targets,
-    /// ignored by `scripted`.
+    /// Firmware image (Intel HEX or ELF; ESP32-S3: flash image; STM32:
+    /// ELF). Needed by
+    /// emulated targets, ignored by `scripted`.
     pub firmware: Option<PathBuf>,
 }
 
@@ -61,7 +64,14 @@ pub static TARGETS: &[Target] = &[
         needs: &[],
         fetch: "",
     },
-    planned("esp32s3", "ESP32-S3", "QEMU"),
+    Target {
+        id: "esp32s3",
+        name: "ESP32-S3",
+        emulator: "QEMU",
+        start: Some(start_esp32s3),
+        needs: &[crate::qemu::PROGRAM, crate::qemu::ROM],
+        fetch: "esp32",
+    },
     Target {
         id: "atmega328p",
         name: "ATmega328P",
@@ -70,8 +80,24 @@ pub static TARGETS: &[Target] = &[
         needs: &[crate::simavr::PROGRAM],
         fetch: "avr",
     },
-    planned("stm32f4", "STM32F4", "Renode"),
-    planned("stm32g0", "STM32G0", "Renode"),
+    Target {
+        id: "stm32f4",
+        name: "STM32F4",
+        emulator: "Renode",
+        start: Some(start_stm32f4),
+        needs: &[crate::renode::PROGRAM],
+        fetch: "stm32",
+    },
+    Target {
+        id: "stm32g0",
+        name: "STM32G0",
+        emulator: "Renode",
+        start: Some(start_stm32g0),
+        needs: &[crate::renode::PROGRAM],
+        fetch: "stm32",
+    },
+    // emu#008 (E7). Listed so that `EMU002` stays reachable.
+    planned("rtl-verilator", "RTL design", "Verilator"),
 ];
 
 const DEMO_SCRIPT: &str = "\
@@ -106,6 +132,34 @@ fn start_atmega328p(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
             target: "atmega328p".to_string(),
         })?;
     Ok(Box::new(Simavr::start(firmware)?))
+}
+
+fn start_esp32s3(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
+    let firmware = options
+        .firmware
+        .as_ref()
+        .ok_or_else(|| Error::NeedsFirmware {
+            target: "esp32s3".to_string(),
+        })?;
+    Ok(Box::new(Qemu::start(firmware)?))
+}
+
+fn start_stm32(chip: Chip, options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
+    let firmware = options
+        .firmware
+        .as_ref()
+        .ok_or_else(|| Error::NeedsFirmware {
+            target: chip.id().to_string(),
+        })?;
+    Ok(Box::new(Renode::start(chip, firmware)?))
+}
+
+fn start_stm32f4(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
+    start_stm32(Chip::F4, options)
+}
+
+fn start_stm32g0(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
+    start_stm32(Chip::G0, options)
 }
 
 /// Finds a target, also a planned one.

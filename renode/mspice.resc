@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# Started by mspice-emu (bridge/src/renode.rs) with $platform, $firmware,
+# $port and $chip set. Loads the own models, the platform and the ELF, then
+# hands the machine to the endpoint, which starts the emulation.
+
+include @Stm32Timer.cs
+include @Stm32Adc.cs
+include @Stm32Usart.cs
+include @MspiceEndpoint.cs
+mach create "mcu"
+machine LoadPlatformDescription $platform
+sysbus LoadELF $firmware
+machine MspiceServe $port $chip
