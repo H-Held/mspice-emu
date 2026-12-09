@@ -76,6 +76,11 @@ skipped; C25 `LEDC_PERIOD` 201 us in a temp copy: both LEDC tests fail.
   `cli/tests/serve.rs`, `bridge/tests/target.rs`).
 - TC-006-2: help names the esp32s3 flash image (`cli/tests/cli.rs`).
 
+- 2026-12-09: `bridge/tests/abi.rs` failed about 1 in 3 runs under load:
+  the host with another ABI exits before the test writes stdin (broken
+  pipe). Helper `run` now ignores a broken pipe; assertions unchanged (own
+  test, not on `dev`). 30 runs green.
+
 ## Open questions
 
 None. Decision 2026-12-09-006 answered; rd.md R9, edge case `advance` and
