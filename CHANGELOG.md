@@ -25,3 +25,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `running`), inputs; `scripts/fetch-avr.sh`, `scripts/build-examples-avr.sh`,
   example firmware in `examples/avr/`; `list-targets` status `not built`;
   `EMU011` to `EMU015`. (Y)
+- Target `esp32s3` (ESP32-S3) in Espressif QEMU 9.2.2 with patches and device
+  hooks in `qemu/` (GPL-2.0-or-later): hook ABI `bridge/include/mspice_emu.h`,
+  GPIO edges, LEDC as `pwm` (or edges without agreed `pwm`), UART with bit
+  time, inputs; deterministic core turns under `-icount`;
+  `scripts/fetch-esp32.sh`, `scripts/build-qemu.sh`,
+  `scripts/build-examples-esp32.sh`, ESP-IDF examples in `examples/esp32s3/`;
+  `EMU016` to `EMU018`, `EMU010` also during the run. (Y)

@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::qemu::Qemu;
 use crate::simavr::Simavr;
 use crate::{Adapter, Error, Script, ScriptedMcu};
 
@@ -11,8 +12,8 @@ type StartFn = fn(&StartOptions) -> Result<Box<dyn Adapter>, Error>;
 /// Options for starting a target.
 #[derive(Clone, Debug, Default)]
 pub struct StartOptions {
-    /// Firmware image (Intel HEX or ELF). Needed by emulated targets,
-    /// ignored by `scripted`.
+    /// Firmware image (Intel HEX or ELF; ESP32-S3: flash image). Needed by
+    /// emulated targets, ignored by `scripted`.
     pub firmware: Option<PathBuf>,
 }
 
@@ -61,7 +62,14 @@ pub static TARGETS: &[Target] = &[
         needs: &[],
         fetch: "",
     },
-    planned("esp32s3", "ESP32-S3", "QEMU"),
+    Target {
+        id: "esp32s3",
+        name: "ESP32-S3",
+        emulator: "QEMU",
+        start: Some(start_esp32s3),
+        needs: &[crate::qemu::PROGRAM, crate::qemu::ROM],
+        fetch: "esp32",
+    },
     Target {
         id: "atmega328p",
         name: "ATmega328P",
@@ -106,6 +114,16 @@ fn start_atmega328p(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
             target: "atmega328p".to_string(),
         })?;
     Ok(Box::new(Simavr::start(firmware)?))
+}
+
+fn start_esp32s3(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
+    let firmware = options
+        .firmware
+        .as_ref()
+        .ok_or_else(|| Error::NeedsFirmware {
+            target: "esp32s3".to_string(),
+        })?;
+    Ok(Box::new(Qemu::start(firmware)?))
 }
 
 /// Finds a target, also a planned one.

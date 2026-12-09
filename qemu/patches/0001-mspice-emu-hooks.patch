@@ -1,0 +1,443 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# mspice-emu (emu#006): hooks of the ESP32-S3 device models into the bridge
+# (qemu/hooks/, bridge/include/mspice_emu.h): GPIO outputs and matrix, LEDC
+# model, UART TX/RX and clock register, writes to unimplemented devices,
+# QAPI object type "mspice-emu".
+# Applies to Espressif QEMU esp-develop-9.2.2-20261109 (scripts/build-qemu.sh).
+--- a/hw/char/esp32_uart.c
++++ b/hw/char/esp32_uart.c
+@@ -153,6 +153,9 @@
+             error_report("esp_uart: write to UART FIFO while it is full");
+         } else {
+             fifo8_push(&s->tx_fifo, (uint8_t) (value & 0xff));
++            if (ESP32_UART_GET_CLASS(s)->mspice_tx) {
++                ESP32_UART_GET_CLASS(s)->mspice_tx(s, (uint8_t) (value & 0xff));
++            }
+             uart_transmit(NULL, G_IO_OUT, s);
+         }
+         break;
+@@ -321,6 +324,11 @@
+     esp32_uart_update_irq(s);
+ }
+ 
++void esp32_uart_receive_byte(ESP32UARTState *s, uint8_t byte)
++{
++    uart_receive(s, &byte, 1);
++}
++
+ static int uart_can_receive(void *opaque)
+ {
+     ESP32UARTState *s = ESP32_UART(opaque);
+@@ -365,6 +373,9 @@
+     /* Default baud rate divider after reset */
+     s->reg[R_UART_CLKDIV] = FIELD_DP32(0, UART_CLKDIV, CLKDIV, 0x2B6);
+     s->baud_rate = 115200;
++    if (ESP32_UART_GET_CLASS(s)->mspice_reset) {
++        ESP32_UART_GET_CLASS(s)->mspice_reset(s);
++    }
+     fifo8_reset(&s->tx_fifo);
+     esp32_uart_rx_fifo_reset(s);
+     if (s->tx_watch_handle) {
+--- a/hw/char/esp32s3_uart.c
++++ b/hw/char/esp32s3_uart.c
+@@ -17,11 +17,74 @@
+ #include "hw/sysbus.h"
+ #include "hw/irq.h"
+ #include "hw/char/esp32s3_uart.h"
++#include "hw/misc/mspice_emu.h"
+ #include "hw/misc/esp32s3_rtc_cntl.h"
+ 
+ #define ESP32_UART_AUTOBAUD A_UART_AUTOBAUD
+ #define ESP32_UART_CONF1    A_UART_CONF1
+ 
++/* mspice-emu (emu#006) ------------------------------------------------ */
++
++/* UART_CLK_CONF_REG: the S3 has it at the ESP32's UART_DATE offset */
++#define S3_CLK_CONF         (0x78 / 4)
++#define S3_CLK_CONF_RESET   0x03701000u   /* TRM / ESP-IDF uart_reg.h defaults */
++#define S3_RX_SCLK_EN       (1u << 25)
++
++static const struct mspice_emu_model uart_model = { MSPICE_EMU_ABI, "esp32s3.uart" };
++
++static unsigned uart_index(ESP32UARTState *s)
++{
++    const char *name = object_get_canonical_path_component(OBJECT(s));
++    size_t len = name ? strlen(name) : 0;
++    return len ? (unsigned)(name[len - 1] - '0') : 0;
++}
++
++/* One bit in ps from UART_CLK_CONF and UART_CLKDIV, as the hardware
++ * divides: f_sclk / (DIV_NUM + 1 + DIV_A / DIV_B) / (CLKDIV + FRAG / 16). */
++static uint64_t bit_ps(ESP32UARTState *s)
++{
++    uint32_t clk = s->reg[S3_CLK_CONF];
++    unsigned sel = (clk >> 20) & 3;
++    uint64_t hz = sel == 3 ? 40000000 : sel == 2 ? 17500000 : 80000000;
++    uint64_t num = (clk >> 12) & 0xff, a = (clk >> 6) & 0x3f, b = clk & 0x3f;
++    uint32_t cd = s->reg[R_UART_CLKDIV];
++    uint64_t div16 = 16 * (cd & 0xfff) + ((cd >> 20) & 0xf);
++    if (b == 0) {
++        a = 0;
++        b = 1;
++    }
++    unsigned __int128 n = (unsigned __int128)1000000000000ULL * ((num + 1) * b + a) * div16;
++    unsigned __int128 d = (unsigned __int128)b * 16 * hz;
++    return d && n ? (uint64_t)((n + d / 2) / d) : 1;
++}
++
++static void mspice_tx(ESP32UARTState *s, uint8_t byte)
++{
++    uint32_t conf0 = s->reg[R_UART_CONF0];
++    char format[4] = {
++        (char)('5' + ((conf0 >> 2) & 3)),
++        (conf0 & 2) ? ((conf0 & 1) ? 'O' : 'E') : 'N',
++        ((conf0 >> 4) & 3) == 3 ? '2' : '1',
++        0,
++    };
++    mspice_emu_uart_tx(&uart_model, uart_index(s), byte, bit_ps(s), format);
++}
++
++static void mspice_rx(void *opaque, uint8_t byte)
++{
++    ESP32UARTState *s = opaque;
++    if (!(s->reg[S3_CLK_CONF] & S3_RX_SCLK_EN)) {
++        mspice_emu_uart_dropped(&uart_model, uart_index(s), byte);
++        return;
++    }
++    esp32_uart_receive_byte(s, byte);
++}
++
++static void mspice_reset(ESP32UARTState *s)
++{
++    s->reg[S3_CLK_CONF] = S3_CLK_CONF_RESET;
++}
++
+ static uint64_t esp32s3_uart_read(void *opaque, hwaddr addr, unsigned int size)
+ {
+     ESP32S3UARTClass *class = ESP32S3_UART_GET_CLASS(opaque);
+@@ -34,6 +97,10 @@
+         /* Return the mirrored conf1 */
+         r = s->conf1;
+         break;
++    case S3_CLK_CONF * 4:
++        /* mspice-emu: UART_CLK_CONF_REG, not the ESP32 date register */
++        r = s->parent.reg[S3_CLK_CONF];
++        break;
+ 
+     default:
+         r = class->parent_uart_read(opaque, addr, size);
+@@ -92,6 +159,11 @@
+ 
+     /* Call the realize function of the parent class: ESP32UARTClass */
+     esp32s3_class->parent_realize(dev, errp);
++    if (mspice_emu_register(&uart_model) != 0) {
++        error_setg(errp, "esp32s3.uart: mspice-emu ABI mismatch");
++        return;
++    }
++    mspice_emu_uart_rx_handler(&uart_model, uart_index(ESP32_UART(dev)), mspice_rx, dev);
+ }
+ 
+ 
+@@ -118,6 +190,8 @@
+     esp32s3->parent_uart_write = esp32->uart_write;
+     esp32s3->parent_uart_read = esp32->uart_read;
+     esp32->uart_write = esp32s3_uart_write;
++    esp32->mspice_tx = mspice_tx;
++    esp32->mspice_reset = mspice_reset;
+     esp32->uart_read = esp32s3_uart_read;
+ }
+ 
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -18,6 +18,62 @@
+ #include "hw/irq.h"
+ #include "hw/qdev-properties.h"
+ #include "hw/gpio/esp32_gpio.h"
++#include "hw/misc/mspice_emu.h"
++
++/* GPIO_FUNCn_OUT_SEL_CFG: OUT_SEL [8:0], INV_SEL bit 9 */
++#define FUNC_OUT_SEL(v)     ((v) & 0x1ff)
++#define FUNC_OUT_INV        (1u << 9)
++#define SIG_GPIO_OUT        0x100
++
++static const struct mspice_emu_model gpio_model = { MSPICE_EMU_ABI, "esp32.gpio" };
++
++static bool same_wave(const struct esp32_gpio_wave *a, const struct esp32_gpio_wave *b)
++{
++    if (a->pwm != b->pwm) {
++        return false;
++    }
++    if (!a->pwm) {
++        return a->level == b->level;
++    }
++    return a->period_ps == b->period_ps && a->high_ps == b->high_ps &&
++           a->active_high == b->active_high && a->channel == b->channel;
++}
++
++/* Output of every driven pin; changes go to the bridge (mspice_emu.h).
++ * A pin without output (not enabled, unknown signal) keeps its last state. */
++void esp32_gpio_refresh(Esp32GpioState *s)
++{
++    for (unsigned pin = 0; pin < s->num_gpios && pin < ESP_GPIO_MAX_PINS; pin++) {
++        struct esp32_gpio_wave wave = { 0 };
++        uint32_t cfg = s->func_out_off ? s->func_out_sel[pin] : SIG_GPIO_OUT;
++        unsigned signal = FUNC_OUT_SEL(cfg);
++        if (signal == SIG_GPIO_OUT) {
++            if (pin >= 32 || !((s->gpio_enable >> pin) & 1)) {
++                continue;
++            }
++            wave.level = (s->gpio_out >> pin) & 1;
++        } else if (!s->signal_wave || s->signal_wave(s->signal_opaque, signal, &wave) != 0) {
++            continue;
++        }
++        if (cfg & FUNC_OUT_INV) {
++            if (wave.pwm) {
++                wave.active_high = !wave.active_high;
++            } else {
++                wave.level = !wave.level;
++            }
++        }
++        if (same_wave(&wave, &s->reported[pin])) {
++            continue;
++        }
++        s->reported[pin] = wave;
++        if (wave.pwm) {
++            mspice_emu_pwm(&gpio_model, wave.channel, pin, wave.period_ps, wave.high_ps,
++                           wave.active_high);
++        } else {
++            mspice_emu_pin(&gpio_model, pin, wave.level);
++        }
++    }
++}
+ 
+ 
+ 
+@@ -32,6 +88,9 @@
+         r = s->gpio_out;
+     } else if (s->enable_off && addr == s->enable_off) {
+         r = s->gpio_enable;
++    } else if (s->func_out_off && addr >= s->func_out_off &&
++               addr < s->func_out_off + 4 * s->num_gpios) {
++        r = s->func_out_sel[(addr - s->func_out_off) / 4];
+     } else if (s->in_off && addr == s->in_off) {
+         /* Output-enabled pins loop back; undriven pins reflect pull-up state */
+         r = (s->gpio_out & s->gpio_enable) |
+@@ -58,7 +117,13 @@
+         s->gpio_enable |= (uint32_t)value;
+     } else if (s->enable_w1tc_off && addr == s->enable_w1tc_off) {
+         s->gpio_enable &= ~(uint32_t)value;
++    } else if (s->func_out_off && addr >= s->func_out_off &&
++               addr < s->func_out_off + 4 * s->num_gpios) {
++        s->func_out_sel[(addr - s->func_out_off) / 4] = (uint32_t)value;
++    } else {
++        return;
+     }
++    esp32_gpio_refresh(s);
+ }
+ 
+ static const MemoryRegionOps gpio_ops = {
+@@ -100,10 +165,19 @@
+ 
+ static void esp32_gpio_reset_hold(Object *obj, ResetType type)
+ {
++    Esp32GpioState *s = ESP32_GPIO(obj);
++    for (unsigned pin = 0; pin < ESP_GPIO_MAX_PINS; pin++) {
++        s->func_out_sel[pin] = SIG_GPIO_OUT;
++        /* Reported state starts at level 0, as in mspice-emu */
++        memset(&s->reported[pin], 0, sizeof(s->reported[pin]));
++    }
+ }
+ 
+ static void esp32_gpio_realize(DeviceState *dev, Error **errp)
+ {
++    if (mspice_emu_register(&gpio_model) != 0) {
++        error_setg(errp, "esp32.gpio: mspice-emu ABI mismatch");
++    }
+ }
+ 
+ static void esp32_gpio_init(Object *obj)
+--- a/hw/gpio/esp32s3_gpio.c
++++ b/hw/gpio/esp32s3_gpio.c
+@@ -24,6 +24,19 @@
+ {
+     /* Set the default value for the property */
+     object_property_set_int(obj, "strap_mode", ESP32S3_STRAP_MODE_FLASH_BOOT, &error_fatal);
++
++    /* mspice-emu (emu#006): ESP32-S3 register offsets, pins 0 to 31 of
++     * GPIO_OUT/GPIO_ENABLE and the output matrix of all 49 pins */
++    Esp32GpioState *s = ESP32_GPIO(obj);
++    s->num_gpios = 49;
++    s->out_off = 0x04;
++    s->out_w1ts_off = 0x08;
++    s->out_w1tc_off = 0x0c;
++    s->enable_off = 0x20;
++    s->enable_w1ts_off = 0x24;
++    s->enable_w1tc_off = 0x28;
++    s->in_off = 0x3c;
++    s->func_out_off = 0x554;
+ }
+ 
+ /* If we need to override any function from the parent (reset, realize, ...), it shall be done
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -5,6 +5,9 @@
+ system_ss.add(when: 'CONFIG_ISA_TESTDEV', if_true: files('pc-testdev.c'))
+ system_ss.add(when: 'CONFIG_PCI_TESTDEV', if_true: files('pci-testdev.c'))
+ system_ss.add(when: 'CONFIG_UNIMP', if_true: files('unimp.c'))
++# mspice-emu (emu#006): bridge core and QEMU glue, used by unimp.c and the
++# ESP32 device models
++system_ss.add(files('mspice_emu_core.c', 'mspice_emu_qemu.c'))
+ system_ss.add(when: 'CONFIG_EMPTY_SLOT', if_true: files('empty_slot.c'))
+ system_ss.add(when: 'CONFIG_LED', if_true: files('led.c'))
+ system_ss.add(when: 'CONFIG_PVPANIC_COMMON', if_true: files('pvpanic.c'))
+@@ -266,7 +269,8 @@
+   'esp32s3_rng.c',
+   'esp32s3_pms.c',
+   'esp_hmac.c',
+-  'esp32s3_hmac.c'
++  'esp32s3_hmac.c',
++  'esp32s3_ledc.c',
+ ))
+ 
+ if gcrypt.found()
+--- a/hw/misc/unimp.c
++++ b/hw/misc/unimp.c
+@@ -14,6 +14,9 @@
+ #include "qemu/osdep.h"
+ #include "hw/sysbus.h"
+ #include "hw/misc/unimp.h"
++#include "hw/misc/mspice_emu.h"
++
++static const struct mspice_emu_model unimp_model = { MSPICE_EMU_ABI, "unimp" };
+ #include "qemu/log.h"
+ #include "qemu/module.h"
+ #include "qapi/error.h"
+@@ -33,6 +36,15 @@
+ {
+     UnimplementedDeviceState *s = UNIMPLEMENTED_DEVICE(opaque);
+ 
++    /* mspice-emu (emu#006): one log line per address (EMU017) */
++    static int registered;
++    if (!registered) {
++        registered = mspice_emu_register(&unimp_model) == 0 ? 1 : -1;
++    }
++    if (registered == 1) {
++        mspice_emu_unmodelled_write(&unimp_model, s->iomem.addr + offset);
++    }
++
+     qemu_log_mask(LOG_UNIMP, "%s: unimplemented device write "
+                   "(size %d, offset 0x%0*" HWADDR_PRIx
+                   ", value 0x%0*" PRIx64 ")\n",
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -61,6 +61,7 @@
+ #include "hw/timer/esp32s3_timg.h"
+ #include "hw/timer/esp32s3_systimer.h"
+ #include "hw/gpio/esp32s3_gpio.h"
++#include "hw/misc/esp32s3_ledc.h"
+ #include "hw/misc/esp32s3_xts_aes.h"
+ #include "hw/misc/esp32s3_pms.h"
+ #include "hw/net/can/esp32s3_twai.h"
+@@ -123,6 +124,7 @@
+     Esp32s3IntMatrixState intmatrix;
+     ESP32S3UARTState uart[ESP32S3_UART_COUNT];
+     ESP32S3GPIOState gpio;
++    ESP32S3LEDCState ledc;   /* mspice-emu (emu#006) */
+     Esp32s3RngState rng;
+     Esp32S3TWAIState twai;
+ 
+@@ -756,6 +758,7 @@
+     object_initialize_child(OBJECT(ss), "efuse", &ss->efuse, TYPE_ESP32S3_EFUSE);
+     object_initialize_child(OBJECT(ss), "jtag", &ss->jtag, TYPE_ESP32C3_JTAG);
+     object_initialize_child(OBJECT(ss), "gpio", &ss->gpio, TYPE_ESP32S3_GPIO);
++    object_initialize_child(OBJECT(ss), "ledc", &ss->ledc, TYPE_ESP32S3_LEDC);
+     object_initialize_child(OBJECT(ss), "rng", &ss->rng, TYPE_ESP32S3_RNG);
+ 
+     object_initialize_child(OBJECT(ss), "clock", &ss->clock, TYPE_ESP32S3_CLOCK);
+@@ -891,6 +894,14 @@
+         memory_region_add_subregion_overlap(sys_mem, DR_REG_GPIO_BASE, mr, 0);
+     }
+ 
++    /* LEDC realization (mspice-emu, emu#006) */
++    {
++        object_property_set_link(OBJECT(&ss->ledc), "gpio", OBJECT(&ss->gpio), &error_fatal);
++        sysbus_realize(SYS_BUS_DEVICE(&ss->ledc), &error_fatal);
++        MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&ss->ledc), 0);
++        memory_region_add_subregion_overlap(sys_mem, DR_REG_LEDC_BASE, mr, 0);
++    }
++
+     {
+         qdev_realize(DEVICE(&ss->rng), &ss->periph_bus, &error_fatal);
+         esp32s3_soc_add_periph_device(sys_mem, &ss->rng, ESP32S3_RNG_BASE);
+--- a/include/hw/char/esp32_uart.h
++++ b/include/hw/char/esp32_uart.h
+@@ -127,8 +127,15 @@
+     uint64_t (*uart_read)(void *opaque, hwaddr addr, unsigned int size);
+     /* Where this chip has RXFIFO_RST in CONF0 */
+     uint32_t rxfifo_rst_mask;
++    /* mspice-emu (emu#006): byte pushed into the TX FIFO; NULL: none */
++    void (*mspice_tx)(ESP32UARTState *s, uint8_t byte);
++    /* mspice-emu (emu#006): chip specific register reset; NULL: none */
++    void (*mspice_reset)(ESP32UARTState *s);
+ } ESP32UARTClass;
+ 
++/* mspice-emu (emu#006): one byte arrives on RXD */
++void esp32_uart_receive_byte(ESP32UARTState *s, uint8_t byte);
++
+ 
+ /**
+  * @brief Enable the RX timeout according to the protected members of ESP32UARTState, as such, their
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -14,7 +14,18 @@
+ #define ESP32_STRAP_MODE_FLASH_BOOT 0x12
+ #define ESP32_STRAP_MODE_UART_BOOT  0x0f
+ 
+-#define ESP_GPIO_MAX_PINS 40
++/* mspice-emu (emu#006): 49 for the ESP32-S3 GPIO matrix */
++#define ESP_GPIO_MAX_PINS 49
++
++/* mspice-emu (emu#006): output of one pin as reported to the bridge */
++struct esp32_gpio_wave {
++    bool pwm;
++    int level;              /* !pwm: level */
++    const char *channel;    /* pwm: channel name */
++    uint64_t period_ps;
++    uint64_t high_ps;
++    bool active_high;
++};
+ 
+ /* IO_MUX register bit definitions */
+ #define ESP_IOMUX_FUN_PD_BIT    7
+@@ -44,8 +55,19 @@
+     /* IO_MUX state */
+     uint32_t iomux_regs[ESP_GPIO_MAX_PINS];
+     uint32_t num_gpios;
++
++    /* mspice-emu (emu#006): GPIO matrix outputs and reported pin states */
++    uint32_t func_out_off;  /* GPIO_FUNC0_OUT_SEL_CFG_REG offset, 0: none */
++    uint32_t func_out_sel[ESP_GPIO_MAX_PINS];
++    /* Waveform of a matrix signal (e.g. LEDC); 0, or -1 for unknown signal */
++    int (*signal_wave)(void *opaque, unsigned signal, struct esp32_gpio_wave *wave);
++    void *signal_opaque;
++    struct esp32_gpio_wave reported[ESP_GPIO_MAX_PINS];
+ } Esp32GpioState;
+ 
+ typedef struct Esp32GpioClass {
+     SysBusDeviceClass parent_class;
+ } Esp32GpioClass;
++
++/* mspice-emu (emu#006): reports changed pin outputs to the bridge */
++void esp32_gpio_refresh(Esp32GpioState *s);
+--- a/qapi/qom.json
++++ b/qapi/qom.json
+@@ -1117,6 +1117,7 @@
+     'memory-backend-ram',
+     { 'name': 'memory-backend-shm',
+       'if': 'CONFIG_POSIX' },
++    'mspice-emu',
+     'pef-guest',
+     { 'name': 'pr-manager-helper',
+       'if': 'CONFIG_LINUX' },

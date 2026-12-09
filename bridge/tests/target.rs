@@ -5,13 +5,15 @@ use mspice_emu_bridge::{SimTime, StartOptions, Stop, TARGETS, find_target, start
 
 #[test]
 // TC-005-1: atmega328p became available (emu#005 R1).
-fn lists_two_available_and_three_planned_targets() {
+// TC-006-1: was `lists_two_available_and_three_planned_targets`; esp32s3
+// is available since emu#006 R1.
+fn lists_three_available_and_two_planned_targets() {
     let list: Vec<_> = TARGETS.iter().map(|t| (t.id, t.is_available())).collect();
     assert_eq!(
         list,
         [
             ("scripted", true),
-            ("esp32s3", false),
+            ("esp32s3", true),
             ("atmega328p", true),
             ("stm32f4", false),
             ("stm32g0", false),
@@ -81,7 +83,7 @@ fn rejects_unknown_target() {
 #[test]
 fn rejects_start_of_every_planned_target() {
     let planned: Vec<_> = TARGETS.iter().filter(|t| !t.is_available()).collect();
-    assert_eq!(planned.len(), 3); // TC-005-1
+    assert_eq!(planned.len(), 2); // TC-005-1, TC-006-1
     for target in planned {
         let error = start(target.id).err().unwrap();
         assert_eq!(error.code(), "EMU002");

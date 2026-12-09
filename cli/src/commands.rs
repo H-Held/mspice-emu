@@ -20,7 +20,7 @@ Commands:
   demo [--target <id>]   Run a demo and print its pin events (default: scripted)
   serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]
                          Serve one engine over the draft protocol (MSpice docs/protocol/DRAFT.md)
-                         firmware: Intel HEX or ELF, needed by atmega328p
+                         firmware: Intel HEX or ELF (atmega328p), flash image (esp32s3)
                          address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),
                          tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)
 
@@ -208,6 +208,13 @@ fn demo(id: &str, out: &mut impl Write) -> Result<(), CliError> {
                     out,
                     "{}  {:<width$}  uart {:?}",
                     uart.time, uart.pin, uart.data
+                )?;
+            }
+            Stop::Pwm(pwm) => {
+                writeln!(
+                    out,
+                    "{}  {:<width$}  pwm {} ps, high {} ps",
+                    pwm.time, pwm.pin, pwm.period_ps, pwm.high_ps
                 )?;
             }
             Stop::Sample(request) => {
