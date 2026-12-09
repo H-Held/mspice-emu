@@ -6,7 +6,7 @@ counts.
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
 |---|---|---|---|---|---|---|
 | 006 | E2 ESP32-S3 target with QEMU: base, GPIO, LEDC, UART | in-progress | expert | DennisPockrandt | dev | emu#004, emu#002 (both done) |
-| 007 | E3 STM32 targets (F4 and G0) with Renode | ready | hard | none | dev | emu#004, emu#002 (both done) |
+| 007 | E3 STM32 targets (F4 and G0) with Renode | in-progress | hard | DennisPockrandt | dev | emu#004, emu#002 (both done) |
 | 008 | E7 FPGA / RTL target with Verilator | ready | hard | none | dev | emu#004, emu#002 (both done) |
 | 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | ready | hard | none | dev | emu#005 (done) |
 | 010 | Emulator errors as `bye` with the new draft code | blocked | medium | none | dev | MSpice#043 |
