@@ -59,6 +59,10 @@ fi
         ./configure --prefix="$prefix" &&
         make -j"$jobs" VL_INST_MAN_FILES= &&
         make VL_INST_MAN_FILES= install
-) >"$log" 2>&1 || fail "FETCH005: Verilator build failed, see $d/build.log"
+) >"$log" 2>&1 || {
+    # Last lines on stderr: CI keeps no files of a failed run.
+    tail -n 40 "$log" >&2
+    fail "FETCH005: Verilator build failed, see $d/build.log"
+}
 printf '%s\n' "$SHA" >"$d/install/.mspice-sha256"
 printf 'fetch-verilator: %s/install/bin/verilator built\n' "$d"
