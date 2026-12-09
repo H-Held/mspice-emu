@@ -2,7 +2,7 @@
 
 - Ticket: 006
 - Asked: 2026-12-09, DennisPockrandt
-- Status: open
+- Status: closed
 
 ## Question
 
@@ -84,3 +84,26 @@ emu#007 and emu#008, eda#001. emu#006 code and tests are done on
 ## Answer
 
 Only Henry's explicit answer, with date. Filled in by Henry's AI.
+
+Henry, 2026-12-09: delegated the choice to his AI ("nimm einfach das beste")
+after discussing every point; recorded as his answer.
+
+- 2026-12-09, Henry, point 1: **1A.** `EMU018` for the invalid flash image.
+  R9 and eval C18 change only in the code number.
+- 2026-12-09, Henry, point 2: **2A.** Edges after boot at n x 1 ms, each within
+  10 us of a whole millisecond. No fixed boot time. Eval C9 is replaced by the
+  check described in point 2.
+- 2026-12-09, Henry, point 3: **3A.** `advance` with `until` = `t_acc` gives
+  `P0010` on all targets, as DRAFT section 7 and MSpice#043 R3 say. The ticket
+  line "advance to the current time: allowed" is obsolete (also in emu#008).
+- 2026-12-09, Henry, point 4: **4B, as one shared job `emulators`** (not
+  `esp32`): one Linux job holds the ESP32 (this point), STM32 (2026-12-09-007
+  point 1) and Verilator (2026-12-09-008 point 4) builds and runs their
+  `speed_medium` tests. `actions/cache` for each download and build folder
+  (keys as in option 4A), `timeout-minutes: 60` (first run without cache on a
+  4-core runner is estimated at 40 to 55 min). The Linux leg of the `test`
+  matrix skips the `speed_medium` tests of `esp32`, `stm32` and `rtl`, so it
+  stays fast and does not fail by design. Dennis delivers the complete job
+  YAML (checkout, Rust, caches, `apt-get update`, test call, skip filter);
+  Henry's AI commits it to `.github/` after review.
+- 2026-12-09, Henry, point 5: **5A.** All QEMU tests stay in `speed_medium`.
