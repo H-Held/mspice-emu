@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# Pins of blink.v (emu#008): the adapter drives clk, led is an output pin.
+clock clk
+out led

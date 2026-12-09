@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# Pins of echo.v (emu#008).
+clock clk
+in in
+out out
