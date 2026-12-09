@@ -41,7 +41,8 @@ design.
   ESP-IDF in the package (they only build the examples).
 - R2: With the unpacked archive and no network, every target that is
   `available` on that platform passes its `speed_medium` example run
-  (blink or adc). No `fetch` script, no compiler except the C++ compiler
+  (blink or adc). Exception `esp32s3`: offline it runs only with
+  `ESP32S3_ROM_PATH` (R10). No `fetch` script, no compiler except the C++ compiler
   that `rtl_verilator` needs on Linux (documented system requirement).
 - R3: Licence duties for every shipped part, per the matrix in decision
   2026-12-09-008 point 1: licence texts in `licenses/` inside the archive;
@@ -74,6 +75,21 @@ design.
   the user's machine (Verilator's `bin/verilator` is a Perl script and builds
   `mspice-rtl` with make and g++). `list-targets` names the missing program;
   `docs/` and the installer text list the system requirement.
+- R10: The package does not ship the ESP32-S3 ROM image
+  (`esp32s3_rev0_rom.bin`) until its redistribution terms are settled
+  (Henry, 2026-12-09). `mspice-emu` gets it on the first `esp32s3` start:
+  - Download into a temporary file in the cache folder, check its SHA-256
+    (pinned in the source), and only on success move it into the cache:
+    Linux `$XDG_CACHE_HOME/mspice-emu` (`~/.cache/mspice-emu` when unset),
+    Windows `%LOCALAPPDATA%\mspice-emu\cache`. A failed or interrupted
+    download leaves no partial ROM behind.
+  - `ESP32S3_ROM_PATH=<file>` overrides the download (offline use, CI). The
+    SHA-256 check runs for this file too.
+  - Network error or wrong hash: one error line that names the expected
+    file, the expected and the found hash (or the network error), and the
+    folder where a manual copy must go. The run stops; no target hangs.
+  - `docs/` names the download source and says that the download goes away
+    once the licence question is settled and the ROM is shipped.
 
 ## Edge cases and errors
 
@@ -81,10 +97,11 @@ design.
   `rtl_verilator` needs: `rtl_verilator` is not `available`; `list-targets`
   names the missing program, other targets work.
 - Package started from another working directory: every target works (R7).
-- ESP32-S3 ROM image (`esp32s3_rev0_rom.bin`): its redistribution terms are
-  `verify` in `THIRD_PARTY.md`. Before it is shipped, the terms are checked
-  and recorded; if shipping is not allowed, the package fetches only that
-  file on first use with its SHA-256 and says so (open point for Henry).
+- ESP32-S3 ROM image: not shipped, see R10. `ESP32S3_ROM_PATH` pointing to a
+  file with another hash: same error as a wrong download, nothing is
+  copied into the cache.
+- Two `esp32s3` starts at the same time download the ROM: both end with one
+  complete ROM in the cache (temporary file per process, atomic rename).
 - Archive damaged (SHA-256 mismatch): the check script names the file and
   stops.
 
@@ -111,3 +128,6 @@ design.
   (R8), RTL system requirement (R9), ROM terms as an edge case. Measured
   locally: Verilator install 275 MB (with debug binaries), Renode portable
   203 MB. Ubuntu 22.04 as oldest base `(assumed)`.
+- 2026-12-09: Henry: the ESP32-S3 ROM is not shipped until its terms are
+  settled; download on first start with SHA-256, cache, `ESP32S3_ROM_PATH`
+  override, clear error (R10). Offline, `esp32s3` needs `ESP32S3_ROM_PATH`.
