@@ -99,7 +99,7 @@ All with negative check (old behaviour makes them fail), rows in
 ## Decision 2026-12-09-008 (answered by Henry)
 
 - 1A with conditions: Verilator runtime as Artistic-2.0; `mspice-rtl` is
-  never passed on. `THIRD_PARTY.md` has the column "Shipped" (all: no).
+  never passed on. `THIRD_PARTY.md` column "Used as" says "not shipped" in every row.
 - 2A: `$finish` is `EMU026` (rd.md edge case changed).
 - 3A, macOS `planned` too: `available` on Linux only (target list,
   `#[cfg(target_os = "linux")]`, tests, R8, C17, TC-008-2).
