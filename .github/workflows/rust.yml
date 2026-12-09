@@ -109,7 +109,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build python3-venv cmake libglib2.0-dev \
             libpixman-1-dev libgcrypt20-dev libslirp-dev \
-            autoconf flex bison help2man
+            autoconf flex bison help2man libfl-dev
       # The scripts skip what the cache already holds.
       # Each step runs once its script is on the branch (dev before the
       # merges of emu#006 to #008 has none of them).
