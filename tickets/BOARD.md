@@ -16,6 +16,8 @@ counts.
 | 015 | Endpoint keeps a sample that follows an output event | ready | medium | none | dev | none |
 | 016 | Checkpoint and restore when the capability is offered | ready | medium | none | dev | none |
 | 017 | Reply timeout also runs while a frame is partial | ready | medium | none | dev | none |
+| 018 | Prebuilt emulator package for the installer | draft | hard | none | dev | emu#006, emu#007, emu#008 |
+| 019 | RTL on Windows without own build: evaluate two routes | draft | medium | none | dev | emu#008 |
 
 ## Can start now
 
@@ -38,6 +40,9 @@ counts.
   008: `rtl_verilator`, macOS `planned`, `$finish` edge case), and the shared
   CI job `emulators` in `.github/` (Dennis delivers the YAML, Henry's AI
   commits it). Merge order 006, 007, 008.
+
+- 018, 019: draft (Henry, 2026-12-09: public project, users build nothing
+  themselves). They start after the 006/007/008 merges; Dennis refines them.
 
 ## Stale locks
 
