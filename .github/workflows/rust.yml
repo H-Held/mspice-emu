@@ -53,7 +53,90 @@ jobs:
           sh scripts/fetch-avr.sh
           sh scripts/build-examples-avr.sh
       - name: Test
+        if: runner.os != 'Linux'
         run: cargo test --workspace --release --locked
+      # speed_medium tests exist only in cli/tests/{avr,esp32,stm32,rtl}.rs.
+      # A new file with speed_medium tests must be added to one of the two
+      # test calls (here or in the job "emulators").
+      - name: Test (Linux; esp32, stm32, rtl speed_medium in job "emulators")
+        if: runner.os == 'Linux'
+        run: |
+          cargo test --workspace --release --locked -- --skip speed_medium
+          if [ -f cli/tests/avr.rs ]; then
+            cargo test --release --locked -p mspice-emu --test avr -- speed_medium
+          fi
+
+  emulators:
+    name: Emulators (ESP32 QEMU, STM32 Renode, RTL Verilator; Linux)
+    runs-on: ubuntu-24.04
+    # First run without cache on a 4-core runner: about 40 to 55 min.
+    # actions/cache saves only when the job succeeds, so a cold run that
+    # hits the timeout never fills the cache. 90 min leaves room for it;
+    # warm runs take a few minutes.
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+      - name: Cache ESP32 (ESP-IDF, toolchain, QEMU build, example images)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            downloads/esp32
+            downloads/examples/esp32s3
+          key: esp32-${{ runner.os }}-${{ hashFiles('scripts/fetch.sh', 'scripts/fetch-esp32.sh', 'scripts/build-qemu.sh', 'scripts/build-examples-esp32.sh', 'qemu/**', 'examples/esp32s3/**') }}
+      - name: Cache STM32 (Renode, Arm toolchain, example ELFs)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            downloads/stm32
+            downloads/renode
+            downloads/arm-none-eabi
+            downloads/examples/stm32
+          key: stm32-${{ runner.os }}-${{ hashFiles('scripts/fetch.sh', 'scripts/fetch-stm32.sh', 'scripts/build-examples-stm32.sh', 'examples/stm32/**') }}
+      - name: Cache Verilator (source and install)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: downloads/verilator
+          key: verilator-${{ runner.os }}-${{ hashFiles('scripts/fetch.sh', 'scripts/fetch-verilator.sh') }}
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build python3-venv cmake libglib2.0-dev \
+            libpixman-1-dev libgcrypt20-dev libslirp-dev \
+            autoconf flex bison help2man
+      # The scripts skip what the cache already holds.
+      # Each step runs once its script is on the branch (dev before the
+      # merges of emu#006 to #008 has none of them).
+      - name: ESP32-S3 build (QEMU, ESP-IDF examples)
+        if: hashFiles('scripts/fetch-esp32.sh') != ''
+        run: |
+          sh scripts/fetch-esp32.sh
+          sh scripts/build-examples-esp32.sh
+      - name: STM32 build (Renode, Arm toolchain, examples)
+        if: hashFiles('scripts/fetch-stm32.sh') != ''
+        run: |
+          sh scripts/fetch-stm32.sh
+          sh scripts/build-examples-stm32.sh
+      - name: RTL build (Verilator)
+        if: hashFiles('scripts/fetch-verilator.sh') != ''
+        run: sh scripts/fetch-verilator.sh
+      - name: Test (speed_medium of esp32, stm32, rtl)
+        run: |
+          set --
+          for t in esp32 stm32 rtl; do
+            if [ -f "cli/tests/$t.rs" ]; then set -- "$@" --test "$t"; fi
+          done
+          if [ $# -eq 0 ]; then
+            echo "no emulator test files on this branch"
+            exit 0
+          fi
+          cargo test --release --locked -p mspice-emu "$@" -- speed_medium
 
   deny:
     name: Dependencies and licences
