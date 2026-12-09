@@ -10,8 +10,9 @@
 # into downloads/verilator/install/ (bin/verilator). An install of the
 # pinned archive is kept (stamp file .mspice-sha256).
 # Needs: the tools of scripts/fetch.sh, tar, gzip, make, a C++ compiler
-# (g++ or clang++), autoconf, flex, bison, perl, python3. No man pages are
-# built (help2man not needed).
+# (g++ or clang++), autoconf, flex with its header FlexLexer.h (Debian and
+# Ubuntu: package libfl-dev), bison, perl, python3. No man pages are built
+# (help2man not needed).
 
 set -u
 

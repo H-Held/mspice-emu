@@ -113,3 +113,8 @@ All with negative check (old behaviour makes them fail), rows in
 - CI job `emulators` (Henry commits it to `.github/`).
 - Before merge: remove the test symlinks in `downloads/` of this worktree
   (avr, simavr, esp32, renode, arm-none-eabi, stm32, examples/*).
+- 2026-12-09: CI job `emulators` (runs 48306518784, 48311457531): FETCH005,
+  `FlexLexer.h: No such file or directory`. The runner has `flex` without
+  `libfl-dev`. Line for Henry's job "System packages": add `libfl-dev`.
+  `fetch-verilator.sh` now prints the last 40 lines of `build.log` on
+  FETCH005 and names `libfl-dev` in "Needs".
