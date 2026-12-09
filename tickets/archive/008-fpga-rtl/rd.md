@@ -1,10 +1,10 @@
 # 008 - E7 FPGA / RTL target with Verilator
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (external compiler flow, generated C++ with runtime library, licence choice, time from RTL clock)
 - Task: E7
 - Requested by: Henry
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/008-fpga-rtl
 - Merge into: dev
@@ -65,7 +65,7 @@ FPGA chip.
   docs). `mspice-emu-hygiene check .` passes.
 - R8: Linux only: the target is `available` on Linux. On Windows and macOS
   it is `planned` with `error EMU002` text, not an error crash (decision
-  [2026-12-09-008](../../decisions/closed/2026-12-09-008-rtl-licence-ci-finish.md)
+  [2026-12-09-008](../../../decisions/closed/2026-12-09-008-rtl-licence-ci-finish.md)
   point 3: macOS is not tested in CI with Verilator; Windows: emu#019). Tests: `speed_medium` or
   `speed_slow`, missing Verilator is a failed test, not a skip.
 - R9: Determinism: two runs give identical event lists.
