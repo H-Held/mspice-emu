@@ -51,12 +51,12 @@ fn run(host: &Path, input: &str) -> (Vec<String>, Option<i32>) {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(input.as_bytes())
-        .unwrap();
+    // A host that rejects the model exits at once, maybe before it reads
+    // stdin: a broken pipe here is not a failure, the output decides.
+    match child.stdin.take().unwrap().write_all(input.as_bytes()) {
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {}
+        other => other.unwrap(),
+    }
     let lines = BufReader::new(child.stdout.take().unwrap())
         .lines()
         .map(Result::unwrap)
