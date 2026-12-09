@@ -6,16 +6,18 @@
 //! hangs.
 
 use std::io::{self, Read};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::Error;
 use crate::protocol::{
     Encoding, Endpoint, Failure, FrameBuffer, Message, Outcome, ProtocolError, Role, State, decode,
     encode,
 };
 use crate::transport::{Connection, Listener};
+use crate::{Error, Stopper};
 
 /// `T_HELLO` in ms.
 pub const T_HELLO: u64 = 5000;
@@ -44,13 +46,48 @@ enum Chunk {
     End,
 }
 
-fn spawn_reader(mut reader: Box<dyn Read + Send>) -> Receiver<Chunk> {
+/// The end of the connection while the endpoint runs the emulator: the
+/// reader thread stops the emulator, so a long `advance` does not go on for
+/// a client that is gone (emu#006 C2).
+struct Watch {
+    /// An `advance`, or the `value` that continues one, is being handled.
+    busy: AtomicBool,
+    /// The connection ended.
+    gone: AtomicBool,
+    stopper: Option<Stopper>,
+}
+
+impl Watch {
+    /// Reader side. With `SeqCst` at least one side sees the other's flag.
+    fn end(&self) {
+        self.gone.store(true, Ordering::SeqCst);
+        if self.busy.load(Ordering::SeqCst)
+            && let Some(stop) = &self.stopper
+        {
+            stop();
+        }
+    }
+
+    /// Session side, before a message that runs the emulator. `false`: the
+    /// client is already gone.
+    fn start_run(&self) -> bool {
+        self.busy.store(true, Ordering::SeqCst);
+        !self.gone.load(Ordering::SeqCst)
+    }
+
+    fn end_run(&self) {
+        self.busy.store(false, Ordering::SeqCst);
+    }
+}
+
+fn spawn_reader(mut reader: Box<dyn Read + Send>, watch: Arc<Watch>) -> Receiver<Chunk> {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
         let mut buffer = vec![0u8; 65_536];
         loop {
             match reader.read(&mut buffer) {
                 Ok(0) | Err(_) => {
+                    watch.end();
                     let _ = sender.send(Chunk::End);
                     return;
                 }
@@ -152,10 +189,15 @@ pub fn run(connection: Connection, encoding: Encoding, endpoint: &mut Endpoint) 
         mut shutdown,
     } = connection;
     let accepted = Instant::now();
+    let watch = Arc::new(Watch {
+        busy: AtomicBool::new(false),
+        gone: AtomicBool::new(false),
+        stopper: endpoint.stopper(),
+    });
     let mut wire = Wire {
         encoding,
         frames: FrameBuffer::new(encoding),
-        chunks: spawn_reader(reader),
+        chunks: spawn_reader(reader, Arc::clone(&watch)),
         frame_start: None,
     };
     let mut send = |messages: &[Message]| -> io::Result<()> {
@@ -186,7 +228,14 @@ pub fn run(connection: Connection, encoding: Encoding, endpoint: &mut Endpoint) 
                 break SessionEnd::Lost;
             }
         };
-        match endpoint.handle(message) {
+        let runs = matches!(message, Message::Advance { .. } | Message::Value { .. });
+        if runs && !watch.start_run() {
+            endpoint.close();
+            break SessionEnd::Lost;
+        }
+        let handled = endpoint.handle(message);
+        watch.end_run();
+        match handled {
             Ok((replies, outcome)) => {
                 if send(&replies).is_err() {
                     endpoint.close();
@@ -204,6 +253,11 @@ pub fn run(connection: Connection, encoding: Encoding, endpoint: &mut Endpoint) 
                 }
             }
             Err(Failure::Protocol(error)) => break fail(endpoint, &mut send, &wire, error),
+            // The emulator was stopped because the client is gone.
+            Err(Failure::Adapter(_)) if watch.gone.load(Ordering::SeqCst) => {
+                endpoint.close();
+                break SessionEnd::Lost;
+            }
             Err(Failure::Adapter(error)) => {
                 endpoint.close();
                 break SessionEnd::Adapter(error);

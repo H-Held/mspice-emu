@@ -167,6 +167,11 @@ State 2026-12-08: E1 on `dev` (emu#005): GPIO, timer PWM as edges, ADC,
 UART. `pwm` message: emu#009
 ([decision](../decisions/closed/2026-12-08-005-avr-pwm-emu012.md)).
 
+State 2026-12-09: E2 base on `ticket/006-esp32-qemu` (emu#006): GPIO, LEDC
+as `pwm`, UART, hook ABI, deterministic core turns. Measured: blink edges
+3.6 us after each ms (limit 10 us), LEDC period and high time exact to the
+timer tick, UART bit time from the divider (8680469 ps for 115200 baud).
+
 Order: E7 needs only E0, not E1 to E3. Timing accuracy differs: simavr is
 cycle exact, QEMU and Renode count instructions, so E2 and E3 limits are in
 microseconds or timer ticks, not CPU cycles (measure first).

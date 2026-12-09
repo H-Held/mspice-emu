@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# mspice-emu (emu#006): with -icount, the vCPUs switch at fixed multiples of
+# 1000 instructions (or when one halts), not at a share of the time to the
+# next timer. Otherwise the stop timer of every advance changed the
+# interleaving of the two cores, and the guest ran differently depending on
+# the engine's step size.
+# Applies to Espressif QEMU esp-develop-9.2.2-20261109 (scripts/build-qemu.sh).
+--- a/accel/tcg/tcg-accel-ops-rr.c
++++ b/accel/tcg/tcg-accel-ops-rr.c
+@@ -150,7 +150,8 @@
+  * The CPU count is cached based on the CPU list generation ID to avoid
+  * iterating the list every time.
+  */
+-static int rr_cpu_count(void)
++/* mspice-emu: unused, the turns of rr_turn_budget() replace the split. */
++static G_GNUC_UNUSED int rr_cpu_count(void)
+ {
+     static unsigned int last_gen_id = ~0;
+     static int cpu_count;
+@@ -170,6 +171,40 @@
+ }
+ 
+ /*
++ * mspice-emu (emu#006): with icount, each vCPU runs in turns that end at
++ * fixed multiples of RR_QUANTUM in the global instruction count, or when it
++ * halts. Upstream gives each vCPU "instructions to the next timer deadline /
++ * number of vCPUs" per round, so every timer, also one that only stops the
++ * emulation for the co-simulation engine, changed where the vCPUs switch:
++ * the guest then ran differently depending on the engine's step size. A
++ * timer now only interrupts the turn; the same vCPU goes on after it.
++ * 1000 instructions are 4 us at -icount shift=2.
++ */
++#define RR_QUANTUM 1000
++
++static CPUState *rr_turn_cpu;
++static int64_t rr_turn_end;
++
++/* Instructions left in the turn of `cpu`; a new turn if it is not its. */
++static int64_t rr_turn_budget(CPUState *cpu)
++{
++    int64_t now = icount_get_raw();
++
++    if (rr_turn_cpu != cpu || now >= rr_turn_end) {
++        rr_turn_cpu = cpu;
++        rr_turn_end = now - now % RR_QUANTUM + RR_QUANTUM;
++    }
++    return rr_turn_end - now;
++}
++
++/* The turn of `cpu` goes on: back to the timers, then the same vCPU. */
++static bool rr_turn_goes_on(CPUState *cpu)
++{
++    return rr_turn_cpu == cpu && !cpu->halted && !cpu->stop && !cpu->stopped &&
++           icount_get_raw() < rr_turn_end;
++}
++
++/*
+  * In the single-threaded case each vCPU is simulated in turn. If
+  * there is more than a single vCPU we create a simple timer to kick
+  * the vCPU and ensure we don't get stuck in a tight loop in one vCPU.
+@@ -215,16 +250,11 @@
+     cpu->exit_request = 1;
+ 
+     while (1) {
+-        /* Only used for icount_enabled() */
+-        int64_t cpu_budget = 0;
+-
+         bql_unlock();
+         replay_mutex_lock();
+         bql_lock();
+ 
+         if (icount_enabled()) {
+-            int cpu_count = rr_cpu_count();
+-
+             /* Account partial waits to QEMU_CLOCK_VIRTUAL.  */
+             icount_account_warp_timer();
+             /*
+@@ -233,7 +263,6 @@
+              */
+             icount_handle_deadline();
+ 
+-            cpu_budget = icount_percpu_budget(cpu_count);
+         }
+ 
+         replay_mutex_unlock();
+@@ -256,7 +285,7 @@
+ 
+                 bql_unlock();
+                 if (icount_enabled()) {
+-                    icount_prepare_for_run(cpu, cpu_budget);
++                    icount_prepare_for_run(cpu, rr_turn_budget(cpu));
+                 }
+                 r = tcg_cpu_exec(cpu);
+                 if (icount_enabled()) {
+@@ -273,6 +302,9 @@
+                     bql_lock();
+                     break;
+                 }
++                if (icount_enabled() && rr_turn_goes_on(cpu)) {
++                    break;
++                }
+             } else if (cpu->stop) {
+                 if (cpu->unplug) {
+                     cpu = CPU_NEXT(cpu);

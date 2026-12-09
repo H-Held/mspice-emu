@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 The MSpice Authors
+
+//! Hook ABI (emu#006 R4): the bridge core of the QEMU patches
+//! (`qemu/hooks/mspice_emu_core.c`) with a plain C test host
+//! (`tests/abi/host.c`) instead of QEMU, built here with the system C
+//! compiler `cc`. A device model with another ABI number than
+//! `MSPICE_EMU_ABI` (1) is refused with `EMU016`.
+
+// clippy.toml covers only test functions, not their helpers.
+#![allow(clippy::unwrap_used, clippy::panic)]
+// The QEMU side builds only on Linux (scripts/build-qemu.sh); a C compiler
+// named `cc` exists on Linux and macOS.
+#![cfg(unix)]
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
+}
+
+/// Builds the test host with a device model of ABI number `abi`.
+fn host(abi: i32) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("mspice-emu-abi-{}-{abi}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join(format!("host-{abi}"));
+    let repo = repo();
+    let status = Command::new("cc")
+        .args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-O1"])
+        .arg(format!("-DFIXTURE_ABI={abi}"))
+        .arg("-I")
+        .arg(repo.join("bridge/include"))
+        .arg("-I")
+        .arg(repo.join("qemu/hooks"))
+        .arg(repo.join("qemu/hooks/mspice_emu_core.c"))
+        .arg(repo.join("bridge/tests/abi/host.c"))
+        .arg("-o")
+        .arg(&out)
+        .status()
+        .unwrap();
+    assert!(status.success(), "cc failed for ABI {abi}");
+    out
+}
+
+/// Runs the host with `input` lines; returns its stdout lines and exit code.
+fn run(host: &Path, input: &str) -> (Vec<String>, Option<i32>) {
+    let mut child = Command::new(host)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // A host that rejects the model exits at once, maybe before it reads
+    // stdin: a broken pipe here is not a failure, the output decides.
+    match child.stdin.take().unwrap().write_all(input.as_bytes()) {
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {}
+        other => other.unwrap(),
+    }
+    let lines = BufReader::new(child.stdout.take().unwrap())
+        .lines()
+        .map(Result::unwrap)
+        .collect();
+    let code = child.wait().unwrap().code();
+    std::fs::remove_dir_all(host.parent().unwrap()).unwrap();
+    (lines, code)
+}
+
+#[test]
+fn model_of_the_bridge_abi_reports_edges() {
+    let (lines, code) = run(&host(1), "run 2500\nrun 2500\nrun 2500\nquit\n");
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "edge 1000 2 1",
+            "stopped 1000 event",
+            "edge 2000 2 0",
+            "stopped 2000 event",
+            "stopped 2500 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn model_of_another_abi_is_emu016() {
+    for abi in [0, 2] {
+        let (lines, code) = run(&host(abi), "run 2500\nquit\n");
+        assert_eq!(
+            lines,
+            [format!(
+                "error EMU016 ABI version mismatch: device model {abi}, bridge 1"
+            )],
+            "ABI {abi}"
+        );
+        assert_eq!(code, Some(1), "ABI {abi}");
+    }
+}

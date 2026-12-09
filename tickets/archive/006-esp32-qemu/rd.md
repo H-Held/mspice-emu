@@ -1,10 +1,10 @@
 # 006 - E2 ESP32-S3 target with QEMU: base, GPIO, LEDC, UART
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (large external build, patches to GPL-2.0 code, C ABI, instruction-based time, ROM and SDK handling)
 - Task: E2 (base only; RMT, MCPWM, PCNT, ADC stay in EMU-01 to EMU-04, so E2 stays open)
 - Requested by: Henry
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/006-esp32-qemu
 - Merge into: dev
@@ -53,8 +53,10 @@ hook ABI, time) is the part all later ESP32 peripheral tickets reuse.
   `scripts/build-examples-esp32.sh` fetches ESP-IDF (pinned tag, Apache-2.0,
   `verify`) into `downloads/` and builds flash images there. No ESP-IDF file,
   ROM or flash image is committed. `mspice-emu-hygiene check .` passes.
-- R9: Errors: firmware image not a valid flash image: `error EMU015:
-  firmware '<path>' is not a valid ESP32-S3 flash image`. QEMU exits at
+- R9: Errors: firmware image not a valid flash image: `error EMU018:
+  firmware '<path>' is not a valid ESP32-S3 flash image` (decision
+  [2026-12-09-006](../../../decisions/closed/2026-12-09-006-esp32-codes-boot-ci.md)
+  point 1; `EMU015` is the internal error of emu#005). QEMU exits at
   start: `EMU010` (emu#004). Register write to an unmodelled peripheral: one
   log line `warning EMU017: write to unmodelled register 0x<addr> ignored`.
 - R10: QEMU-dependent tests are in `speed_medium`/`speed_slow` modules. Missing
@@ -66,7 +68,8 @@ hook ABI, time) is the part all later ESP32 peripheral tickets reuse.
 
 ## Edge cases and errors
 
-- `advance` to the current time: allowed.
+- `advance` to the current time (`until` = `t_acc`): `P0010`, as DRAFT.md
+  section 7 (decision 2026-12-09-006 point 3).
 - Two events in the same virtual time: one per call, in device order.
 - Firmware hangs in a loop without events: `advance` still ends at the
   horizon. Test has a timeout.

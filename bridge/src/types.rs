@@ -63,6 +63,21 @@ pub struct UartEvent {
 }
 
 /// An analog-to-digital conversion that needs the node voltage.
+/// PWM on a pin from `time` on, until the next event on the pin.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PwmEvent {
+    /// Start of the first period.
+    pub time: SimTime,
+    /// Peripheral channel, for display (`ledc0`).
+    pub channel: String,
+    pub pin: String,
+    pub period_ps: u64,
+    /// Active time per period, 0 to `period_ps`.
+    pub high_ps: u64,
+    /// `true`: active = level high.
+    pub active_high: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SampleRequest {
     pub time: SimTime,

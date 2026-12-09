@@ -27,7 +27,7 @@ skipped. Test client: helper from emu#004.
 | C6 | R3 | negative | move the ROM away in a temp state, start | `error EMU008: target 'esp32s3' needs 'downloads/<rom>'; run scripts/fetch-esp32.sh`, exit 1, stdout empty, no QEMU process |
 | C7 | R4 | positive | `cargo test -p mspice-emu-bridge --release --locked --test abi` | ABI 1 device model loads, all functions answer |
 | C8 | R4 | negative | same test with a fixture model reporting ABI 2 | `error EMU016: ABI version mismatch: device model 2, bridge 1` |
-| C9 | R5 | positive | run `blink` for 5.5 ms (5500000000 ps) | `edge` on GPIO2 at 1, 2, 3, 4, 5 ms (1000000000 ps steps), each +-10000000 ps, levels alternate |
+| C9 | R5 | positive | run `blink` past boot (boot takes about 41 ms virtual time) | at least 10 `edge` on GPIO2, each within 10 us (10000000 ps) after a whole millisecond, 1 ms apart, levels alternate, first edge rising (decision 2026-12-09-006 point 2) |
 | C10 | R5 | negative | `advance` to 500000000 ps; then to a time below | no edge, `stopped` at exactly 500000000; lower time gives the draft's error, state unchanged |
 | C11 | R6 | positive | run `ledc` for 3 periods | period 200000000 ps +- 24414 ps, duty 50 % +- 1 timer tick; `pwm` message (if defined) says 5000 Hz |
 | C12 | R6 | negative | fixture firmware configures LEDC but never starts the channel; run 1 ms | no `pwm` message and no `edge` on the LEDC pin; pin stays at idle level; no error |
@@ -36,7 +36,7 @@ skipped. Test client: helper from emu#004.
 | C15 | R8 | positive | `mspice-emu-hygiene check .` | exit 0 |
 | C16 | R8 | negative | temp copy: add `rom.elf`, `esp-idf/x`, a file with `SLA0044` | `HYG001`, `HYG004`, `HYG003` with exact texts of emu#002 |
 | C17 | R9 | positive | `--firmware` with the built image | starts |
-| C18 | R9 | negative | `--firmware README.md` | `error EMU015: firmware 'README.md' is not a valid ESP32-S3 flash image`, exit 1, stdout empty |
+| C18 | R9 | negative | `--firmware README.md` | `error EMU018: firmware 'README.md' is not a valid ESP32-S3 flash image`, exit 1, stdout empty |
 | C19 | R9 | negative | write to an unmodelled register (fixture firmware) | `warning EMU017: write to unmodelled register 0x<addr> ignored`, run continues |
 | C20 | R10 | positive | `cargo test --workspace --release --locked` | pass; QEMU tests in `speed_medium`/`speed_slow` |
 | C21 | R10 | negative | run QEMU test group without build | tests fail (not skipped) with `EMU008` text |

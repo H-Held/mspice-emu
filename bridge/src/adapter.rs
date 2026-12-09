@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright 2026 The MSpice Authors
 
-use crate::{Error, Level, PinCaps, PinEvent, SampleRequest, SimTime, UartEvent};
+use crate::{Error, Level, PinCaps, PinEvent, PwmEvent, SampleRequest, SimTime, UartEvent};
+
+/// Ends a running emulator from another thread (see [`Adapter::stopper`]).
+pub type Stopper = Box<dyn Fn() + Send + Sync>;
 
 /// Why [`Adapter::advance`] stopped.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -12,6 +15,8 @@ pub enum Stop {
     Event(PinEvent),
     /// A UART byte came first (output event like [`Stop::Event`]).
     Uart(UartEvent),
+    /// A PWM started or changed (output event like [`Stop::Event`]).
+    Pwm(PwmEvent),
     /// The firmware samples an analog input. Not an output event: the
     /// adapter waits for [`Adapter::value`], then `advance` goes on.
     Sample(SampleRequest),
@@ -93,5 +98,12 @@ pub trait Adapter: Send {
     fn discard_inputs_after(&mut self, time: SimTime) -> Result<(), Error> {
         let _ = time;
         Ok(())
+    }
+
+    /// Ends a running [`Adapter::advance`] from another thread: it then
+    /// returns an error soon. For adapters whose `advance` can run long
+    /// (emulator processes). Default: none, `advance` always ends soon.
+    fn stopper(&self) -> Option<Stopper> {
+        None
     }
 }

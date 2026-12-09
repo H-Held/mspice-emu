@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# mspice-emu (emu#006): the ESP system timer counter keeps the part of a
+# tick between updates. Without it the counter runs slower than the virtual
+# clock (the blink example drifted 180 ns per 1 ms period).
+# Applies to Espressif QEMU esp-develop-9.2.2-20261109 (scripts/build-qemu.sh).
+--- a/include/hw/timer/esp_systimer.h
++++ b/include/hw/timer/esp_systimer.h
+@@ -76,6 +76,8 @@
+     uint64_t flushed; // Mirror of the internal counter that can be seen by the guest program
+     /* Absolute time, in ns, when value was updated last */
+     int64_t base;
++    /* Part of a tick not yet counted at base, in ns * ticks per us (< 1000) */
++    int64_t frac;
+ } ESPSysTimerCounter;
+ 
+ 
+--- a/hw/timer/esp_systimer.c
++++ b/hw/timer/esp_systimer.c
+@@ -41,8 +41,11 @@
+ static void esp_systimer_update_counter(ESPSysTimerCounter *counter) {
+     const int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+     const int64_t elapsed_ns = now - counter->base;
+-    const int64_t ticks = (elapsed_ns * (ESP_SYSTIMER_CNT_CLK / 1000000)) / 1000;
+-    counter->value = (counter->value + ticks) & ESP_SYSTIMER_52BIT_MASK;
++    /* Keep the part of a tick: dropping it at every update made the counter
++     * slower than the virtual clock (blink: 180 ns per ms, emu#006). */
++    const int64_t scaled = elapsed_ns * (ESP_SYSTIMER_CNT_CLK / 1000000) + counter->frac;
++    counter->value = (counter->value + scaled / 1000) & ESP_SYSTIMER_52BIT_MASK;
++    counter->frac = scaled % 1000;
+     counter->base = now;
+ }
+ 

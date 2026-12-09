@@ -39,6 +39,12 @@ pub enum Error {
         program: String,
         code: Option<i32>,
     },
+    /// Exit after the handshake, e.g. guest crash (emu#006). `code`: `None`
+    /// if ended by a signal.
+    ExitedDuringRun {
+        program: String,
+        code: Option<i32>,
+    },
     ConnectionLost,
     /// Target needs `--firmware`.
     NeedsFirmware {
@@ -56,6 +62,15 @@ pub enum Error {
     Emulator {
         text: String,
     },
+    /// A device model in the emulator was built for another `mspice_emu.h`
+    /// ABI (`bridge/include/mspice_emu.h`).
+    AbiMismatch {
+        text: String,
+    },
+    /// Not an ESP32-S3 flash image (emu#006).
+    FlashImage {
+        path: String,
+    },
 }
 
 impl Error {
@@ -69,12 +84,14 @@ impl Error {
             Self::InvalidScript { .. } => "EMU005",
             Self::MissingFile { .. } => "EMU008",
             Self::CannotStart { .. } => "EMU009",
-            Self::ExitedEarly { .. } => "EMU010",
+            Self::ExitedEarly { .. } | Self::ExitedDuringRun { .. } => "EMU010",
             Self::ConnectionLost => "EMU027",
             Self::NeedsFirmware { .. } => "EMU006",
             Self::Firmware { .. } => "EMU011",
             Self::AdcUnmapped { .. } => "EMU012",
             Self::Emulator { .. } => "EMU015",
+            Self::AbiMismatch { .. } => "EMU016",
+            Self::FlashImage { .. } => "EMU018",
         }
     }
 }
@@ -116,11 +133,24 @@ impl fmt::Display for Error {
                 program,
                 code: None,
             } => write!(f, "'{program}' was ended by a signal before the handshake"),
+            Self::ExitedDuringRun {
+                program,
+                code: Some(code),
+            } => write!(f, "'{program}' exited with code {code} during the run"),
+            Self::ExitedDuringRun {
+                program,
+                code: None,
+            } => write!(f, "'{program}' was ended by a signal during the run"),
             Self::ConnectionLost => f.write_str("connection closed by the client without 'bye'"),
             Self::NeedsFirmware { target } => {
                 write!(f, "target '{target}' needs '--firmware <file>'")
             }
-            Self::Firmware { text } | Self::Emulator { text } => f.write_str(text),
+            Self::Firmware { text } | Self::Emulator { text } | Self::AbiMismatch { text } => {
+                f.write_str(text)
+            }
+            Self::FlashImage { path } => {
+                write!(f, "firmware '{path}' is not a valid ESP32-S3 flash image")
+            }
             Self::AdcUnmapped { channel } => {
                 write!(f, "ADC channel {channel} has no mapped node")
             }
