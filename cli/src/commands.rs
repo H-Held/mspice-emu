@@ -9,7 +9,7 @@ use mspice_emu_bridge::protocol::{Code, Encoding, Endpoint, ProtocolError};
 use mspice_emu_bridge::session::{self, SessionEnd};
 use mspice_emu_bridge::transport::{ListenSpec, Listener};
 use mspice_emu_bridge::{
-    EMU_VERSION, Error, SimTime, StartOptions, Stop, TARGETS, start, version_json,
+    EMU_VERSION, Error, SimTime, StartOptions, Stop, TARGETS, Target, start, version_json,
 };
 
 const HELP: &str = "\
@@ -20,7 +20,7 @@ Commands:
   demo [--target <id>]   Run a demo and print its pin events (default: scripted)
   serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]
                          Serve one engine over the draft protocol (MSpice docs/protocol/DRAFT.md)
-                         firmware: Intel HEX or ELF (atmega328p), flash image (esp32s3)
+                         firmware: Intel HEX or ELF (atmega328p), flash image (esp32s3), ELF (stm32f4, stm32g0)
                          address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),
                          tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)
 
@@ -179,12 +179,30 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
 }
 
 fn list_targets(out: &mut impl Write) -> Result<(), CliError> {
-    writeln!(out, "{:<12}{:<26}{:<10}status", "id", "name", "emulator")?;
+    // Columns as wide as their longest entry plus two spaces (emu#007:
+    // `rtl-verilator` is longer than the old fixed id column).
+    let width = |field: fn(&Target) -> &'static str, title: &str| {
+        TARGETS
+            .iter()
+            .map(|target| field(target).len())
+            .chain([title.len()])
+            .max()
+            .unwrap_or(0)
+            + 2
+    };
+    let id = width(|target| target.id, "id");
+    let name = width(|target| target.name, "name");
+    let emulator = width(|target| target.emulator, "emulator");
+    writeln!(
+        out,
+        "{:<id$}{:<name$}{:<emulator$}status",
+        "id", "name", "emulator"
+    )?;
     for target in TARGETS {
         let status = target.status();
         writeln!(
             out,
-            "{:<12}{:<26}{:<10}{status}",
+            "{:<id$}{:<name$}{:<emulator$}{status}",
             target.id, target.name, target.emulator
         )?;
     }

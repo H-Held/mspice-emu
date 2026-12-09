@@ -57,14 +57,19 @@ fn list_targets_shows_status_of_every_target() {
     // atmega328p is `not built` (built case: tests/avr.rs).
     // TC-006-1: esp32s3 was `planned`; emu#006 R1 makes it startable, so
     // without the QEMU build it is `not built` (built case: tests/esp32.rs).
+    // TC-007-1: stm32f4 and stm32g0 were `planned`; emu#007 R1 makes them
+    // startable, without Renode `not built` (built case: tests/stm32.rs).
+    // rtl-verilator (emu#008) is the one planned target; its longer id and
+    // emulator widen the id and emulator columns.
     assert_ok(
         &["list-targets"],
-        "id          name                      emulator  status\n\
-         scripted    Scripted microcontroller  built-in  available\n\
-         esp32s3     ESP32-S3                  QEMU      not built\n\
-         atmega328p  ATmega328P                simavr    not built\n\
-         stm32f4     STM32F4                   Renode    planned\n\
-         stm32g0     STM32G0                   Renode    planned\n",
+        "id             name                      emulator   status\n\
+         scripted       Scripted microcontroller  built-in   available\n\
+         esp32s3        ESP32-S3                  QEMU       not built\n\
+         atmega328p     ATmega328P                simavr     not built\n\
+         stm32f4        STM32F4                   Renode     not built\n\
+         stm32g0        STM32G0                   Renode     not built\n\
+         rtl-verilator  RTL design                Verilator  planned\n",
     );
 }
 
@@ -84,6 +89,7 @@ fn demo_prints_events_in_order_and_end_time() {
 fn help_shows_every_command() {
     // TC-006-2: the firmware line named only atmega328p; emu#006 R1 needs
     // `--firmware <flash image>` for esp32s3 too.
+    // TC-007-2: and `--firmware <ELF>` for stm32f4 and stm32g0 (emu#007 R6).
     let help = "Usage: mspice-emu <command>\n\
                 \n\
                 Commands:\n\
@@ -91,7 +97,7 @@ fn help_shows_every_command() {
                 \x20 demo [--target <id>]   Run a demo and print its pin events (default: scripted)\n\
                 \x20 serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]\n\
                 \x20                        Serve one engine over the draft protocol (MSpice docs/protocol/DRAFT.md)\n\
-                \x20                        firmware: Intel HEX or ELF (atmega328p), flash image (esp32s3)\n\
+                \x20                        firmware: Intel HEX or ELF (atmega328p), flash image (esp32s3), ELF (stm32f4, stm32g0)\n\
                 \x20                        address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),\n\
                 \x20                        tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)\n\
                 \n\
@@ -110,13 +116,12 @@ fn rejects_unknown_and_planned_targets() {
     );
     // TC-005-1: atmega328p is no longer planned (emu#005 R1).
     // TC-006-1: esp32s3 is no longer planned (emu#006 R1).
-    for id in ["stm32f4", "stm32g0"] {
-        assert_error(
-            &["demo", "--target", id],
-            1,
-            &format!("error EMU002: target '{id}' is planned and cannot be started yet\n"),
-        );
-    }
+    // TC-007-1: stm32f4 and stm32g0 are no longer planned (emu#007 R1).
+    assert_error(
+        &["demo", "--target", "rtl-verilator"],
+        1,
+        "error EMU002: target 'rtl-verilator' is planned and cannot be started yet\n",
+    );
 }
 
 #[test]

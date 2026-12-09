@@ -20,10 +20,10 @@
 
 use std::collections::VecDeque;
 use std::ffi::OsStr;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::net::TcpListener;
 use std::path::Path;
-use std::process::{ChildStdin, ChildStdout};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::child::ChildProcess;
 use crate::{Error, Level, PinEvent, PwmEvent, SampleRequest, SimTime, Stop, UartEvent};
@@ -52,8 +52,9 @@ fn log_line(code: &str, text: &str) {
 pub(crate) struct LineChild {
     // Dropped last: kills and reaps the child.
     process: ChildProcess,
-    stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
+    // Commands: stdin of the child or a TCP connection (Renode).
+    stdin: Box<dyn Write + Send>,
+    stdout: BufReader<Box<dyn Read + Send>>,
     wire: Wire,
     pins: Vec<String>,
     levels: Vec<Level>,
@@ -85,6 +86,65 @@ impl LineChild {
         S: AsRef<OsStr>,
     {
         let (process, stdin, stdout) = ChildProcess::start_piped(Path::new(wire.program), args)?;
+        Self::handshake(wire, process, Box::new(stdin), Box::new(stdout), pins)
+    }
+
+    /// Starts `wire.program` with `args(port)`; the program connects to
+    /// 127.0.0.1:`port` and speaks the protocol there (Renode: its stdin and
+    /// stdout belong to the monitor). Waits up to `timeout` for the
+    /// connection, then for `ready`.
+    pub fn start_connecting(
+        wire: Wire,
+        args: impl FnOnce(u16) -> Vec<String>,
+        pins: &[&str],
+        timeout: Duration,
+    ) -> Result<Self, Error> {
+        let cannot = |reason: String| Error::CannotStart {
+            program: wire.program.to_string(),
+            reason,
+        };
+        let listener =
+            TcpListener::bind("127.0.0.1:0").map_err(|error| cannot(error.to_string()))?;
+        let port = listener
+            .local_addr()
+            .map_err(|error| cannot(error.to_string()))?
+            .port();
+        listener
+            .set_nonblocking(true)
+            .map_err(|error| cannot(error.to_string()))?;
+        let mut process = ChildProcess::start_quiet(Path::new(wire.program), args(port))?;
+        let end = Instant::now() + timeout;
+        let stream = loop {
+            match listener.accept() {
+                Ok((stream, _)) => break stream,
+                Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                    process.check_running()?;
+                    if Instant::now() >= end {
+                        return Err(cannot(format!(
+                            "no connection within {} ms",
+                            timeout.as_millis()
+                        )));
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(error) => return Err(cannot(error.to_string())),
+            }
+        };
+        let setup = stream
+            .set_nonblocking(false)
+            .and_then(|()| stream.set_nodelay(true))
+            .and_then(|()| stream.try_clone());
+        let reader = setup.map_err(|error| cannot(error.to_string()))?;
+        Self::handshake(wire, process, Box::new(stream), Box::new(reader), pins)
+    }
+
+    fn handshake(
+        wire: Wire,
+        process: ChildProcess,
+        stdin: Box<dyn Write + Send>,
+        stdout: Box<dyn Read + Send>,
+        pins: &[&str],
+    ) -> Result<Self, Error> {
         let mut child = Self {
             process,
             stdin,
@@ -326,11 +386,12 @@ fn coded_error(code: &str, text: &str) -> Error {
             text: text.to_string(),
         },
         "EMU012" => Error::AdcUnmapped {
-            channel: text
-                .strip_prefix("ADC channel ")
-                .and_then(|rest| rest.split(' ').next())
-                .and_then(|n| n.parse().ok())
-                .unwrap_or(u32::MAX),
+            channel: adc_channel_of(text),
+            code: "EMU012",
+        },
+        "EMU021" => Error::AdcUnmapped {
+            channel: adc_channel_of(text),
+            code: "EMU021",
         },
         "EMU016" => Error::AbiMismatch {
             text: text.to_string(),
@@ -339,6 +400,14 @@ fn coded_error(code: &str, text: &str) -> Error {
             text: text.to_string(),
         },
     }
+}
+
+/// `n` of "ADC channel <n> has no mapped node".
+fn adc_channel_of(text: &str) -> u32 {
+    text.strip_prefix("ADC channel ")
+        .and_then(|rest| rest.split(' ').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(u32::MAX)
 }
 
 #[cfg(all(test, unix))]
@@ -397,6 +466,58 @@ mod tests {
         assert_eq!(
             error.to_string(),
             "ABI version mismatch: device model 2, bridge 1"
+        );
+    }
+
+    const BASH: Wire = Wire {
+        program: "bash",
+        unit_ps: 1,
+        pin_name: str::to_string,
+        uart_pin: str::to_string,
+    };
+
+    /// `bash -c script` with the port as `$1`; the script talks on fd 3.
+    fn connect(script: &str, timeout: Duration) -> Result<LineChild, Error> {
+        let script = script.to_string();
+        LineChild::start_connecting(
+            BASH,
+            move |port| vec!["-c".to_string(), script, "x".to_string(), port.to_string()],
+            &["P0"],
+            timeout,
+        )
+    }
+
+    #[test]
+    fn connecting_child_speaks_the_protocol_over_tcp() {
+        // emu#007: Renode connects back instead of using stdin/stdout.
+        let mut child = connect(
+            "exec 3<>/dev/tcp/127.0.0.1/$1; echo ready >&3; read cmd <&3; \
+             echo \"edge 5 P0 1\" >&3; echo 'stopped 5 event' >&3; read cmd <&3",
+            Duration::from_secs(10),
+        )
+        .unwrap();
+        let stop = child.advance(SimTime::from_ps(10)).unwrap();
+        assert!(matches!(stop, Stop::Event(event) if event.time == SimTime::from_ps(5)));
+        assert_eq!(child.level("P0").unwrap(), Level::High);
+    }
+
+    #[test]
+    fn connecting_child_that_exits_first_is_emu010() {
+        let error = connect("exit 4", Duration::from_secs(10)).unwrap_err();
+        assert_eq!(error.code(), "EMU010");
+        assert_eq!(
+            error.to_string(),
+            "'bash' exited with code 4 before the handshake"
+        );
+    }
+
+    #[test]
+    fn child_that_never_connects_is_emu009_after_the_timeout() {
+        let error = connect("sleep 5", Duration::from_millis(300)).unwrap_err();
+        assert_eq!(error.code(), "EMU009");
+        assert!(
+            error.to_string().ends_with("no connection within 300 ms"),
+            "{error}"
         );
     }
 

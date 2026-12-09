@@ -55,8 +55,10 @@ pub enum Error {
     Firmware {
         text: String,
     },
+    /// `code`: `EMU012` (atmega328p) or `EMU021` (STM32, emu#007).
     AdcUnmapped {
         channel: u32,
+        code: &'static str,
     },
     /// The emulator program reported an internal error.
     Emulator {
@@ -70,6 +72,16 @@ pub enum Error {
     /// Not an ESP32-S3 flash image (emu#006).
     FlashImage {
         path: String,
+    },
+    /// STM32 firmware missing, not an ARM ELF or for another core
+    /// (emu#007). `text` is the full message after the code.
+    ArmFirmware {
+        text: String,
+    },
+    /// Fetched Renode is not the pinned release (emu#007).
+    RenodeVersion {
+        found: String,
+        pinned: String,
     },
 }
 
@@ -88,10 +100,12 @@ impl Error {
             Self::ConnectionLost => "EMU027",
             Self::NeedsFirmware { .. } => "EMU006",
             Self::Firmware { .. } => "EMU011",
-            Self::AdcUnmapped { .. } => "EMU012",
+            Self::AdcUnmapped { code, .. } => code,
             Self::Emulator { .. } => "EMU015",
             Self::AbiMismatch { .. } => "EMU016",
             Self::FlashImage { .. } => "EMU018",
+            Self::ArmFirmware { .. } => "EMU019",
+            Self::RenodeVersion { .. } => "EMU020",
         }
     }
 }
@@ -151,7 +165,12 @@ impl fmt::Display for Error {
             Self::FlashImage { path } => {
                 write!(f, "firmware '{path}' is not a valid ESP32-S3 flash image")
             }
-            Self::AdcUnmapped { channel } => {
+            Self::ArmFirmware { text } => f.write_str(text),
+            Self::RenodeVersion { found, pinned } => write!(
+                f,
+                "Renode {found} found, {pinned} pinned; run scripts/fetch-stm32.sh"
+            ),
+            Self::AdcUnmapped { channel, .. } => {
                 write!(f, "ADC channel {channel} has no mapped node")
             }
         }
