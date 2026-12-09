@@ -1,10 +1,10 @@
 # 008 - E7 FPGA / RTL target with Verilator
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (external compiler flow, generated C++ with runtime library, licence choice, time from RTL clock)
 - Task: E7
 - Requested by: Henry
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/008-fpga-rtl
 - Merge into: dev

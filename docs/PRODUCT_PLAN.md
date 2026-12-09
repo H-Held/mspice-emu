@@ -75,5 +75,9 @@ UART are visible.
 - Every part checks the versions of the parts it connects to and names an
   incompatibility in plain words (Henry, 2026-12-03). Rules:
   [VERSIONING.md](https://github.com/H-Held/MSpice/blob/dev/docs/VERSIONING.md).
+- Users build no emulator themselves (Henry, 2026-12-09). emu ships QEMU,
+  simavr, Renode and Verilator prebuilt with licence texts and source offer
+  (emu#018). Only `mspice-rtl` is built on the user's machine, automatically,
+  because it depends on the design. RTL on Windows: emu#019.
 - **Open:** may all parts ship together (GPL and Commons Clause)? Legal check
   required before the first release. Tracked in the open questions.
