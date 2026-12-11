@@ -68,7 +68,7 @@ cargo run --release --locked -p mspice-emu -- serve --target atmega328p \
 ```sh
 sh scripts/fetch-esp32.sh            # QEMU esp-develop-9.2.2-20261109 source, ESP-IDF v6.1.1,
                                      # xtensa-esp-elf; builds QEMU with qemu/patches (about 3 min)
-sh scripts/build-examples-esp32.sh   # blink, ledc, uart_echo, idle, panic into downloads/examples/esp32s3/
+sh scripts/build-examples-esp32.sh   # blink, ledc, uart_echo, idle, panic, gpio_bank1 into downloads/examples/esp32s3/
 cargo run --release --locked -p mspice-emu -- serve --target esp32s3 \
     --firmware downloads/examples/esp32s3/blink.bin --encoding json
 ```
@@ -80,7 +80,10 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32s3 \
   instructions (patch 0004), so events do not depend on the `advance` step
   size. ROM, bootloader and ESP-IDF start take about 41 ms of virtual time;
   the ROM prints its banner on UART0 in that time.
-- Pins `GPIO0`-`GPIO21`, `GPIO26`-`GPIO48`; modes `out` and `in`.
+- Pins `GPIO0`-`GPIO21`, `GPIO26`-`GPIO48`; modes `out` and `in`. Plain
+  outputs on all of them, `GPIO32`-`GPIO48` through `GPIO_OUT1` and
+  `GPIO_ENABLE1` (emu#038); a write to the missing `GPIO22`-`GPIO25` is
+  never reported.
 - Capabilities `pwm` (LEDC, 8 channels: `ledc0`-`ledc7`; without agreed
   `pwm` the endpoint sends the PWM as `edge` events) and `uart` (UART0: TX
   `GPIO43`, RX `GPIO44`; UART1: TX `GPIO17`, RX `GPIO18`; `baud` is
