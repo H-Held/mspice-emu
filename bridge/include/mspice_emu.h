@@ -66,6 +66,17 @@ void mspice_emu_uart_tx(const struct mspice_emu_model *model, unsigned uart, uin
 void mspice_emu_uart_rx_handler(const struct mspice_emu_model *model, unsigned uart,
 				mspice_emu_rx_fn handler, void *opaque);
 
+/*
+ * Pins of UART <uart> through the GPIO matrix (emu#040), from now on.
+ * Added to ABI 1 without a new number, like the inputs below. A byte whose
+ * start bit comes later goes out on every GPIO n with bit n of <tx_pins>
+ * (none: on no pin); bytes from mspice-emu for GPIO <rx_pin> reach this
+ * UART (-1: it listens on no pin). Without a call the bridge names the
+ * UART by its number and mspice-emu uses its default pins.
+ */
+void mspice_emu_uart_route(const struct mspice_emu_model *model, unsigned uart,
+			   uint64_t tx_pins, int rx_pin);
+
 /* A UART receiver that is off dropped <byte> (log line EMU013). */
 void mspice_emu_uart_dropped(const struct mspice_emu_model *model, unsigned uart, uint8_t byte);
 

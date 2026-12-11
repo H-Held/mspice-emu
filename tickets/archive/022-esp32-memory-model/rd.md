@@ -1,10 +1,10 @@
 # 022 - ESP32 and ESP32-S3 memory: RAM, SRAM, PSRAM, flash sizes and usage report
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (module variants, memory regions in QEMU, heap high-water from the running firmware)
 - Task: none
 - Requested by: Henry
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/022-esp32-memory-model
 - Merge into: dev

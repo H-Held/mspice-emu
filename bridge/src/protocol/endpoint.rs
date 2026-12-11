@@ -293,6 +293,11 @@ impl Endpoint {
         self.adapter.stopper()
     }
 
+    /// Runtime memory report of the adapter (emu#022 R4).
+    pub fn run_report(&self) -> Option<crate::mem::RunReport> {
+        self.adapter.run_report()
+    }
+
     pub const fn close(&mut self) {
         self.state = State::Closed;
     }
