@@ -110,3 +110,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   (emu#035). (Z)
 - Radio: a microwave carrier that only touches the receiver band edge no
   longer counts, as for frames and routers (emu#036). (Z)
+- simavr adapter: UART input bytes are spaced by the frame length of their
+  format from the whole grammar (start, 5 to 9 data bits, parity for `E`
+  and `O`, 1 or 2 stop bits), as `uart_bits_per_frame` of the bridge
+  program; a format outside it is `EMU015`, never a guessed 11 bits
+  (emu#041). (Z)
