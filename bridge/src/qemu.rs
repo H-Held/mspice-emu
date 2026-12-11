@@ -48,6 +48,9 @@ pub struct Chip {
     pins: &'static [&'static str],
     /// Default UART pins of ESP-IDF: (TX, RX) per UART.
     uart_pins: &'static [(&'static str, &'static str)],
+    /// The GPIO model reports the UART pins of the GPIO matrix (emu#040):
+    /// TX bytes carry their pins, RX bytes go by pin (`rx` line).
+    uart_routing: bool,
     /// Pins without an output driver.
     input_only: &'static [&'static str],
     /// Inputs latched at the rising edge of `EN` (emu#023); empty: no `EN`.
@@ -74,6 +77,7 @@ pub static ESP32S3: Chip = Chip {
         "GPIO41", "GPIO42", "GPIO43", "GPIO44", "GPIO45", "GPIO46", "GPIO47", "GPIO48", "EN",
     ],
     uart_pins: &[("GPIO43", "GPIO44"), ("GPIO17", "GPIO18")],
+    uart_routing: true,
     input_only: &[],
     // emu#023 R1: GPIO0 and GPIO46 (boot mode), GPIO45 (VDD_SPI), GPIO3
     // (JTAG source).
@@ -101,6 +105,7 @@ pub static ESP32: Chip = Chip {
         ("GPIO10", "GPIO9"),
         ("GPIO17", "GPIO16"),
     ],
+    uart_routing: false,
     input_only: &["GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39"],
     // No `EN` and strapping inputs on the ESP32 machine (emu#023 is ESP32-S3).
     strapping: &[],
@@ -265,7 +270,7 @@ impl Adapter for Qemu {
     }
 
     fn uart_receiver(&self, pin: &str) -> bool {
-        self.chip.uart_pins.iter().any(|(_, rx)| *rx == pin)
+        uart_receiver(self.chip, pin)
     }
 
     fn capabilities(&self) -> Vec<String> {
@@ -273,6 +278,19 @@ impl Adapter for Qemu {
     }
 
     fn input_uart(&mut self, uart: &UartEvent) -> Result<(), Error> {
+        let frame_ps = frame_bits(&uart.format) * 1_000_000_000_000 / uart.baud.max(1);
+        if self.chip.uart_routing {
+            // emu#040: QEMU picks the UART that listens on the pin at the
+            // byte's time (EMU013 once per pin if none does).
+            let Some(gpio) = gpio_number(&uart.pin) else {
+                return Ok(());
+            };
+            for (offset, byte) in uart.data.iter().enumerate() {
+                let time = uart.time.as_ps() + offset as u64 * frame_ps;
+                self.child.send(&format!("rx {time} {gpio} {byte}"))?;
+            }
+            return Ok(());
+        }
         let Some(index) = self
             .chip
             .uart_pins
@@ -281,7 +299,6 @@ impl Adapter for Qemu {
         else {
             return Ok(());
         };
-        let frame_ps = frame_bits(&uart.format) * 1_000_000_000_000 / uart.baud.max(1);
         for (offset, byte) in uart.data.iter().enumerate() {
             let time = uart.time.as_ps() + offset as u64 * frame_ps;
             self.child.send(&format!("uart {time} {index} {byte}"))?;
@@ -291,6 +308,21 @@ impl Adapter for Qemu {
 
     fn discard_inputs_after(&mut self, time: SimTime) -> Result<(), Error> {
         self.child.send(&format!("discard {}", time.as_ps()))
+    }
+}
+
+/// GPIO number of `GPIO<n>`.
+fn gpio_number(pin: &str) -> Option<u32> {
+    pin.strip_prefix("GPIO")?.parse().ok()
+}
+
+/// A `uart` input on `pin` may reach a UART: with matrix routing every
+/// GPIO (the firmware picks the pin at run time), else the default RX pins.
+fn uart_receiver(chip: &Chip, pin: &str) -> bool {
+    if chip.uart_routing {
+        gpio_number(pin).is_some()
+    } else {
+        chip.uart_pins.iter().any(|(_, rx)| *rx == pin)
     }
 }
 
@@ -356,6 +388,22 @@ mod tests {
         assert_eq!(esp32_uart_tx_pin("2"), "GPIO17");
         assert_eq!(esp32_uart_tx_pin("3"), "U3TXD");
         assert!(ESP32.input_only.iter().all(|pin| ESP32.pins.contains(pin)));
+    }
+
+    #[test]
+    fn uart_receivers_follow_the_routing() {
+        // emu#040: ESP32-S3 routes UART RX through the GPIO matrix, any
+        // GPIO may receive; the ESP32 keeps its default RX pins.
+        for pin in ["GPIO44", "GPIO18", "GPIO46", "GPIO3", "GPIO2"] {
+            assert!(uart_receiver(&ESP32S3, pin), "{pin}");
+        }
+        for pin in ["EN", "GPIO", "GPIOx", "U2RXD"] {
+            assert!(!uart_receiver(&ESP32S3, pin), "{pin}");
+        }
+        assert!(uart_receiver(&ESP32, "GPIO3"));
+        assert!(!uart_receiver(&ESP32, "GPIO46"));
+        assert_eq!(gpio_number("GPIO46"), Some(46));
+        assert_eq!(gpio_number("EN"), None);
     }
 
     #[test]

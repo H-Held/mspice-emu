@@ -135,3 +135,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `GPIO_OUT1`, `GPIO_ENABLE1` (W1TS/W1TC) and `GPIO_IN1` are modelled and
   cleared by EN low; a write to the missing GPIO22 to GPIO25 no longer ends
   the session (QEMU patch 0007, example `gpio_bank1`, emu#038). (Z)
+- ESP32-S3: UART0 and UART1 follow the GPIO matrix: `uart` messages carry
+  the routed TX pins (default pins when not routed), `uart` input on a pin
+  reaches the UART whose RXD takes from it, rerouting applies from the next
+  byte, bytes on a pin no UART listens on give `EMU013` once per pin (hook
+  `mspice_emu_uart_route`, QEMU patch 0008, example `uart_route`,
+  emu#040). (Z)
