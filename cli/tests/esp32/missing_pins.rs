@@ -118,7 +118,7 @@ mod speed_medium {
         assert!(gpio4[0].0 < gpio33[0].0 && gpio33[0].0 < gpio4[1].0);
         assert!(gpio4[1].0 < gpio33[1].0, "{gpio4:?} {gpio33:?}");
         assert!(
-            text(&events).contains("missing_pins done\n"),
+            text(&events).contains("missing_pins done\r\n"),
             "{:?}",
             text(&events)
         );

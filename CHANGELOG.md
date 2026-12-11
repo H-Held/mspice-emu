@@ -135,3 +135,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `GPIO_OUT1`, `GPIO_ENABLE1` (W1TS/W1TC) and `GPIO_IN1` are modelled and
   cleared by EN low; a write to the missing GPIO22 to GPIO25 no longer ends
   the session (QEMU patch 0007, example `gpio_bank1`, emu#038). (Z)
+- ESP32: a write to the missing GPIO24, GPIO28 to GPIO31 (`GPIO_OUT`,
+  `GPIO_ENABLE`, W1TS/W1TC) no longer ends the session; only real pins
+  report (QEMU patch 0011, example `missing_pins`, emu#044). (Z)
