@@ -111,14 +111,16 @@ pub enum InterfererKind {
 
 impl RadioConfig {
     /// Reads the `[radio]` part of a co-simulation file. `Ok(None)`: the
-    /// file has no `[radio]` table.
+    /// file has none of `[radio]`, `[[radio.node]]`, `[[radio.wall]]`,
+    /// `[[radio.interferer]]`. A leading UTF-8 BOM is skipped.
     pub fn parse(text: &str) -> Result<Option<Self>, RadioError> {
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         let tables = read_tables(text)?;
         let Some(tables) = tables else {
             return Ok(None);
         };
-        let config = build(tables)?;
-        config.validate()?;
+        let (config, lines) = build(tables)?;
+        config.check(&lines)?;
         Ok(Some(config))
     }
 
@@ -133,45 +135,74 @@ impl RadioConfig {
 
     /// Checks values and ranges. `Medium::new` calls it too.
     pub fn validate(&self) -> Result<(), RadioError> {
-        in_range("path_loss_exponent", self.path_loss_exponent, 1.0, 6.0)?;
-        in_range("sensitivity_dbm", self.sensitivity_dbm, -120.0, 0.0)?;
-        in_range("sinr_threshold_db", self.sinr_threshold_db, -10.0, 50.0)?;
-        in_range("noise_figure_db", self.noise_figure_db, 0.0, 30.0)?;
-        in_range("loss_rate", self.loss_rate, 0.0, 1.0)?;
+        self.check(&Lines::default())
+    }
+
+    /// `validate`; value errors name the line from `lines` if the value
+    /// came from config text (emu#035).
+    fn check(&self, lines: &Lines) -> Result<(), RadioError> {
+        let at = |place: Place, key: &str| {
+            let line = lines.line(place, key);
+            move |reason: String| RadioError::Config { line, reason }
+        };
+        let ranged = |place: Place, key: &str, value: f64, min: f64, max: f64| {
+            in_range(key, value, min, max).map_err(at(place, key))
+        };
+        let radio = [
+            ("path_loss_exponent", self.path_loss_exponent, 1.0, 6.0),
+            ("sensitivity_dbm", self.sensitivity_dbm, -120.0, 0.0),
+            ("sinr_threshold_db", self.sinr_threshold_db, -10.0, 50.0),
+            ("noise_figure_db", self.noise_figure_db, 0.0, 30.0),
+            ("loss_rate", self.loss_rate, 0.0, 1.0),
+        ];
+        for (key, value, min, max) in radio {
+            ranged(Place::Radio, key, value, min, max)?;
+        }
         for (index, node) in self.nodes.iter().enumerate() {
+            let place = Place::Node(index);
             if node.id.is_empty() {
-                return Err(RadioError::value("node id must not be empty"));
+                return Err(at(place, "id")("node id must not be empty".to_string()));
             }
             if self.nodes[..index].iter().any(|other| other.id == node.id) {
                 return Err(RadioError::DuplicateNode {
                     id: node.id.clone(),
                 });
             }
-            position(&node.position)?;
+            position(&node.position).map_err(at(place, "position"))?;
             tx_power(node.tx_power_dbm)?;
-            in_range("antenna_gain_dbi", node.antenna_gain_dbi, -20.0, 20.0)?;
+            ranged(
+                place,
+                "antenna_gain_dbi",
+                node.antenna_gain_dbi,
+                -20.0,
+                20.0,
+            )?;
             if let Some(sensitivity) = node.sensitivity_dbm {
-                in_range("sensitivity_dbm", sensitivity, -120.0, 0.0)?;
+                ranged(place, "sensitivity_dbm", sensitivity, -120.0, 0.0)?;
             }
         }
         for (index, wall) in self.walls.iter().enumerate() {
-            position(&wall.from)?;
-            position(&wall.to)?;
-            in_range("loss_db", wall.loss_db, 0.0, 200.0)?;
+            let place = Place::Wall(index);
+            position(&wall.from).map_err(at(place, "from"))?;
+            position(&wall.to).map_err(at(place, "to"))?;
+            ranged(place, "loss_db", wall.loss_db, 0.0, 200.0)?;
             if wall.from == wall.to {
                 return Err(RadioError::ZeroLengthWall { index: index + 1 });
             }
         }
-        for interferer in &self.interferers {
-            position(&interferer.position)?;
+        for (index, interferer) in self.interferers.iter().enumerate() {
+            let place = Place::Interferer(index);
+            position(&interferer.position).map_err(at(place, "position"))?;
             tx_power(interferer.power_dbm)?;
             match &interferer.kind {
                 InterfererKind::Router {
                     duty, period_ps, ..
                 } => {
-                    in_range("duty", *duty, 0.0, 1.0)?;
+                    ranged(place, "duty", *duty, 0.0, 1.0)?;
                     if *period_ps == 0 {
-                        return Err(RadioError::value("period_us must be at least 1"));
+                        return Err(at(place, "period_us")(
+                            "period_us must be at least 1".to_string(),
+                        ));
                     }
                 }
                 InterfererKind::Microwave {
@@ -179,14 +210,16 @@ impl RadioConfig {
                     sweep_mhz: (lo, hi),
                 } => {
                     if !(1..=1000).contains(mains_hz) {
-                        return Err(RadioError::value(format!(
+                        return Err(at(place, "mains_hz")(format!(
                             "mains_hz {mains_hz} out of range 1..1000"
                         )));
                     }
-                    in_range("sweep_mhz", *lo, 2300.0, 2600.0)?;
-                    in_range("sweep_mhz", *hi, 2300.0, 2600.0)?;
+                    ranged(place, "sweep_mhz", *lo, 2300.0, 2600.0)?;
+                    ranged(place, "sweep_mhz", *hi, 2300.0, 2600.0)?;
                     if lo > hi {
-                        return Err(RadioError::value(format!("sweep_mhz {lo} is above {hi}")));
+                        return Err(at(place, "sweep_mhz")(format!(
+                            "sweep_mhz {lo} is above {hi}"
+                        )));
                     }
                 }
             }
@@ -195,13 +228,39 @@ impl RadioConfig {
     }
 }
 
-fn in_range(name: &str, value: f64, min: f64, max: f64) -> Result<(), RadioError> {
+/// Table of a config value: `[radio]` or the index of an array table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    Radio,
+    Node(usize),
+    Wall(usize),
+    Interferer(usize),
+}
+
+/// Line of every key read from config text.
+#[derive(Default)]
+struct Lines(Vec<(Place, String, usize)>);
+
+impl Lines {
+    fn line(&self, place: Place, key: &str) -> Option<usize> {
+        self.0
+            .iter()
+            .find(|(p, k, _)| *p == place && k == key)
+            .map(|(_, _, line)| *line)
+    }
+
+    fn add(&mut self, place: Place, table: &Table) {
+        for (key, _, line) in &table.keys {
+            self.0.push((place, key.clone(), *line));
+        }
+    }
+}
+
+fn in_range(name: &str, value: f64, min: f64, max: f64) -> Result<(), String> {
     if value.is_finite() && (min..=max).contains(&value) {
         Ok(())
     } else {
-        Err(RadioError::value(format!(
-            "{name} {value} out of range {min}..{max}"
-        )))
+        Err(format!("{name} {value} out of range {min}..{max}"))
     }
 }
 
@@ -213,17 +272,12 @@ fn tx_power(dbm: f64) -> Result<(), RadioError> {
     }
 }
 
-fn position(values: &[f64]) -> Result<(), RadioError> {
+/// Every coordinate finite and within +-`POSITION_LIMIT_M`; else the
+/// reason.
+fn position(values: &[f64]) -> Result<(), String> {
     if let Some(value) = values.iter().find(|value| !value.is_finite()) {
-        return Err(RadioError::value(format!(
-            "position {value} is not a finite number"
-        )));
+        return Err(format!("position {value} is not a finite number"));
     }
-    position_limit(values).map_err(RadioError::value)
-}
-
-/// Every coordinate within +-`POSITION_LIMIT_M`; else the reason.
-fn position_limit(values: &[f64]) -> Result<(), String> {
     match values.iter().find(|value| value.abs() > POSITION_LIMIT_M) {
         Some(value) => {
             // Exponent form for huge values: 1e200, not 201 digits.
@@ -267,7 +321,9 @@ struct Tables {
 }
 
 enum Section {
-    /// Root keys or a table outside `radio`: skipped.
+    /// Keys before the first table: skipped, except a `radio` key.
+    Root,
+    /// A table outside `radio`: skipped.
     Skip,
     Radio,
     Node,
@@ -283,7 +339,7 @@ fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {
         interferers: Vec::new(),
     };
     let mut seen = false;
-    let mut section = Section::Skip;
+    let mut section = Section::Root;
     for (index, raw) in text.lines().enumerate() {
         let line = index + 1;
         let content = strip_comment(raw).trim();
@@ -333,6 +389,15 @@ fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {
             continue;
         }
         let target = match section {
+            Section::Root => {
+                if root_radio_key(content) {
+                    return Err(RadioError::config(
+                        line,
+                        "'radio' as a key is not supported; use [radio] tables",
+                    ));
+                }
+                continue;
+            }
             Section::Skip => continue,
             Section::Radio => tables.radio.as_mut(),
             Section::Node => tables.nodes.last_mut(),
@@ -349,6 +414,15 @@ fn read_tables(text: &str) -> Result<Option<Tables>, RadioError> {
         target.keys.push((key, value, line));
     }
     Ok(seen.then_some(tables))
+}
+
+/// `radio = ...` or a dotted `radio.x = ...` (inline table or dotted key
+/// at root; this reader takes `[radio]` tables only).
+fn root_radio_key(content: &str) -> bool {
+    content
+        .split_once('=')
+        .and_then(|(key, _)| key.split('.').next())
+        .is_some_and(|first| first.trim() == "radio")
 }
 
 const fn table(line: usize, name: &'static str) -> Table {
@@ -464,36 +538,55 @@ fn parse_string(rest: &str) -> Result<String, String> {
 
 fn parse_number(text: &str) -> Result<(f64, Option<i64>), String> {
     let invalid = || format!("'{text}' is not a number");
-    let digits_only = text
-        .trim_start_matches(['+', '-'])
-        .chars()
-        .all(|c| c.is_ascii_digit() || c == '_');
-    // TOML: '_' only between digits.
-    let bad_underscore = text.starts_with('_')
-        || text.ends_with('_')
-        || text.contains("__")
-        || text.contains("_.")
-        || text.contains("._");
-    if text.is_empty() || bad_underscore {
-        return Err(invalid());
-    }
+    let integer = toml_number(text).ok_or_else(invalid)?;
     let clean = text.replace('_', "");
-    if !clean
-        .chars()
-        .all(|c| c.is_ascii_digit() || matches!(c, '+' | '-' | '.' | 'e' | 'E'))
-    {
-        return Err(invalid());
-    }
     let number: f64 = clean.parse().map_err(|_| invalid())?;
     if !number.is_finite() {
         return Err(invalid());
     }
-    let integer = if digits_only {
-        Some(clean.parse::<i64>().map_err(|_| invalid())?)
+    let integer = if integer {
+        Some(
+            clean
+                .parse::<i64>()
+                .map_err(|_| format!("integer {text} out of range {}..{}", i64::MIN, i64::MAX))?,
+        )
     } else {
         None
     };
     Ok((number, integer))
+}
+
+/// TOML decimal integer or float (no `inf`, `nan`, hex, octal, binary):
+/// `Some(true)` integer, `Some(false)` float, `None` not a number.
+/// Integer part without leading zeros; fraction and exponent need digits;
+/// `_` only between digits (TOML 1.0, emu#035).
+fn toml_number(text: &str) -> Option<bool> {
+    let body = text.strip_prefix(['+', '-']).unwrap_or(text);
+    let (mantissa, exponent) = match body.find(['e', 'E']) {
+        Some(at) => (&body[..at], Some(&body[at + 1..])),
+        None => (body, None),
+    };
+    let (int, fraction) = match mantissa.split_once('.') {
+        Some((int, fraction)) => (int, Some(fraction)),
+        None => (mantissa, None),
+    };
+    let int_ok = digits(int) && (int == "0" || !int.starts_with('0'));
+    let fraction_ok = fraction.is_none_or(digits);
+    let exponent_ok = exponent.is_none_or(|e| digits(e.strip_prefix(['+', '-']).unwrap_or(e)));
+    (int_ok && fraction_ok && exponent_ok).then_some(fraction.is_none() && exponent.is_none())
+}
+
+/// Decimal digits, `_` only between two digits.
+fn digits(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    !bytes.is_empty()
+        && bytes.iter().enumerate().all(|(k, &b)| {
+            b.is_ascii_digit()
+                || (b == b'_'
+                    && k > 0
+                    && bytes.get(k - 1).is_some_and(u8::is_ascii_digit)
+                    && bytes.get(k + 1).is_some_and(u8::is_ascii_digit))
+        })
 }
 
 // ------------------------------------------------------------- builder
@@ -519,6 +612,15 @@ impl Reader {
             .iter()
             .find(|(name, _, _)| name == key)
             .map(|(_, value, line)| (value.clone(), *line))
+    }
+
+    /// Line of `key`, else of the table header.
+    fn line(&self, key: &str) -> usize {
+        self.table
+            .keys
+            .iter()
+            .find(|(name, _, _)| name == key)
+            .map_or(self.table.line, |(_, _, line)| *line)
     }
 
     fn missing(&self, key: &str) -> RadioError {
@@ -574,17 +676,6 @@ impl Reader {
         }
     }
 
-    /// `numbers` within the position limit; errors name the line.
-    fn position<const N: usize>(&mut self, key: &str) -> Result<Option<[f64; N]>, RadioError> {
-        let line = self.table.keys.iter().find(|(name, _, _)| name == key);
-        let line = line.map_or(self.table.line, |(_, _, line)| *line);
-        let values = self.numbers::<N>(key)?;
-        if let Some(values) = &values {
-            position_limit(values).map_err(|reason| RadioError::config(line, reason))?;
-        }
-        Ok(values)
-    }
-
     /// Error for the first key that was never asked for.
     fn finish(self) -> Result<(), RadioError> {
         match self
@@ -602,13 +693,29 @@ impl Reader {
     }
 }
 
-fn build(tables: Tables) -> Result<RadioConfig, RadioError> {
+fn build(tables: Tables) -> Result<(RadioConfig, Lines), RadioError> {
     let mut config = RadioConfig::default();
+    let mut lines = Lines::default();
+    if let Some(radio) = &tables.radio {
+        lines.add(Place::Radio, radio);
+    }
+    for (place, list) in [
+        (Place::Node as fn(usize) -> Place, &tables.nodes),
+        (Place::Wall, &tables.walls),
+        (Place::Interferer, &tables.interferers),
+    ] {
+        for (index, table) in list.iter().enumerate() {
+            lines.add(place(index), table);
+        }
+    }
     if let Some(radio) = tables.radio {
         let mut r = Reader::new(radio);
         if let Some(seed) = r.integer("seed")? {
             config.seed = u64::try_from(seed).map_err(|_| {
-                RadioError::value(format!("seed {seed} out of range 0..{}", i64::MAX))
+                RadioError::config(
+                    r.line("seed"),
+                    format!("seed {seed} out of range 0..{}", i64::MAX),
+                )
             })?;
         }
         let defaults = [
@@ -629,7 +736,7 @@ fn build(tables: Tables) -> Result<RadioConfig, RadioError> {
         let mut r = Reader::new(table);
         let id = r.text("id")?.ok_or_else(|| r.missing("id"))?;
         let position = r
-            .position::<3>("position")?
+            .numbers::<3>("position")?
             .ok_or_else(|| r.missing("position"))?;
         let mut node = Node::new(&id, position);
         if let Some(power) = r.number("tx_power_dbm")? {
@@ -644,8 +751,8 @@ fn build(tables: Tables) -> Result<RadioConfig, RadioError> {
     }
     for table in tables.walls {
         let mut r = Reader::new(table);
-        let from = r.position::<2>("from")?.ok_or_else(|| r.missing("from"))?;
-        let to = r.position::<2>("to")?.ok_or_else(|| r.missing("to"))?;
+        let from = r.numbers::<2>("from")?.ok_or_else(|| r.missing("from"))?;
+        let to = r.numbers::<2>("to")?.ok_or_else(|| r.missing("to"))?;
         let loss_db = r.number("loss_db")?.ok_or_else(|| r.missing("loss_db"))?;
         r.finish()?;
         config.walls.push(Wall { from, to, loss_db });
@@ -653,13 +760,13 @@ fn build(tables: Tables) -> Result<RadioConfig, RadioError> {
     for table in tables.interferers {
         config.interferers.push(interferer(Reader::new(table))?);
     }
-    Ok(config)
+    Ok((config, lines))
 }
 
 fn interferer(mut r: Reader) -> Result<Interferer, RadioError> {
     let kind = r.text("kind")?.ok_or_else(|| r.missing("kind"))?;
     let position = r
-        .position::<3>("position")?
+        .numbers::<3>("position")?
         .ok_or_else(|| r.missing("position"))?;
     let power_dbm = r
         .number("power_dbm")?
@@ -673,7 +780,15 @@ fn interferer(mut r: Reader) -> Result<Interferer, RadioError> {
             let period_ps = u64::try_from(period_us)
                 .ok()
                 .and_then(|us| us.checked_mul(1_000_000))
-                .ok_or_else(|| RadioError::value(format!("period_us {period_us} out of range")))?;
+                .ok_or_else(|| {
+                    RadioError::config(
+                        r.line("period_us"),
+                        format!(
+                            "period_us {period_us} out of range 1..{}",
+                            u64::MAX / 1_000_000
+                        ),
+                    )
+                })?;
             InterfererKind::Router {
                 channel,
                 duty,
@@ -683,7 +798,10 @@ fn interferer(mut r: Reader) -> Result<Interferer, RadioError> {
         "microwave" => {
             let mains_hz = r.integer("mains_hz")?.unwrap_or(50);
             let mains_hz = u64::try_from(mains_hz).map_err(|_| {
-                RadioError::value(format!("mains_hz {mains_hz} out of range 1..1000"))
+                RadioError::config(
+                    r.line("mains_hz"),
+                    format!("mains_hz {mains_hz} out of range 1..1000"),
+                )
             })?;
             let [lo, hi] = r.numbers::<2>("sweep_mhz")?.unwrap_or([2440.0, 2480.0]);
             InterfererKind::Microwave {

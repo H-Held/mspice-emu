@@ -69,13 +69,6 @@ impl RadioError {
             reason: reason.into(),
         }
     }
-
-    pub(crate) fn value(reason: impl Into<String>) -> Self {
-        Self::Config {
-            line: None,
-            reason: reason.into(),
-        }
-    }
 }
 
 impl fmt::Display for RadioError {

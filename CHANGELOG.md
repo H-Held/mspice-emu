@@ -96,3 +96,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   because of `EMU068` are kept and written at the next `advance` (same or
   new writer); docs say that a frame nobody hears gives no line (emu#034).
   (Z)
+- Radio config reader: a leading UTF-8 BOM is skipped; numbers follow TOML
+  (`.5`, `1.`, `01`, `1e_0`, `-_0` give `EMU064`; integers beyond i64 say
+  so); a root key `radio = { ... }` or `radio.x` gives `EMU064`; every value
+  error in config text names its line; docs say when `parse` gives `None`
+  (emu#035). (Z)
