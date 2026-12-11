@@ -745,6 +745,8 @@ fn file_without_radio_gives_none() {
 
 #[test]
 fn config_errors_name_line_and_reason() {
+    // TC-035-1: the value errors at the end name their line since emu#035 R4
+    // (before: `radio config: <reason>`).
     let antenna = "[[radio.node]]\nid = \"n1\"\nposition = [0, 0, 0]\nantenna_gain_dbi = 21\n";
     let cases = [
         (
@@ -829,39 +831,39 @@ fn config_errors_name_line_and_reason() {
         ),
         (
             "[radio]\nloss_rate = 1.5\n",
-            "radio config: loss_rate 1.5 out of range 0..1",
+            "radio config line 2: loss_rate 1.5 out of range 0..1",
         ),
         (
             "[radio]\npath_loss_exponent = 0\n",
-            "radio config: path_loss_exponent 0 out of range 1..6",
+            "radio config line 2: path_loss_exponent 0 out of range 1..6",
         ),
         (
             "[radio]\nseed = -1\n",
-            "radio config: seed -1 out of range 0..9223372036854775807",
+            "radio config line 2: seed -1 out of range 0..9223372036854775807",
         ),
         (
             "[[radio.node]]\nid = \"\"\nposition = [0, 0, 0]\n",
-            "radio config: node id must not be empty",
+            "radio config line 2: node id must not be empty",
         ),
         (
             antenna,
-            "radio config: antenna_gain_dbi 21 out of range -20..20",
+            "radio config line 4: antenna_gain_dbi 21 out of range -20..20",
         ),
         (
             "[[radio.interferer]]\nkind = \"router\"\nposition = [0, 0, 0]\npower_dbm = 0\nchannel = 6\nduty = 2\n",
-            "radio config: duty 2 out of range 0..1",
+            "radio config line 6: duty 2 out of range 0..1",
         ),
         (
             "[[radio.interferer]]\nkind = \"router\"\nposition = [0, 0, 0]\npower_dbm = 0\nchannel = 6\nperiod_us = 0\n",
-            "radio config: period_us must be at least 1",
+            "radio config line 6: period_us must be at least 1",
         ),
         (
             "[[radio.interferer]]\nkind = \"microwave\"\nposition = [0, 0, 0]\npower_dbm = 0\nmains_hz = 0\n",
-            "radio config: mains_hz 0 out of range 1..1000",
+            "radio config line 5: mains_hz 0 out of range 1..1000",
         ),
         (
             "[[radio.interferer]]\nkind = \"microwave\"\nposition = [0, 0, 0]\npower_dbm = 0\nsweep_mhz = [2480, 2440]\n",
-            "radio config: sweep_mhz 2480 is above 2440",
+            "radio config line 5: sweep_mhz 2480 is above 2440",
         ),
     ];
     for (text, message) in cases {
@@ -1347,4 +1349,150 @@ fn medium_pair_tuned_to(channel: i64) -> (Medium, Sink) {
     let (mut medium, sink) = medium(config(&[("a", [0.0; 3]), ("b", [10.0, 0.0, 0.0])]));
     medium.tune("b", Some(wifi(channel))).unwrap();
     (medium, sink)
+}
+
+// ---------------------------------------------------------------- emu#035 config reader
+
+fn assert_config_error(text: &str, message: &str) {
+    let error = RadioConfig::parse(text).unwrap_err();
+    assert_eq!(
+        (error.code(), error.to_string().as_str()),
+        ("EMU064", message),
+        "{text}"
+    );
+}
+
+#[test]
+fn leading_bom_is_skipped() {
+    assert_config_error(
+        "\u{feff}[radio]\nloss_rate = 5\n",
+        "radio config line 2: loss_rate 5 out of range 0..1",
+    );
+    let cfg = RadioConfig::parse("\u{feff}[radio]\nseed = 3\n")
+        .unwrap()
+        .unwrap();
+    assert_eq!(cfg.seed, 3);
+    // A BOM later in the text is not skipped.
+    assert_config_error(
+        "[radio]\n\u{feff}seed = 3\n",
+        "radio config line 2: invalid key '\u{feff}seed'",
+    );
+}
+
+#[test]
+fn numbers_that_are_not_toml_are_emu064() {
+    for bad in [
+        "1e_0", "-_0", ".5", "1.", "01", "-01.5", "1e", "1._5", "0x10", "+",
+    ] {
+        assert_config_error(
+            &format!("[radio]\nloss_rate = {bad}\n"),
+            &format!("radio config line 2: '{bad}' is not a number"),
+        );
+    }
+    assert_config_error(
+        "[[radio.node]]\nid = \"a\"\nposition = [0, .5, 0]\n",
+        "radio config line 3: '.5' is not a number",
+    );
+}
+
+#[test]
+fn toml_numbers_are_read_as_before() {
+    let text = "[radio]\nseed = 1_000\npath_loss_exponent = 3e0\nsensitivity_dbm = -0.5e2\n\
+                sinr_threshold_db = +1_0.2_5\nnoise_figure_db = 0\nloss_rate = 0.0\n\
+                [[radio.node]]\nid = \"a\"\nposition = [-0, 1E3, 6.5e-1]\n";
+    let cfg = RadioConfig::parse(text).unwrap().unwrap();
+    assert_eq!(cfg.seed, 1000);
+    assert_eq!(
+        (
+            cfg.path_loss_exponent,
+            cfg.sensitivity_dbm,
+            cfg.sinr_threshold_db,
+            cfg.noise_figure_db,
+            cfg.loss_rate
+        ),
+        (3.0, -50.0, 10.25, 0.0, 0.0)
+    );
+    assert_eq!(cfg.nodes[0].position, [0.0, 1000.0, 0.65]);
+}
+
+#[test]
+fn integers_out_of_range_say_so() {
+    assert_config_error(
+        "[radio]\nseed = 9223372036854775808\n",
+        "radio config line 2: integer 9223372036854775808 out of range -9223372036854775808..9223372036854775807",
+    );
+    assert_config_error(
+        "[radio]\nloss_rate = -9_223_372_036_854_775_809\n",
+        "radio config line 2: integer -9_223_372_036_854_775_809 out of range -9223372036854775808..9223372036854775807",
+    );
+    // Largest i64 is an integer.
+    assert_config_error(
+        "[radio]\nseed = 9223372036854775807\nloss_rate = 2\n",
+        "radio config line 3: loss_rate 2 out of range 0..1",
+    );
+}
+
+#[test]
+fn radio_key_at_root_is_emu064() {
+    let message = "radio config line 1: 'radio' as a key is not supported; use [radio] tables";
+    assert_config_error("radio = { seed = 1 }\n", message);
+    assert_config_error("radio.seed = 1\n", message);
+    assert_config_error("radio .seed = 1\n", message);
+    assert_config_error(
+        "title = \"x\"\nradio = { seed = 1 }\n[radio]\n",
+        "radio config line 2: 'radio' as a key is not supported; use [radio] tables",
+    );
+    // Keys named radio inside other tables stay skipped; so do similar keys.
+    assert_eq!(
+        RadioConfig::parse("radios = 1\n[other]\nradio = { seed = 1 }\nradio.seed = 2\n").unwrap(),
+        None
+    );
+}
+
+#[test]
+fn value_errors_name_their_line() {
+    let cases = [
+        (
+            "[radio]\nseed = -1\n",
+            "radio config line 2: seed -1 out of range 0..9223372036854775807",
+        ),
+        (
+            "[[radio.interferer]]\nkind = \"router\"\nposition = [0, 0, 0]\npower_dbm = 0\nchannel = 6\nperiod_us = 99999999999999\n",
+            "radio config line 6: period_us 99999999999999 out of range 1..18446744073709",
+        ),
+        (
+            "[[radio.interferer]]\nkind = \"microwave\"\nposition = [0, 0, 0]\npower_dbm = 0\nmains_hz = -5\n",
+            "radio config line 5: mains_hz -5 out of range 1..1000",
+        ),
+        (
+            "[[radio.node]]\nid = \"a\"\nposition = [0, 0, 0]\n[[radio.node]]\nid = \"b\"\nposition = [0, 0, 0]\nsensitivity_dbm = -121\n",
+            "radio config line 7: sensitivity_dbm -121 out of range -120..0",
+        ),
+        (
+            "[[radio.wall]]\nfrom = [0, 0]\nto = [1, 0]\n\nloss_db = 201\n",
+            "radio config line 5: loss_db 201 out of range 0..200",
+        ),
+    ];
+    for (text, message) in cases {
+        assert_config_error(text, message);
+    }
+    // The API has no lines.
+    let mut cfg = config(&[("a", [0.0; 3])]);
+    cfg.loss_rate = 2.0;
+    assert_radio_error(
+        Medium::new(cfg).err().unwrap(),
+        "EMU064",
+        "radio config: loss_rate 2 out of range 0..1",
+    );
+}
+
+#[test]
+fn any_radio_table_gives_some() {
+    for text in [
+        "[[radio.node]]\nid = \"a\"\nposition = [0, 0, 0]\n",
+        "[[radio.wall]]\nfrom = [0, 0]\nto = [1, 0]\nloss_db = 1\n",
+        "[[radio.interferer]]\nkind = \"microwave\"\nposition = [0, 0, 0]\npower_dbm = 0\n",
+    ] {
+        assert!(RadioConfig::parse(text).unwrap().is_some(), "{text}");
+    }
 }

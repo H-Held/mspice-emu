@@ -13,7 +13,9 @@ emulators to it.
 The co-simulation file is the TOML file of MSpice `--cosim` (MSpice#057).
 `RadioConfig::parse(text)` (or `RadioConfig::load(path)`) reads only `[radio]`, `[[radio.node]]`,
 `[[radio.wall]]` and `[[radio.interferer]]`. All other tables are skipped.
-No `[radio]` table: `Ok(None)`.
+`Ok(None)` if the file has none of `[radio]`, `[[radio.node]]`,
+`[[radio.wall]]`, `[[radio.interferer]]`; any one of them gives
+`Ok(Some(..))` with defaults for the rest (emu#035).
 
 ```toml
 [radio]
@@ -86,6 +88,21 @@ digits); arrays of numbers on one line; `#` comments. Unknown keys and
 unknown `radio.*` tables are errors. Lines of skipped tables are not
 checked; a line inside a skipped multi-line value that looks like a table
 header (`[name]`) is read as one.
+
+Reader details (emu#035):
+
+- A UTF-8 BOM at the start of the text is skipped.
+- Numbers as TOML 1.0 decimal integers and floats: no leading zeros
+  (`01`), digits before and after `.` (`.5`, `1.` are errors), `_` only
+  between digits (`1e_0`, `-_0` are errors). Integers in
+  -9223372036854775808..9223372036854775807, else `integer <n> out of
+  range ...`. Not supported: `inf`, `nan`, hex, octal, binary.
+- A root key `radio = { ... }` or `radio.x = ...` (inline table, dotted
+  key) is an error: `'radio' as a key is not supported; use [radio]
+  tables`. Keys named `radio` inside other tables stay skipped.
+- Every value error names its line: `radio config line <n>: <reason>`.
+  `RadioConfig::validate` and `Medium::new` (config built in code) give
+  `radio config: <reason>`.
 
 ## Model
 
@@ -200,7 +217,7 @@ side by time.
 | `EMU061` | `invalid channel <n> for <wifi or ble>` |
 | `EMU062` | `wall <k> has zero length` (k from 1, file order) |
 | `EMU063` | `tx power <p> dBm out of range -10..30 dBm` (nodes and interferers) |
-| `EMU064` | `radio config line <n>: <reason>` or `radio config: <reason>` |
+| `EMU064` | `radio config line <n>: <reason>` (config text) or `radio config: <reason>` (config built in code) |
 | `EMU065` | `unknown radio node '<id>'` |
 | `EMU066` | `frame from '<id>' at <t> ps lies before its horizon <h> ps`; `advance of '<id>' to <t> ps goes back from <h> ps`; `radio node '<id>' is closed` (`send`, `advance`, `tune` after `close`) |
 | `EMU067` | `frame from '<id>' at <t> ps: <reason>` (no bytes, rate 0, overlaps its previous frame, ends after the largest time) |
