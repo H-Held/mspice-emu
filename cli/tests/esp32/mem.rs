@@ -184,13 +184,16 @@ fn mem_on_a_file_that_is_not_an_elf_is_emu011() {
 mod speed_medium {
     use std::process::Child;
 
-    use super::super::client::{Client, STEP};
+    use super::super::client::Client;
     use super::super::common::read_listening;
     use super::*;
     use mspice_emu_bridge::protocol::{Encoding, Message};
 
     const MS: u64 = 1_000_000_000;
     const CHUNK: u64 = 20 * MS;
+    /// Virtual time of a `mem` run: the last report line comes at about
+    /// 70 ms (ESP32-S3) and 46 ms (ESP32).
+    const MEM_RUN_MS: u64 = 150;
 
     fn build(chip: &str, name: &str) -> String {
         format!("downloads/examples/{chip}/build-{name}/{name}.elf")
@@ -373,7 +376,6 @@ mod speed_medium {
             }
         }
         client.bye();
-        let _ = STEP;
         let (code, stdout, stderr) = finish(child);
         (
             String::from_utf8_lossy(&text).into_owned(),
@@ -411,7 +413,7 @@ mod speed_medium {
                 "--mem-report",
                 json.to_str().unwrap(),
             ],
-            600,
+            MEM_RUN_MS,
         );
         assert_eq!(code, Some(0), "{stderr}");
         assert!(
@@ -463,7 +465,7 @@ mod speed_medium {
             "downloads/examples/esp32s3/mem.bin",
             "GPIO43",
             &["--module", "esp32-s3-wroom-1-n16"],
-            600,
+            MEM_RUN_MS,
         );
         assert_eq!(code, Some(0), "{stderr}");
         assert!(uart.contains("flash 16 MB"), "{uart}");
@@ -485,7 +487,7 @@ mod speed_medium {
             "downloads/examples/esp32s3/mem.bin",
             "GPIO43",
             &["--module", "esp32-s3-wroom-1-n8r8"],
-            600,
+            MEM_RUN_MS,
         );
         assert_eq!(code, Some(0), "{stderr}");
         assert!(uart.contains("psram none"), "{uart}");
@@ -522,7 +524,7 @@ mod speed_medium {
             "downloads/examples/esp32/mem.bin",
             "GPIO1",
             &["--module", "esp32-wrover-e-n8r8"],
-            800,
+            MEM_RUN_MS,
         );
         assert_eq!(code, Some(0), "{stderr}");
         assert!(uart.contains("flash 8 MB"), "{uart}");
@@ -538,7 +540,7 @@ mod speed_medium {
             "downloads/examples/esp32/mem.bin",
             "GPIO1",
             &["--module", "esp32-wroom-32e-n4"],
-            800,
+            MEM_RUN_MS,
         );
         assert_eq!(code, Some(0), "{stderr}");
         assert!(
