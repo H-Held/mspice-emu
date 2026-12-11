@@ -3,7 +3,8 @@
 #
 # mspice-emu (emu#025): builds the Wi-Fi mailbox device mspice-wifi
 # (qemu/hooks/mspice_wifi.c); the mspice-emu object adds it to the esp32
-# or esp32s3 machine with wifi=on. No change to the machine files.
+# or esp32s3 machine with wifi=on (QAPI: MspiceEmuProperties in
+# qapi/qom.json). No change to the machine files.
 # Applies after 0001 to Espressif QEMU esp-develop-9.2.2-20261109.
 --- a/hw/misc/meson.build
 +++ b/hw/misc/meson.build
@@ -16,3 +17,32 @@
  system_ss.add(when: 'CONFIG_EMPTY_SLOT', if_true: files('empty_slot.c'))
  system_ss.add(when: 'CONFIG_LED', if_true: files('led.c'))
  system_ss.add(when: 'CONFIG_PVPANIC_COMMON', if_true: files('pvpanic.c'))
+--- a/qapi/qom.json
++++ b/qapi/qom.json
+@@ -756,6 +756,18 @@
+   'if': 'CONFIG_LINUX' }
+ 
+ ##
++# @MspiceEmuProperties:
++#
++# Properties for mspice-emu objects (mspice-emu bridge).
++#
++# @wifi: add the Wi-Fi mailbox device mspice-wifi (default: false)
++#
++# Since: 9.2
++##
++{ 'struct': 'MspiceEmuProperties',
++  'data': { '*wifi': 'bool' } }
++
++##
+ # @PrManagerHelperProperties:
+ #
+ # Properties for pr-manager-helper objects.
+@@ -1193,6 +1205,7 @@
+       'memory-backend-ram':         'MemoryBackendProperties',
+       'memory-backend-shm':         { 'type': 'MemoryBackendShmProperties',
+                                       'if': 'CONFIG_POSIX' },
++      'mspice-emu':                 'MspiceEmuProperties',
+       'pr-manager-helper':          { 'type': 'PrManagerHelperProperties',
+                                       'if': 'CONFIG_LINUX' },
+       'qtest':                      'QtestProperties',
