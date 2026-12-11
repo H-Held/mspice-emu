@@ -175,6 +175,9 @@ fn sample_trace() -> String {
             1_000_000,
         )
         .unwrap();
+    // TC-033-1: esp2 runs past the BLE frame before it closes. Since emu#033
+    // a node closed at 0 ps no longer hears a frame that starts later.
+    medium.advance("esp2", 2_000_000_000).unwrap();
     medium.close("esp1").unwrap();
     medium.close("esp2").unwrap();
     String::from_utf8(sink.0.lock().unwrap().clone()).unwrap()
