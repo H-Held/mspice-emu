@@ -30,3 +30,4 @@
 | 037 | Test value_split_but_completed_in_time_is_accepted fails on slow runners | done | 2026-12-11 | dev | [037](037-flaky-split-value-test/SUMMARY.md) |
 | 041 | AVR UART input: frame length for every format, not only 8N1 | done | 2026-12-11 | dev | [041](041-avr-uart-input-frame-length/SUMMARY.md) |
 | 042 | simavr 1.7 UART counts a parity bit for every frame | done | 2026-12-11 | dev | [042](042-simavr-uart-parity-bit/SUMMARY.md) |
+| 038 | ESP32-S3: GPIO32 to GPIO48 as plain outputs are reported | done | 2026-12-11 | dev | [038](038-esp32s3-gpio-bank1-outputs/SUMMARY.md) |

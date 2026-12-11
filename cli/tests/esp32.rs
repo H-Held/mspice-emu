@@ -700,3 +700,9 @@ mod speed_medium {
 #[cfg(target_os = "linux")]
 #[path = "esp32/upload.rs"]
 mod upload;
+
+// emu#038: GPIO32 to GPIO48 as plain outputs (`speed_medium` tests, CI job
+// `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/bank1.rs"]
+mod bank1;
