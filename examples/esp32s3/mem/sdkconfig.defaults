@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# mem (emu#022): quad PSRAM support; boots on without PSRAM; no PSRAM test
+# (slow under emulation). Added to ../sdkconfig.defaults.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+# CONFIG_SPIRAM_MEMTEST is not set

@@ -29,6 +29,10 @@ use common::{finish, spawn_in};
 #[path = "esp32/classic.rs"]
 mod classic;
 
+// Modules and memory reports (emu#022).
+#[path = "esp32/mem.rs"]
+mod mem;
+
 const PROGRAM: &str = "downloads/esp32/qemu/bin/qemu-system-xtensa";
 const ROM: &str = "downloads/esp32/qemu/share/qemu/esp32s3_rev0_rom.bin";
 

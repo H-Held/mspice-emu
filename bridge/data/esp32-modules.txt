@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# ESP32 and ESP32-S3 module variants (emu#022). `serve --module`, `mem`,
+# `modules`. One module per line; columns separated by spaces:
+#   name  chip  sram_kib  rtc_fast_kib  rtc_slow_kib  psram_mib  psram_mode  flash_mib
+# chip: esp32 or esp32s3. psram_mode: none (psram_mib 0), quad or octal.
+# Sizes: Espressif module and chip datasheets. Internal SRAM, RTC FAST and
+# RTC SLOW memory belong to the chip (ESP32: 520 KiB, ESP32-S3: 512 KiB,
+# both 8 KiB RTC FAST and 8 KiB RTC SLOW); PSRAM and flash to the module.
+# The ESP32 has quad PSRAM only (ESP32-D0WDR2-V3 in the package: 2 MiB).
+
+esp32-wroom-32e-n4     esp32    520  8  8  0  none   4
+esp32-wroom-32e-n8     esp32    520  8  8  0  none   8
+esp32-wroom-32e-n16    esp32    520  8  8  0  none   16
+esp32-wroom-32e-n4r2   esp32    520  8  8  2  quad   4
+esp32-wroom-32e-n8r2   esp32    520  8  8  2  quad   8
+esp32-wroom-32e-n16r2  esp32    520  8  8  2  quad   16
+esp32-wrover-e-n4r8    esp32    520  8  8  8  quad   4
+esp32-wrover-e-n8r8    esp32    520  8  8  8  quad   8
+esp32-wrover-e-n16r8   esp32    520  8  8  8  quad   16
+
+esp32-s3-wroom-1-n4    esp32s3  512  8  8  0  none   4
+esp32-s3-wroom-1-n8    esp32s3  512  8  8  0  none   8
+esp32-s3-wroom-1-n16   esp32s3  512  8  8  0  none   16
+esp32-s3-wroom-1-n4r2  esp32s3  512  8  8  2  quad   4
+esp32-s3-wroom-1-n8r2  esp32s3  512  8  8  2  quad   8
+esp32-s3-wroom-1-n16r2 esp32s3  512  8  8  2  quad   16
+esp32-s3-wroom-1-n4r8  esp32s3  512  8  8  8  octal  4
+esp32-s3-wroom-1-n8r8  esp32s3  512  8  8  8  octal  8
+esp32-s3-wroom-1-n16r8 esp32s3  512  8  8  8  octal  16
+esp32-s3-mini-1-n8     esp32s3  512  8  8  0  none   8
+esp32-s3-mini-1-n4r2   esp32s3  512  8  8  2  quad   4
