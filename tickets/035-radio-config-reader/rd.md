@@ -1,10 +1,10 @@
 # 035 - Radio config reader: BOM, strict TOML numbers, inline `radio` table, line numbers
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (parser details, error texts)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 029)
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/035-radio-config-reader
 - Merge into: dev
