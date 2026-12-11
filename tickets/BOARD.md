@@ -19,7 +19,7 @@ counts.
 | 028 | [Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR](028-power-state-events/rd.md) | blocked | hard | - | dev | MSpice#097 |
 | 030 | [simavr bridge keeps every pending input beyond the simavr timer pool](030-simavr-input-timer-pool/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 031 | [AVR UART: reserved parity mode gives the same format and frame length](031-avr-uart-reserved-parity/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
-| 032 | [Radio: `tune` takes effect at the node's time, not at settle time](032-radio-tune-at-time/rd.md) | ready | medium | none | dev | none |
+| 032 | [Radio: `tune` takes effect at the node's time, not at settle time](032-radio-tune-at-time/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 033 | [Radio: a closed node receives nothing more](033-radio-closed-node/rd.md) | ready | easy | none | dev | none |
 | 034 | [Radio trace: always valid JSON, lines not lost, frames without receiver documented](034-radio-trace-valid/rd.md) | ready | medium | none | dev | none |
 | 035 | [Radio config reader: BOM, strict TOML numbers, inline `radio` table, line numbers](035-radio-config-reader/rd.md) | ready | medium | none | dev | none |
