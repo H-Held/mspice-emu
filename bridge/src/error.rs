@@ -99,6 +99,21 @@ pub enum Error {
     Strapping {
         text: String,
     },
+    /// Upload (emu#023): the ROM bootloader did not answer SYNC.
+    UploadSync {
+        ms: u64,
+    },
+    /// Upload (emu#023): image does not fit into the flash.
+    ImageTooLarge {
+        size: u64,
+        flash: u64,
+    },
+    /// Upload (emu#023): a ROM command failed, timed out, or the MD5 of
+    /// the written flash differs.
+    Rom {
+        step: &'static str,
+        text: String,
+    },
 }
 
 impl Error {
@@ -125,6 +140,9 @@ impl Error {
             Self::RtlOptions { .. } => "EMU006",
             Self::Rtl { code, .. } => code,
             Self::Strapping { .. } => "EMU050",
+            Self::UploadSync { .. } => "EMU051",
+            Self::ImageTooLarge { .. } => "EMU052",
+            Self::Rom { .. } => "EMU053",
         }
     }
 }
@@ -192,6 +210,13 @@ impl fmt::Display for Error {
                 f,
                 "Renode {found} found, {pinned} pinned; run scripts/fetch-stm32.sh"
             ),
+            Self::UploadSync { ms } => {
+                write!(f, "no sync from ROM bootloader within {ms} ms")
+            }
+            Self::ImageTooLarge { size, flash } => {
+                write!(f, "image {size} bytes larger than flash {flash} bytes")
+            }
+            Self::Rom { step, text } => write!(f, "ROM bootloader, step '{step}': {text}"),
             Self::AdcUnmapped { channel } => {
                 write!(f, "ADC channel {channel} has no mapped node")
             }
