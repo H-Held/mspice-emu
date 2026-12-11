@@ -10,7 +10,7 @@
 - Merge into: dev
 - Needs: none
 - Related: 011 (finding B2)
-- Decision: none
+- Decision: [2026-12-11-016](../../decisions/closed/2026-12-11-016-checkpoint-capability.md) (Henry: A)
 - Version impact: Z
 
 ## Goal
@@ -44,3 +44,5 @@ and agreed, a `checkpoint` in state `idle` gets `P0008 unexpected message
 
 - 2026-12-08: found by review; rejecting unknown capabilities is the smaller
   fix (assumed).
+- 2026-12-11: Henry chose variant A (decision 2026-12-11-016):
+  `Endpoint::new` returns `Result` and rejects `checkpoint` with `EMU029`.
