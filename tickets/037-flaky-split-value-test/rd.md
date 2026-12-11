@@ -1,10 +1,10 @@
 # 037 - Test value_split_but_completed_in_time_is_accepted fails on slow runners
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (test timing, no product change expected)
 - Task: none
 - Requested by: Henry (standing order: bug found while merging 029)
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/037-flaky-split-value-test
 - Merge into: dev
