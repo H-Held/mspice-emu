@@ -22,3 +22,4 @@
 | 021 | ESP32 classic target | done | 2026-12-11 | dev | [021](021-esp32-target/SUMMARY.md) |
 | 032 | Radio: tune applies at the node's time | done | 2026-12-11 | dev | [032](032-radio-tune-at-time/SUMMARY.md) |
 | 033 | Radio: a closed node hears no later frames | done | 2026-12-11 | dev | [033](033-radio-closed-node/SUMMARY.md) |
+| 034 | Radio: positions in range, trace lines kept after a write error | done | 2026-12-11 | dev | [034](034-radio-trace-valid/SUMMARY.md) |

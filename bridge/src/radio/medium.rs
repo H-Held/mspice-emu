@@ -103,6 +103,12 @@ pub struct Medium {
     frames: Vec<Frame>,
     next_seq: u64,
     trace: Option<Box<dyn Write + Send>>,
+    /// Trace lines not yet written whole, from the first cut line on
+    /// (emu#034): kept over an `EMU068` for the next `settle`.
+    backlog: String,
+    /// Bytes of `backlog` the current writer has taken (part of its first
+    /// line).
+    backlog_sent: usize,
 }
 
 impl Medium {
@@ -129,6 +135,8 @@ impl Medium {
             frames: Vec::new(),
             next_seq: 1,
             trace: None,
+            backlog: String::new(),
+            backlog_sent: 0,
         })
     }
 
@@ -137,8 +145,11 @@ impl Medium {
     }
 
     /// Writes one JSON line per frame and receiver (format: `docs/radio.md`).
+    /// Lines left by an `EMU068` of the old writer go whole to this one at
+    /// the next `advance`.
     pub fn set_trace(&mut self, writer: Box<dyn Write + Send>) {
         self.trace = Some(writer);
+        self.backlog_sent = 0;
     }
 
     /// Called for every delivery to `node`, in `advance` order.
@@ -383,17 +394,54 @@ impl Medium {
                 .unwrap_or(0);
             state.tuning.drain(..current);
         }
-        if let Some(writer) = self.trace.as_mut()
-            && !trace.is_empty()
-        {
-            writer
-                .write_all(trace.as_bytes())
-                .and_then(|()| writer.flush())
-                .map_err(|error| RadioError::Trace {
-                    reason: error.to_string(),
-                })?;
+        self.backlog.push_str(&trace);
+        self.write_trace()
+    }
+
+    /// Writes the backlog. On an error the lines not taken whole stay for
+    /// the next call; a line the writer took in part continues there, or
+    /// goes whole to a new writer (`set_trace`).
+    fn write_trace(&mut self) -> Result<(), RadioError> {
+        let Some(writer) = self.trace.as_mut() else {
+            return Ok(());
+        };
+        if self.backlog.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        let mut failed = None;
+        while let Some(rest) = self.backlog.as_bytes().get(self.backlog_sent..)
+            && !rest.is_empty()
+        {
+            match writer.write(rest) {
+                Ok(0) => {
+                    failed = Some(std::io::Error::from(std::io::ErrorKind::WriteZero));
+                    break;
+                }
+                Ok(n) => self.backlog_sent += n,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(error) => {
+                    failed = Some(error);
+                    break;
+                }
+            }
+        }
+        let error = |error: std::io::Error| RadioError::Trace {
+            reason: error.to_string(),
+        };
+        if let Some(failed) = failed {
+            // Drop the lines the writer took whole.
+            let done = self
+                .backlog
+                .get(..self.backlog_sent)
+                .and_then(|taken| taken.rfind('\n'))
+                .map_or(0, |end| end + 1);
+            self.backlog.drain(..done);
+            self.backlog_sent -= done;
+            return Err(error(failed));
+        }
+        self.backlog.clear();
+        self.backlog_sent = 0;
+        writer.flush().map_err(error)
     }
 
     /// Trace line and, if ok, delivery of frame `frame` at node `dst`.

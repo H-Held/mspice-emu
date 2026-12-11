@@ -1152,3 +1152,199 @@ fn calls_of_a_closed_node_are_emu066() {
     medium.send("a", wifi(6), 0, &FRAME, RATE).unwrap();
     assert_eq!(medium.advance("a", MS).unwrap(), []);
 }
+
+// ---------------------------------------------------------------- emu#034 trace
+
+#[test]
+fn positions_beyond_the_limit_are_emu064() {
+    let far = config(&[("a", [1e200, 0.0, 0.0]), ("b", [-1e200, 0.0, 0.0])]);
+    assert_radio_error(
+        Medium::new(far).err().unwrap(),
+        "EMU064",
+        "radio config: position 1e200 m out of range -1000000..1000000 m",
+    );
+    let mut cfg = config(&[("a", [0.0; 3])]);
+    cfg.walls.push(Wall {
+        from: [0.0, 0.0],
+        to: [0.0, -1_000_000.5],
+        loss_db: 3.0,
+    });
+    assert_radio_error(
+        Medium::new(cfg).err().unwrap(),
+        "EMU064",
+        "radio config: position -1000000.5 m out of range -1000000..1000000 m",
+    );
+    let mut cfg = config(&[("a", [0.0; 3])]);
+    cfg.interferers.push(Interferer {
+        position: [0.0, 2e6, 0.0],
+        ..router(6, 1.0)
+    });
+    assert_radio_error(
+        Medium::new(cfg).err().unwrap(),
+        "EMU064",
+        "radio config: position 2000000 m out of range -1000000..1000000 m",
+    );
+    // Config text names the line.
+    let cases = [
+        (
+            "[[radio.node]]\nid = \"a\"\nposition = [1e200, 0, 0]\n",
+            "radio config line 3: position 1e200 m out of range -1000000..1000000 m",
+        ),
+        (
+            "[[radio.wall]]\nfrom = [0, 0]\nto = [-2e6, 0]\nloss_db = 3\n",
+            "radio config line 3: position -2000000 m out of range -1000000..1000000 m",
+        ),
+        (
+            "[[radio.interferer]]\nkind = \"router\"\nposition = [0, 0, 1e7]\npower_dbm = 0\nchannel = 6\n",
+            "radio config line 3: position 10000000 m out of range -1000000..1000000 m",
+        ),
+    ];
+    for (text, message) in cases {
+        assert_radio_error(RadioConfig::parse(text).unwrap_err(), "EMU064", message);
+    }
+}
+
+/// `rssi` field of a trace line as a number.
+fn rssi_of(line: &str) -> f64 {
+    let start = line.find("\"rssi\":").unwrap() + 7;
+    let end = start + line[start..].find(',').unwrap();
+    line[start..end].parse().unwrap()
+}
+
+#[test]
+fn positions_at_the_limit_give_a_number_as_rssi() {
+    let far = 1_000_000.0;
+    let (mut medium, sink) = medium(config(&[("a", [far; 3]), ("b", [-far; 3])]));
+    medium.send("a", wifi(6), 0, &FRAME, RATE).unwrap();
+    advance_all(&mut medium, MS);
+    let lines = sink.lines();
+    assert_eq!(lines.len(), 1, "{}", sink.text());
+    let rssi = rssi_of(&lines[0]);
+    assert!(rssi.is_finite() && rssi < -100.0, "{}", lines[0]);
+    assert!(lines[0].ends_with("\"result\":\"lost\"}"), "{}", lines[0]);
+}
+
+/// Trace writer that fails while `broken` is set; accepts at most `chunk`
+/// bytes per call.
+#[derive(Clone)]
+struct Flaky {
+    sink: Sink,
+    broken: Arc<Mutex<bool>>,
+    chunk: usize,
+}
+
+impl Write for Flaky {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if *self.broken.lock().unwrap() {
+            return Err(io::Error::other("disk full"));
+        }
+        let n = bytes.len().min(self.chunk);
+        self.sink.write(&bytes[..n])
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// a sends at 0 and 1 ms to b; the trace has two lines.
+fn two_frames(writer: Box<dyn Write + Send>) -> Medium {
+    let mut medium = Medium::new(config(&[("a", [0.0; 3]), ("b", [10.0, 0.0, 0.0])])).unwrap();
+    medium.set_trace(writer);
+    medium.send("a", wifi(6), 0, &FRAME, RATE).unwrap();
+    medium.send("a", wifi(6), MS, &FRAME, RATE).unwrap();
+    medium
+}
+
+const LINE_1: &str = "{\"seq\":1,\"t\":0,\"t_end\":160000000,\"src\":\"a\",\"dst\":\"b\",\"kind\":\"wifi\",\"channel\":6,\"len\":20,\"rssi\":-40.18,\"result\":\"ok\"}";
+const LINE_2: &str = "{\"seq\":2,\"t\":1000000000,\"t_end\":1160000000,\"src\":\"a\",\"dst\":\"b\",\"kind\":\"wifi\",\"channel\":6,\"len\":20,\"rssi\":-40.18,\"result\":\"ok\"}";
+
+#[test]
+fn trace_lines_after_a_write_error_go_to_the_same_writer_later() {
+    let flaky = Flaky {
+        sink: Sink::default(),
+        broken: Arc::new(Mutex::new(true)),
+        chunk: usize::MAX,
+    };
+    let mut medium = two_frames(Box::new(flaky.clone()));
+    medium.advance("a", 5 * MS).unwrap();
+    assert_radio_error(
+        medium.advance("b", 5 * MS).unwrap_err(),
+        "EMU068",
+        "cannot write radio trace: disk full",
+    );
+    assert_eq!(flaky.sink.text(), "");
+    *flaky.broken.lock().unwrap() = false;
+    // The deliveries were kept too.
+    assert_eq!(medium.advance("b", 5 * MS).unwrap().len(), 2);
+    assert_eq!(flaky.sink.lines(), [LINE_1, LINE_2]);
+}
+
+#[test]
+fn trace_lines_after_a_write_error_go_whole_to_a_new_writer() {
+    // Takes 30 bytes per call; the second call fails: line 1 is cut.
+    let first = Flaky {
+        sink: Sink::default(),
+        broken: Arc::new(Mutex::new(false)),
+        chunk: 30,
+    };
+    let sink = first.sink.clone();
+    let mut medium = two_frames(Box::new(FailSecond {
+        inner: first,
+        calls: 0,
+    }));
+    medium.advance("a", 5 * MS).unwrap();
+    assert_radio_error(
+        medium.advance("b", 5 * MS).unwrap_err(),
+        "EMU068",
+        "cannot write radio trace: disk full",
+    );
+    assert_eq!(sink.text().len(), 30);
+    let next = Sink::default();
+    medium.set_trace(Box::new(next.clone()));
+    medium.advance("b", 6 * MS).unwrap();
+    assert_eq!(next.lines(), [LINE_1, LINE_2]);
+}
+
+/// Passes the first `write` on, fails every later one.
+struct FailSecond {
+    inner: Flaky,
+    calls: usize,
+}
+
+impl Write for FailSecond {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.calls += 1;
+        if self.calls > 1 {
+            return Err(io::Error::other("disk full"));
+        }
+        self.inner.write(bytes)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn frame_without_any_receiver_gives_no_trace_line() {
+    // One node only.
+    let (mut medium, sink) = medium(config(&[("a", [0.0; 3])]));
+    medium.send("a", wifi(6), 0, &FRAME, RATE).unwrap();
+    assert_eq!(advance_all(&mut medium, MS), []);
+    assert_eq!(sink.text(), "");
+    // Every other node tuned elsewhere.
+    let (mut medium, sink) = medium_pair_tuned_to(11);
+    medium.send("a", wifi(1), 0, &FRAME, RATE).unwrap();
+    assert_eq!(advance_all(&mut medium, MS), []);
+    assert_eq!(sink.text(), "");
+    // Control: tuned to the frame's channel, one line.
+    let (mut medium, sink) = medium_pair_tuned_to(1);
+    medium.send("a", wifi(1), 0, &FRAME, RATE).unwrap();
+    assert_eq!(advance_all(&mut medium, MS).len(), 1);
+    assert_eq!(sink.lines().len(), 1);
+}
+
+fn medium_pair_tuned_to(channel: i64) -> (Medium, Sink) {
+    let (mut medium, sink) = medium(config(&[("a", [0.0; 3]), ("b", [10.0, 0.0, 0.0])]));
+    medium.tune("b", Some(wifi(channel))).unwrap();
+    (medium, sink)
+}
