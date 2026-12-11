@@ -6,6 +6,7 @@
 #include "mspice_emu.h"
 #include "mspice_emu_core.h"
 
+#include <ctype.h>
 #include <inttypes.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -19,6 +20,10 @@
 #define RX_QUEUE 4096
 #define PIN_QUEUE 4096
 #define UNMODELLED 1024
+/* emu#025: Wi-Fi messages waiting for their time. */
+#define WIFI_QUEUE 64
+/* Longest command line: "wifi <ps> <hex of MSPICE_EMU_WIFI_MAX bytes>". */
+#define LINE_MAX (2 * MSPICE_EMU_WIFI_MAX + 64)
 
 struct tx {
 	uint64_t start;
@@ -62,6 +67,17 @@ static mspice_emu_input_fn input_handler;
 static void *input_opaque;
 /* The first run enqueues MSPICE_EMU_PIN_START. */
 static int started;
+
+struct wifi_msg {
+	uint64_t time;
+	size_t len;
+	uint8_t data[MSPICE_EMU_WIFI_MAX];
+};
+
+static struct wifi_msg wifi_queue[WIFI_QUEUE];
+static size_t wifi_count;
+static mspice_emu_wifi_fn wifi_handler;
+static void *wifi_opaque;
 
 static uint64_t unmodelled[UNMODELLED];
 static size_t unmodelled_count;
@@ -107,6 +123,8 @@ static uint64_t next_wakeup(void)
 		next = rx_queue[0].time;
 	if (pin_count && pin_queue[0].time < next)
 		next = pin_queue[0].time;
+	if (wifi_count && wifi_queue[0].time < next)
+		next = wifi_queue[0].time;
 	return next;
 }
 
@@ -141,6 +159,34 @@ static void add_pin(uint64_t time, unsigned pin, int level)
 	pin_count++;
 }
 
+/* "<hex>" into a new pending message at <time>; 0 on success. */
+static int add_wifi(uint64_t time, const char *hex)
+{
+	size_t digits = strlen(hex);
+	if (digits == 0 || digits % 2 || digits / 2 > MSPICE_EMU_WIFI_MAX)
+		return -1;
+	if (wifi_count == WIFI_QUEUE)
+		fail("EMU015 more than %d pending Wi-Fi messages", WIFI_QUEUE);
+	struct wifi_msg msg = { .time = time, .len = digits / 2 };
+	for (size_t i = 0; i < msg.len; i++) {
+		unsigned byte;
+		char pair[3] = { hex[2 * i], hex[2 * i + 1], 0 };
+		char *end;
+		byte = (unsigned)strtoul(pair, &end, 16);
+		if (*end || !isxdigit((unsigned char)pair[0]) || !isxdigit((unsigned char)pair[1]))
+			return -1;
+		msg.data[i] = (uint8_t)byte;
+	}
+	size_t at = wifi_count;
+	while (at > 0 && wifi_queue[at - 1].time > time) {
+		wifi_queue[at] = wifi_queue[at - 1];
+		at--;
+	}
+	wifi_queue[at] = msg;
+	wifi_count++;
+	return 0;
+}
+
 /* "<n>" (GPIO number) or "EN"; 0 on success. */
 static int parse_pin(const char *text, unsigned *pin)
 {
@@ -159,7 +205,7 @@ static int parse_pin(const char *text, unsigned *pin)
 /* Reads commands until a run with a horizon after now. */
 static void wait_for_run(void)
 {
-	char line[128];
+	static char line[LINE_MAX];
 	for (;;) {
 		if (host.read_line(host.ctx, line, sizeof line) != 0)
 			host.quit(host.ctx, 0);
@@ -187,11 +233,16 @@ static void wait_for_run(void)
 		} else if (sscanf(line, "uart %" SCNu64 " %u %u", &ps, &uart, &byte) == 3 &&
 			   uart < UARTS && byte < 256) {
 			add_rx(ps, uart, (uint8_t)byte);
+		} else if (!strncmp(line, "wifi ", 5) && sscanf(line, "wifi %" SCNu64, &ps) == 1 &&
+			   strchr(line + 5, ' ') && add_wifi(ps, strchr(line + 5, ' ') + 1) == 0) {
+			/* added */
 		} else if (sscanf(line, "discard %" SCNu64, &ps) == 1) {
 			while (rx_count && rx_queue[rx_count - 1].time > ps)
 				rx_count--;
 			while (pin_count && pin_queue[pin_count - 1].time > ps)
 				pin_count--;
+			while (wifi_count && wifi_queue[wifi_count - 1].time > ps)
+				wifi_count--;
 		} else if (!strcmp(line, "quit")) {
 			host.quit(host.ctx, 0);
 		} else {
@@ -258,6 +309,17 @@ void mspice_emu_core_timer(void)
 			else
 				say("log EMU013 UART RX byte 0x%02x dropped, no receiver on UART%u", rx.byte,
 				    rx.uart);
+			continue;
+		}
+		/* Wi-Fi messages after pins and UART bytes of the same time. */
+		if (wifi_count && wifi_queue[0].time <= now &&
+		    !(rx_count && rx_queue[0].time <= wifi_queue[0].time) &&
+		    !(pin_count && pin_queue[0].time <= wifi_queue[0].time)) {
+			static struct wifi_msg msg;
+			msg = wifi_queue[0];
+			memmove(&wifi_queue[0], &wifi_queue[1], --wifi_count * sizeof wifi_queue[0]);
+			if (wifi_handler)
+				wifi_handler(wifi_opaque, msg.data, msg.len);
 			continue;
 		}
 		if (horizon <= now) {
@@ -392,4 +454,35 @@ void mspice_emu_fail(const struct mspice_emu_model *model, const char *code, con
 	(void)model;
 	if (active)
 		fail("%s %s", code, text);
+}
+
+void mspice_emu_wifi_tx(const struct mspice_emu_model *model, const uint8_t *msg, size_t len)
+{
+	(void)model;
+	if (!active)
+		return;
+	if (len == 0 || len > MSPICE_EMU_WIFI_MAX)
+		fail("EMU015 Wi-Fi message of %zu bytes (1 to %d)", len, MSPICE_EMU_WIFI_MAX);
+	static char line[LINE_MAX];
+	static const char hex[] = "0123456789abcdef";
+	uint64_t now = host.now_ps(host.ctx);
+	int at = snprintf(line, sizeof line, "wifi %" PRIu64 " ", now);
+	for (size_t i = 0; i < len; i++) {
+		line[at++] = hex[msg[i] >> 4];
+		line[at++] = hex[msg[i] & 15];
+	}
+	line[at] = 0;
+	host.write_line(host.ctx, line);
+	stop_event(now);
+}
+
+int mspice_emu_wifi_rx_handler(const struct mspice_emu_model *model, mspice_emu_wifi_fn handler,
+			       void *opaque)
+{
+	(void)model;
+	if (!active)
+		return -1;
+	wifi_handler = handler;
+	wifi_opaque = opaque;
+	return 0;
 }

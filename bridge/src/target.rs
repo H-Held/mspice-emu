@@ -26,6 +26,11 @@ pub struct StartOptions {
     /// `esp32s3`: port of the virtual USB-UART bridge (pins `DTR`, `RTS`,
     /// `mspice-emu upload`, emu#023). Set to non-blocking by the target.
     pub serial: Option<std::sync::Arc<std::net::TcpListener>>,
+    /// `esp32`, `esp32s3`: co-simulation file with `[radio]` and
+    /// `[[radio.ap]]` (emu#025): Wi-Fi on the simulated medium.
+    pub radio: Option<PathBuf>,
+    /// Radio node of this endpoint; default: the only `[[radio.node]]`.
+    pub radio_node: Option<String>,
 }
 
 /// One microcontroller in the target list.
@@ -187,7 +192,20 @@ fn start_qemu(chip: &'static QemuChip, options: &StartOptions) -> Result<Box<dyn
         .ok_or_else(|| Error::NeedsFirmware {
             target: chip.id.to_string(),
         })?;
-    let qemu = Box::new(Qemu::start(chip, firmware)?);
+    let wifi = match &options.radio {
+        Some(path) => Some(crate::qemu::Wifi::load(
+            path,
+            options.radio_node.as_deref(),
+        )?),
+        None if options.radio_node.is_some() => {
+            return Err(Error::Radio {
+                code: "EMU072",
+                text: "'--radio-node' needs '--radio <file>'".to_string(),
+            });
+        }
+        None => None,
+    };
+    let qemu = Box::new(Qemu::start(chip, firmware, wifi)?);
     let Some(listener) = &options.serial else {
         return Ok(qemu);
     };

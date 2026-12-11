@@ -18,6 +18,7 @@
 #ifndef MSPICE_EMU_H
 #define MSPICE_EMU_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -91,6 +92,25 @@ typedef void (*mspice_emu_input_fn)(void *opaque, unsigned pin, int level);
  */
 int mspice_emu_input_handler(const struct mspice_emu_model *model, mspice_emu_input_fn handler,
 			     void *opaque);
+
+/*
+ * Wi-Fi messages (emu#025). Added to ABI 1 without a new number, like the
+ * inputs above. A message is opaque here: the bridge in mspice-emu and the
+ * firmware shim give it its meaning (mspice-emu bridge/src/wifi/msg.rs).
+ * At most MSPICE_EMU_WIFI_MAX bytes.
+ */
+#define MSPICE_EMU_WIFI_MAX 1600
+
+/* A message from mspice-emu for the firmware, at the current time. */
+typedef void (*mspice_emu_wifi_fn)(void *opaque, const uint8_t *msg, size_t len);
+
+/* Message <msg> of <len> bytes from the firmware to mspice-emu, now. */
+void mspice_emu_wifi_tx(const struct mspice_emu_model *model, const uint8_t *msg, size_t len);
+
+/* Where messages from mspice-emu go. One handler. 0: the bridge is active;
+ * -1: no bridge, nothing will be called. */
+int mspice_emu_wifi_rx_handler(const struct mspice_emu_model *model, mspice_emu_wifi_fn handler,
+			       void *opaque);
 
 /* Fatal error of a model: "error <code> <text>" to mspice-emu, the
  * emulator exits 1. Does not return when the bridge is active. */

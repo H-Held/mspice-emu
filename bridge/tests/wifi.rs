@@ -976,9 +976,10 @@ fn errors_and_warnings_have_codes() {
     let mut sim = Sim::new(config(&[("esp", 0.0)]), vec![tap], &["esp"]);
     assert_eq!(
         sim.world.take_warnings(),
-        vec![
+        vec![(
+            "EMU070",
             "wifi host bridge unavailable: TAP is not supported, use bridge = \"nat\"".to_string()
-        ]
+        )]
     );
     sim.start_sta("esp");
     connected(&sim.connect("esp", "home", ""));
@@ -987,7 +988,10 @@ fn errors_and_warnings_have_codes() {
     sim.world.command("esp", now, &[0x7f, 1, 2]).unwrap();
     assert_eq!(
         sim.world.take_warnings(),
-        vec!["EMU071 wifi message from 'esp' not understood: 7f0102".to_string()]
+        vec![(
+            "EMU071",
+            "wifi message from 'esp' not understood: 7f0102".to_string()
+        )]
     );
     // EMU065: command for a node that is no emulator.
     let error = sim
@@ -1146,4 +1150,70 @@ fn access_point_config_errors_name_the_line() {
             "{text}"
         );
     }
+}
+
+#[test]
+fn radio_start_options_are_checked_before_qemu_starts() {
+    use mspice_emu_bridge::{StartOptions, start_with};
+    let dir = std::env::temp_dir().join(format!("mspice-emu-wifi-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let one = file("one.toml", COSIM);
+    let two = file(
+        "two.toml",
+        "[[radio.node]]\nid = \"a\"\nposition = [0, 0, 0]\n[[radio.node]]\nid = \"b\"\nposition = [1, 0, 0]\n",
+    );
+    let options = |radio: Option<&std::path::Path>, node: Option<&str>| StartOptions {
+        firmware: Some("wifi.bin".into()),
+        radio: radio.map(std::path::Path::to_path_buf),
+        radio_node: node.map(str::to_string),
+        ..StartOptions::default()
+    };
+    let error = |options: StartOptions| {
+        let error = start_with("esp32s3", &options).err().unwrap();
+        (error.code(), error.to_string())
+    };
+    // Positive: the radio part is fine; then QEMU is missing (working
+    // folder `bridge/`).
+    assert_eq!(error(options(Some(&one), None)).0, "EMU008");
+    assert_eq!(error(options(Some(&two), Some("b"))).0, "EMU008");
+    // Negative.
+    let missing = dir.join("missing.toml");
+    let (code, text) = error(options(Some(&missing), None));
+    assert_eq!(code, "EMU069");
+    assert!(
+        text.starts_with(&format!("cannot read '{}': ", missing.display())),
+        "{text}"
+    );
+    assert_eq!(
+        error(options(Some(&two), None)),
+        (
+            "EMU072",
+            format!(
+                "'{}' has 2 radio nodes; choose one with '--radio-node <id>'",
+                two.display()
+            )
+        )
+    );
+    assert_eq!(
+        error(options(None, Some("a"))),
+        (
+            "EMU072",
+            "'--radio-node' needs '--radio <file>'".to_string()
+        )
+    );
+    assert_eq!(
+        error(options(Some(&two), Some("c"))),
+        ("EMU065", "unknown radio node 'c'".to_string())
+    );
+    // An access point is no endpoint node.
+    assert_eq!(
+        error(options(Some(&one), Some("guest"))),
+        ("EMU065", "unknown radio node 'guest'".to_string())
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
 }

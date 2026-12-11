@@ -167,3 +167,60 @@ fn inputs_without_a_handler_start_nothing() {
     assert_eq!(lines, ["ready", "edge 1000 2 1", "stopped 1000 event"]);
     assert_eq!(code, Some(0));
 }
+
+#[test]
+fn wifi_messages_reach_the_model_at_their_time_and_go_back() {
+    // emu#025: `wifi <ps> <hex>` both ways; pending like other inputs,
+    // after pins at the same time; `discard` drops later ones.
+    let host = host_with(1, "wifi", &["FIXTURE_WIFI", "FIXTURE_INPUT"]);
+    let long = "ab".repeat(1600);
+    let (lines, code) = run(
+        &host,
+        &format!(
+            "wifi 1500 01ff\ninput 1500 EN 1\nwifi 700 {long}\nwifi 2300 0700\n\
+             discard 2000\nrun 2500\nrun 2500\nrun 2500\nrun 2500\nrun 2500\nquit\n"
+        ),
+    );
+    let back = format!("wifi 700 ac{}", "ab".repeat(1599));
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "in 0 START 1",
+            "wrx 700 1600 171",
+            &back,
+            "stopped 700 event",
+            "edge 1000 2 1",
+            "stopped 1000 event",
+            "in 1500 EN 1",
+            "wrx 1500 2 1",
+            "wifi 1500 02ff",
+            "stopped 1500 event",
+            "edge 2000 2 0",
+            "stopped 2000 event",
+            "stopped 2500 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn bad_wifi_line_is_emu015() {
+    // Negative: odd hex, not hex, empty, too long (1601 bytes).
+    let long = "00".repeat(1601);
+    for message in ["123", "zz", "", long.as_str()] {
+        let host = host_with(1, "badwifi", &["FIXTURE_WIFI"]);
+        let line = format!("wifi 10 {message}");
+        let (lines, code) = run(&host, &format!("{line}\nrun 2500\n"));
+        let shown: String = line.chars().take(60).collect();
+        assert_eq!(
+            lines,
+            [
+                "ready".to_string(),
+                format!("error EMU015 unknown command '{shown}'")
+            ],
+            "{message}"
+        );
+        assert_eq!(code, Some(1), "{message}");
+    }
+}

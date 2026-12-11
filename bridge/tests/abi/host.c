@@ -8,6 +8,10 @@
  *
  * With FIXTURE_INPUT (emu#023) it also takes the engine inputs and prints
  * each as "in <now> <pin|EN|START> <level>".
+ *
+ * With FIXTURE_WIFI (emu#025) it prints each Wi-Fi message as
+ * "wrx <now> <len> <first byte>" and sends it back with the first byte
+ * plus 1.
  */
 #include "mspice_emu.h"
 #include "mspice_emu_core.h"
@@ -66,6 +70,19 @@ static void fixture_input(void *opaque, unsigned pin, int level)
 }
 #endif
 
+#ifdef FIXTURE_WIFI
+static void fixture_wifi(void *opaque, const uint8_t *msg, size_t len)
+{
+	(void)opaque;
+	static uint8_t back[MSPICE_EMU_WIFI_MAX];
+	printf("wrx %llu %zu %u\n", (unsigned long long)now, len, msg[0]);
+	fflush(stdout);
+	memcpy(back, msg, len);
+	back[0]++;
+	mspice_emu_wifi_tx(&fixture, back, len);
+}
+#endif
+
 static void host_quit(void *ctx, int status)
 {
 	(void)ctx;
@@ -86,6 +103,10 @@ int main(void)
 #ifdef FIXTURE_INPUT
 	if (mspice_emu_input_handler(&fixture, fixture_input, NULL) != 0)
 		return 3;
+#endif
+#ifdef FIXTURE_WIFI
+	if (mspice_emu_wifi_rx_handler(&fixture, fixture_wifi, NULL) != 0)
+		return 4;
 #endif
 	mspice_emu_core_start();
 	for (;;) {

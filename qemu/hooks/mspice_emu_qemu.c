@@ -8,7 +8,8 @@
  *       -object mspice-emu,id=mspice
  *
  * The line protocol runs on stdin/stdout (keep -serial and -monitor off
- * stdio). Time is the virtual clock, which -icount makes a pure function
+ * stdio). With wifi=on (emu#025) the device mspice-wifi is added to the
+ * esp32 or esp32s3 machine (mspice_wifi.h). Time is the virtual clock, which -icount makes a pure function
  * of the executed instructions. The core (mspice_emu_core.c) blocks this
  * thread while mspice-emu decides; the virtual clock does not move then.
  */
@@ -21,10 +22,12 @@
 #include "sysemu/cpu-timers.h"
 #include "sysemu/sysemu.h"
 #include "hw/misc/mspice_emu_core.h"
+#include "hw/misc/mspice_wifi.h"
 
 #define TYPE_MSPICE_EMU "mspice-emu"
 
 static QEMUTimer *wakeup;
+static bool wifi;
 
 static uint64_t host_now_ps(void *ctx)
 {
@@ -77,6 +80,10 @@ static void machine_done(Notifier *notifier, void *data)
 		host_write_line(NULL, "error EMU015 mspice-emu needs -icount (deterministic virtual time)");
 		host_quit(NULL, 1);
 	}
+	if (wifi && mspice_wifi_attach() != 0) {
+		host_write_line(NULL, "error EMU015 mspice-emu wifi=on needs the esp32 or esp32s3 machine");
+		host_quit(NULL, 1);
+	}
 	wakeup = timer_new_ns(QEMU_CLOCK_VIRTUAL, wakeup_cb, NULL);
 	mspice_emu_core_start();
 }
@@ -103,10 +110,21 @@ static void mspice_emu_complete(UserCreatable *uc, Error **errp)
 	qemu_add_machine_init_done_notifier(&machine_done_notifier);
 }
 
+static bool get_wifi(Object *obj, Error **errp)
+{
+	return wifi;
+}
+
+static void set_wifi(Object *obj, bool value, Error **errp)
+{
+	wifi = value;
+}
+
 static void mspice_emu_class_init(ObjectClass *oc, void *data)
 {
 	UserCreatableClass *ucc = USER_CREATABLE_CLASS(oc);
 	ucc->complete = mspice_emu_complete;
+	object_class_property_add_bool(oc, "wifi", get_wifi, set_wifi);
 }
 
 static const TypeInfo mspice_emu_info = {

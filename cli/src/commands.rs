@@ -26,6 +26,8 @@ Commands:
                          tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)
                          esp32s3: --serial tcp:127.0.0.1:<port> adds the USB-UART bridge of the
                          board: pins DTR, RTS (out) for the auto-reset circuit, UART0, upload port
+                         esp32, esp32s3: --radio <cosim.toml> [--radio-node <id>] adds Wi-Fi on the
+                         simulated radio medium ([radio], [[radio.node]], [[radio.ap]])
   upload <image> --port <address> [--baud <n>]
                          Write a flash image (offset 0) through the ROM bootloader of a served
                          esp32s3 (its --serial address); default baud 115200
@@ -142,6 +144,8 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
     let mut pins = None;
     let mut clock_hz = None;
     let mut serial = None;
+    let mut radio = None;
+    let mut radio_node = None;
     let mut rest = options.iter();
     while let Some(option) = rest.next() {
         let slot = match *option {
@@ -153,6 +157,8 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
             "--pins" => &mut pins,
             "--clock-hz" => &mut clock_hz,
             "--serial" => &mut serial,
+            "--radio" => &mut radio,
+            "--radio-node" => &mut radio_node,
             other => {
                 return Err(CliError::Arguments(format!(
                     "unexpected argument '{other}'"
@@ -189,12 +195,19 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
         None => None,
         Some(address) => Some(serial_port(address, target, out)?),
     };
+    if (radio.is_some() || radio_node.is_some()) && !matches!(target, "esp32" | "esp32s3") {
+        return Err(CliError::Arguments(format!(
+            "'--radio' is for targets esp32 and esp32s3, not '{target}'"
+        )));
+    }
     let options = StartOptions {
         firmware: firmware.map(std::path::PathBuf::from),
         design: design.map(std::path::PathBuf::from),
         pins: pins.map(std::path::PathBuf::from),
         clock_hz,
         serial,
+        radio: radio.map(std::path::PathBuf::from),
+        radio_node: radio_node.map(str::to_string),
     };
     let mut endpoint = Endpoint::for_target_with(target, &options)?;
     let listener = Listener::bind(&spec)

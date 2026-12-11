@@ -37,11 +37,12 @@ tar -xJf "$d/qemu-src.tar.xz" -C "$d/qemu-src" --strip-components=1 \
     || fail "FETCH004: cannot unpack the QEMU source"
 
 src=$d/qemu-src
-for file in mspice_emu_core.c mspice_emu_qemu.c esp32s3_ledc.c mspice_esp32_ledc.c mspice_esp32_uart.c; do
+for file in mspice_emu_core.c mspice_emu_qemu.c esp32s3_ledc.c mspice_esp32_ledc.c mspice_esp32_uart.c \
+    mspice_wifi.c; do
     cp "qemu/hooks/$file" "$src/hw/misc/" || fail "FETCH005: cannot copy qemu/hooks/$file"
 done
 for header in bridge/include/mspice_emu.h qemu/hooks/mspice_emu_core.h qemu/hooks/esp32s3_ledc.h \
-    qemu/hooks/mspice_esp32_ledc.h qemu/hooks/mspice_esp32_uart.h; do
+    qemu/hooks/mspice_esp32_ledc.h qemu/hooks/mspice_esp32_uart.h qemu/hooks/mspice_wifi.h; do
     # Both places: QEMU files use "hw/misc/<name>", the core its own folder.
     cp "$header" "$src/include/hw/misc/" && cp "$header" "$src/hw/misc/" \
         || fail "FETCH005: cannot copy $header"

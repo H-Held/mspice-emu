@@ -130,6 +130,21 @@ pub enum Error {
     UploadPort {
         text: String,
     },
+    /// Radio medium or Wi-Fi (emu#024, emu#025): `EMU060` to `EMU079`.
+    /// `text` is the full message after the code.
+    Radio {
+        code: &'static str,
+        text: String,
+    },
+}
+
+impl From<crate::radio::RadioError> for Error {
+    fn from(error: crate::radio::RadioError) -> Self {
+        Self::Radio {
+            code: error.code(),
+            text: error.to_string(),
+        }
+    }
 }
 
 impl Error {
@@ -162,6 +177,7 @@ impl Error {
             Self::Rom { .. } => "EMU053",
             Self::UploadImage { .. } => "EMU054",
             Self::UploadPort { .. } => "EMU055",
+            Self::Radio { code, .. } => code,
         }
     }
 }
@@ -222,9 +238,10 @@ impl fmt::Display for Error {
             Self::FlashImage { path, chip } => {
                 write!(f, "firmware '{path}' is not a valid {chip} flash image")
             }
-            Self::ArmFirmware { text } | Self::RtlOptions { text } | Self::Rtl { text, .. } => {
-                f.write_str(text)
-            }
+            Self::ArmFirmware { text }
+            | Self::RtlOptions { text }
+            | Self::Rtl { text, .. }
+            | Self::Radio { text, .. } => f.write_str(text),
             Self::RenodeVersion { found, pinned } => write!(
                 f,
                 "Renode {found} found, {pinned} pinned; run scripts/fetch-stm32.sh"

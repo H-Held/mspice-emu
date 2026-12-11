@@ -346,7 +346,7 @@ pub struct World {
     air: Vec<(usize, u8, u64, u64)>,
     now: u64,
     out: Vec<Output>,
-    warnings: Vec<String>,
+    warnings: Vec<(&'static str, String)>,
     token: u64,
     sensitivity_dbm: f64,
 }
@@ -427,7 +427,7 @@ impl World {
         }
         for node in &mut nodes {
             if let Role::Ap(ap) = &mut node.role {
-                warnings.append(&mut ap.1.warnings);
+                warnings.extend(ap.1.warnings.drain(..).map(|w| ("EMU070", w)));
             }
         }
         let mut world = Self {
@@ -465,8 +465,9 @@ impl World {
         self.now
     }
 
-    /// Warnings for stderr (code `EMU070`, text), oldest first.
-    pub fn take_warnings(&mut self) -> Vec<String> {
+    /// Warnings for stderr: (code, text), oldest first. `EMU070` host
+    /// bridge, `EMU071` firmware message not understood.
+    pub fn take_warnings(&mut self) -> Vec<(&'static str, String)> {
         std::mem::take(&mut self.warnings)
     }
 
@@ -514,8 +515,9 @@ impl World {
         self.run_until(t_ps.max(self.now))?;
         let Some(command) = Command::decode(bytes) else {
             let head: String = bytes.iter().take(16).map(|b| format!("{b:02x}")).collect();
-            self.warnings.push(format!(
-                "EMU071 wifi message from '{node}' not understood: {head}"
+            self.warnings.push((
+                "EMU071",
+                format!("wifi message from '{node}' not understood: {head}"),
             ));
             return Ok(());
         };
@@ -817,7 +819,8 @@ impl World {
         let now = self.now;
         let next = match &mut self.nodes[node].role {
             Role::Ap(ap) => {
-                self.warnings.append(&mut ap.1.warnings);
+                self.warnings
+                    .extend(ap.1.warnings.drain(..).map(|w| ("EMU070", w)));
                 ap.1.next_poll(now)
             }
             _ => None,

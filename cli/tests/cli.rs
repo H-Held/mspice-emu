@@ -108,6 +108,8 @@ fn help_shows_every_command() {
     // TC-021-2: the flash image line also names esp32 (emu#021 R1).
     // TC-023-1: and `--serial` for esp32s3 plus the command `upload`
     // (emu#023 R2, R3).
+    // TC-025-2: and `--radio`, `--radio-node` for esp32 and esp32s3
+    // (emu#025 R2).
     let help = "Usage: mspice-emu <command>\n\
                 \n\
                 Commands:\n\
@@ -121,6 +123,8 @@ fn help_shows_every_command() {
                 \x20                        tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)\n\
                 \x20                        esp32s3: --serial tcp:127.0.0.1:<port> adds the USB-UART bridge of the\n\
                 \x20                        board: pins DTR, RTS (out) for the auto-reset circuit, UART0, upload port\n\
+                \x20                        esp32, esp32s3: --radio <cosim.toml> [--radio-node <id>] adds Wi-Fi on the\n\
+                \x20                        simulated radio medium ([radio], [[radio.node]], [[radio.ap]])\n\
                 \x20 upload <image> --port <address> [--baud <n>]\n\
                 \x20                        Write a flash image (offset 0) through the ROM bootloader of a served\n\
                 \x20                        esp32s3 (its --serial address); default baud 115200\n\
@@ -267,4 +271,23 @@ fn version_json_rejects_closed_stdout() {
     assert_eq!(stderr.lines().count(), 1, "{stderr}");
     assert!(!stderr.contains("panicked"), "{stderr}");
     assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn radio_options_are_for_esp32_targets_only() {
+    // emu#025: `--radio` and `--radio-node` add Wi-Fi to esp32 and esp32s3.
+    for args in [
+        &["serve", "--target", "atmega328p", "--radio", "cosim.toml"][..],
+        &["serve", "--target", "scripted", "--radio-node", "esp"][..],
+    ] {
+        let target = args[2];
+        assert_error(
+            args,
+            2,
+            &format!(
+                "error EMU006: '--radio' is for targets esp32 and esp32s3, not '{target}'; \
+                 see 'mspice-emu --help'\n"
+            ),
+        );
+    }
 }
