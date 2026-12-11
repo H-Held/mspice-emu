@@ -1,10 +1,10 @@
 # 031 - AVR UART: reserved parity mode gives the same format and frame length
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (one decode in C, one test firmware setting)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 029)
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/031-avr-uart-reserved-parity
 - Merge into: dev
