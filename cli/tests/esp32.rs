@@ -694,6 +694,84 @@ mod speed_medium {
             "QEMU process left over"
         );
     }
+
+    /// Time (us) after `name` in the UART log of the power example
+    /// (`S <us>`, `W <us>`, `C <us>`; esp_rom_printf ends lines with
+    /// "\r\n").
+    fn logged_us(events: &[Message], name: char) -> u64 {
+        let text: Vec<u8> = events
+            .iter()
+            .filter_map(|message| match message {
+                Message::Uart(uart) => Some(uart.data.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        let text = String::from_utf8_lossy(&text);
+        text.lines()
+            .find_map(|line| line.strip_prefix(&format!("{name} ")))
+            .unwrap_or_else(|| panic!("no '{name}' in the UART log: {text:?}"))
+            .trim()
+            .parse()
+            .unwrap()
+    }
+
+    fn power_time(trace: &[String], index: usize) -> u64 {
+        trace[index].split(' ').next().unwrap().parse().unwrap()
+    }
+
+    #[test]
+    fn power_states_of_waiti_and_clock() {
+        // emu#028 C3, C7, C10: boot clocks, WAITI idle, wake-up, 80 MHz.
+        let (child, mut client) = serve(&firmware("power"), &["power", "uart"]);
+        client.pinmap_modes("esp32s3", &[("GPIO43", "out")]);
+        let events = run_to(&mut client, 55 * MS);
+        close(client, child);
+        let trace = common::power_lines(&events);
+        let expected = include_str!("traces/esp32s3_power.power");
+        common::check_power_trace(&trace, expected).unwrap();
+        // C10: idle at the WAITI, right after the timer read before it
+        // (1 us resolution of esp_timer).
+        let sleep = logged_us(&events, 'S') * US;
+        let idle = power_time(&trace, 6);
+        assert!(sleep <= idle && idle < sleep + US, "{sleep} {idle}");
+        // Wake-up before the timer read after it; between them only the
+        // tick interrupt (under 10 us).
+        let wake = logged_us(&events, 'W') * US;
+        let active = power_time(&trace, 7);
+        assert!(
+            active <= wake + US && wake < active + 10 * US,
+            "{wake} {active}"
+        );
+        // C3: the clock change within 1 us of the timer read after it.
+        let clock = logged_us(&events, 'C') * US;
+        let changed = power_time(&trace, 8);
+        assert!(
+            changed <= clock + US && clock < changed + US,
+            "{clock} {changed}"
+        );
+        // C7: the trace check sees one swapped state.
+        let swapped = expected.replacen("cpu idle", "cpu active", 1);
+        assert_eq!(
+            common::check_power_trace(&trace, &swapped),
+            Err(
+                "power message 6: got '40915752000 cpu idle', expected '40915752000 cpu active'"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn engine_without_power_gets_no_power_message() {
+        // emu#028 C2: same firmware, `power` not agreed (QEMU gets no
+        // `power 1`).
+        let (child, mut client) = serve(&firmware("power"), &["uart"]);
+        client.pinmap_modes("esp32s3", &[("GPIO43", "out")]);
+        let events = run_to(&mut client, 55 * MS);
+        close(client, child);
+        assert_eq!(common::power_lines(&events), Vec::<String>::new());
+        assert!(logged_us(&events, 'C') > 0);
+    }
 }
 
 // emu#023: EN, strapping pins, upload (its `speed_medium` tests run in the

@@ -338,6 +338,36 @@ mod speed_medium {
     }
 
     #[test]
+    fn blink_reports_waiti_idle_without_clock() {
+        // emu#028 R2 on the ESP32: WAITI of the idle task between the
+        // 1 ms blink timer interrupts; no clock model, so no `clock_hz`.
+        let (child, mut client) = serve(&firmware("blink"), &["power"]);
+        client.pinmap_modes("esp32", &[("GPIO2", "out")]);
+        let events = run_in_steps(&mut client, &mut 0, 60 * MS, CHUNK);
+        close(client, child);
+        let trace = super::super::common::power_lines(&events);
+        assert_eq!(trace.first().map(String::as_str), Some("0 cpu active"));
+        let idle = trace
+            .iter()
+            .filter(|line| line.ends_with(" cpu idle"))
+            .count();
+        let active = trace
+            .iter()
+            .filter(|line| line.ends_with(" cpu active"))
+            .count();
+        assert!(idle >= 10, "{trace:?}");
+        // Strictly alternating, starting active.
+        assert!(active == idle || active == idle + 1, "{trace:?}");
+        for pair in trace.windows(2) {
+            assert_ne!(
+                pair[0].split(' ').nth(2),
+                pair[1].split(' ').nth(2),
+                "{trace:?}"
+            );
+        }
+    }
+
+    #[test]
     fn blink_toggles_gpio2_every_millisecond() {
         // C3: period of the firmware (1 ms) within 1 us per edge pair.
         let (gpio2, gpio33, stderr) = blink_edges(CHUNK);

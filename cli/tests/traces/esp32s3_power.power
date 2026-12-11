@@ -1,0 +1,15 @@
+# emu#028: `power` messages of examples/esp32s3/power on esp32s3 (QEMU,
+# -icount shift=2) up to 55 ms. Boot: ROM and bootloader switch between
+# XTAL 40 MHz and PLL 80 MHz, ESP-IDF sets 160 MHz; app_main: WAITI (idle),
+# wake-up by the tick, 80 MHz, then the idle task. One line per message:
+# <t in ps> <domain> <state> [<clock_hz>] [detail=<text>].
+0 cpu active 80000000
+12266520000 cpu active 40000000
+12266964000 cpu active 80000000
+13754444000 cpu active 40000000
+22825420000 cpu active 80000000
+39026564000 cpu active 160000000
+40915752000 cpu idle
+50862604000 cpu active 160000000
+50870188000 cpu active 80000000
+50899652000 cpu idle

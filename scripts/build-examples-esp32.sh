@@ -69,5 +69,5 @@ build() {
     done
     printf 'build-examples-esp32: downloads/examples/%s/{%s}.bin\n' "$chip" "$(echo "$@" | tr ' ' ',')"
 }
-build esp32s3 blink ledc uart_echo idle panic
+build esp32s3 blink ledc uart_echo idle panic power
 build esp32 blink ledc uart_echo idle
