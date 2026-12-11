@@ -21,7 +21,7 @@ counts.
 | 031 | [AVR UART: reserved parity mode gives the same format and frame length](031-avr-uart-reserved-parity/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
 | 032 | [Radio: `tune` takes effect at the node's time, not at settle time](032-radio-tune-at-time/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 033 | [Radio: a closed node receives nothing more](033-radio-closed-node/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
-| 034 | [Radio trace: always valid JSON, lines not lost, frames without receiver documented](034-radio-trace-valid/rd.md) | ready | medium | none | dev | none |
+| 034 | [Radio trace: always valid JSON, lines not lost, frames without receiver documented](034-radio-trace-valid/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 035 | [Radio config reader: BOM, strict TOML numbers, inline `radio` table, line numbers](035-radio-config-reader/rd.md) | ready | medium | none | dev | none |
 | 036 | [Radio: a microwave carrier on the band edge counts like a frame on the edge](036-radio-band-edge/rd.md) | ready | easy | none | dev | none |
 | 037 | [Test value_split_but_completed_in_time_is_accepted fails on slow runners](037-flaky-split-value-test/rd.md) | ready | easy | none | dev | none |

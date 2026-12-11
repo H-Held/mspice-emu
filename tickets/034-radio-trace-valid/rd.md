@@ -1,10 +1,10 @@
 # 034 - Radio trace: always valid JSON, lines not lost, frames without receiver documented
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (number limits, error path of the trace)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 029)
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/034-radio-trace-valid
 - Merge into: dev
