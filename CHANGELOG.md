@@ -72,6 +72,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- simavr bridge: reserved UART parity mode `UPM0 = 01` counts no parity bit
+  in the frame length either, as the format `N` says (emu#031). (Z)
 - `scripts/fetch.sh`: a destination ending in `/` gives `FETCH003` as in
   `fetch.ps1` (emu#013). (Z)
 - simavr bridge: the ELF device name is read only inside its section; no NUL
