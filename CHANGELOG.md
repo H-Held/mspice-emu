@@ -56,6 +56,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   seeded random loss, delivery by node horizon, JSON-lines trace with schema;
   `docs/radio.md`; `EMU060` to `EMU069`. (X)
 
+### Changed
+
+- Cleanup after emu#013 to 024 (emu#029): simavr bridge decodes `UCSR0C`
+  once, test helpers in the AVR and fetch tests; no behaviour change. Review
+  report `docs/reviews/2026-12-11-029-cleanup.md`, bug tickets 030 to 036.
+  (Z)
+
 ### Fixed
 
 - `scripts/fetch.sh`: a destination ending in `/` gives `FETCH003` as in

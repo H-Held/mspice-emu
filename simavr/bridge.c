@@ -72,7 +72,7 @@
 static avr_t *avr;
 static const char *firmware_path;
 
-// ---------------------------------------------------------------- output
+// ---------------------------------------------------------------- line protocol
 
 static void say(const char *format, ...)
 {
@@ -82,6 +82,15 @@ static void say(const char *format, ...)
 	va_end(ap);
 	fputc('\n', stdout);
 	fflush(stdout);
+}
+
+// Next command line from stdin without line end; 0 at end of input.
+static int read_line(char *line, size_t size)
+{
+	if (!fgets(line, (int)size, stdin))
+		return 0;
+	line[strcspn(line, "\r\n")] = 0;
+	return 1;
 }
 
 static void fatal(const char *code, const char *format, ...)
@@ -194,24 +203,36 @@ static unsigned uart_cycles_per_bit(void)
 	return per_bit;
 }
 
-static void uart_format(char out[4])
+// Frame settings in UCSR0C: data bits 5 to 8, parity mode UPM0 (0 none,
+// 1 reserved, 2 even, 3 odd), stop bits 1 or 2.
+struct uart_frame {
+	unsigned data;
+	unsigned upm;
+	unsigned stop;
+};
+
+static struct uart_frame uart_frame(void)
 {
 	uint8_t c = avr->data[UCSR0C];
-	unsigned data = 5 + ((c >> 1) & 3);
-	unsigned upm = (c >> 4) & 3;
-	out[0] = (char)('0' + data);
-	out[1] = upm == 2 ? 'E' : upm == 3 ? 'O' : 'N';
-	out[2] = (c & (1 << 3)) ? '2' : '1';
+	return (struct uart_frame){
+		.data = 5 + ((c >> 1) & 3),
+		.upm = (c >> 4) & 3,
+		.stop = (c & (1 << 3)) ? 2 : 1,
+	};
+}
+
+static void uart_format(struct uart_frame f, char out[4])
+{
+	out[0] = (char)('0' + f.data);
+	out[1] = f.upm == 2 ? 'E' : f.upm == 3 ? 'O' : 'N';
+	out[2] = (char)('0' + f.stop);
 	out[3] = 0;
 }
 
-static unsigned uart_bits_per_frame(void)
+static unsigned uart_bits_per_frame(struct uart_frame f)
 {
-	uint8_t c = avr->data[UCSR0C];
-	unsigned data = 5 + ((c >> 1) & 3);
-	unsigned parity = ((c >> 4) & 3) ? 1 : 0;
-	unsigned stop = (c & (1 << 3)) ? 2 : 1;
-	return 1 + data + parity + stop;
+	unsigned parity = f.upm ? 1 : 0;
+	return 1 + f.data + parity + f.stop;
 }
 
 static void uart_out(struct avr_irq_t *irq, uint32_t value, void *param)
@@ -219,11 +240,12 @@ static void uart_out(struct avr_irq_t *irq, uint32_t value, void *param)
 	(void)irq;
 	(void)param;
 	unsigned per_bit = uart_cycles_per_bit();
+	struct uart_frame f = uart_frame();
 	uint64_t start = avr->cycle > tx_free ? avr->cycle : tx_free;
-	tx_free = start + (uint64_t)per_bit * uart_bits_per_frame();
+	tx_free = start + (uint64_t)per_bit * uart_bits_per_frame(f);
 	struct event e = {.cycle = start, .kind = EV_UART, .cycles_per_bit = per_bit,
 			  .byte = value & 0xff};
-	uart_format(e.format);
+	uart_format(f, e.format);
 	memcpy(e.pin, "PD1", sizeof e.pin);
 	push_event(e);
 }
@@ -286,8 +308,10 @@ static void add_level(uint64_t cycle, const char *name, int level)
 {
 	int index = -1;
 	for (int i = 0; i < N_PINS; i++)
-		if (!strcmp(pins[i].name, name))
+		if (!strcmp(pins[i].name, name)) {
 			index = i;
+			break;
+		}
 	if (index < 0)
 		fatal("EMU015", "unknown pin '%s'", name);
 	for (int i = 0; i < MAX_INPUTS; i++) {
@@ -318,14 +342,6 @@ static void discard_inputs(uint64_t after)
 // ---------------------------------------------------------------- ADC
 
 static int adc_mapped[8];
-
-static int read_line(char *line, size_t size)
-{
-	if (!fgets(line, (int)size, stdin))
-		return 0;
-	line[strcspn(line, "\r\n")] = 0;
-	return 1;
-}
 
 static void adc_trigger(struct avr_irq_t *irq, uint32_t value, void *param)
 {

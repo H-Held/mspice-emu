@@ -18,7 +18,13 @@ counts.
 | 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
 | 028 | [Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR](028-power-state-events/rd.md) | blocked | hard | - | dev | MSpice#097 |
-| 029 | [Cleanup after 013 to 024](029-cleanup/rd.md) | in-progress | medium | DennisPockrandt | dev | - |
+| 030 | [simavr bridge keeps every pending input beyond the simavr timer pool](030-simavr-input-timer-pool/rd.md) | ready | medium | none | dev | none |
+| 031 | [AVR UART: reserved parity mode gives the same format and frame length](031-avr-uart-reserved-parity/rd.md) | ready | easy | none | dev | none |
+| 032 | [Radio: `tune` takes effect at the node's time, not at settle time](032-radio-tune-at-time/rd.md) | ready | medium | none | dev | none |
+| 033 | [Radio: a closed node receives nothing more](033-radio-closed-node/rd.md) | ready | easy | none | dev | none |
+| 034 | [Radio trace: always valid JSON, lines not lost, frames without receiver documented](034-radio-trace-valid/rd.md) | ready | medium | none | dev | none |
+| 035 | [Radio config reader: BOM, strict TOML numbers, inline `radio` table, line numbers](035-radio-config-reader/rd.md) | ready | medium | none | dev | none |
+| 036 | [Radio: a microwave carrier on the band edge counts like a frame on the edge](036-radio-band-edge/rd.md) | ready | easy | none | dev | none |
 
 ## Releases
 
@@ -31,6 +37,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/R
 
 ## Can start now
 
+- 030 to 036: bugs found by cleanup 029 (2026-12-11); 032 to 036 radio
+  (before 025, 027 build on it).
 - 025, 027: radio medium (024) on `dev` since 2026-12-11.
 - 021, 023: Henry's request of 2026-12-11 (ESP32 target, upload).
 - 012: protocol trace (Henry, 2026-12-08: early). Cleanup 011 merged
