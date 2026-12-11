@@ -8,7 +8,7 @@ counts.
 | 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | ready | hard | none | dev | emu#005 (done) |
 | 010 | Emulator errors as `bye` with the new draft code | blocked | medium | none | dev | MSpice#043, emu#007 (done), emu#008 (done) |
 | 012 | Protocol trace: record every message, replay as test | ready | medium | none | dev | none |
-| 016 | Checkpoint and restore when the capability is offered | ready | medium | none | dev | none |
+| 016 | Checkpoint and restore when the capability is offered | in-progress | medium | DennisPockrandt | dev | none |
 | 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 020 | ESP32-S3 demo firmware for the product example | ready | easy | none | dev | none (emu#006 done) |

@@ -1,10 +1,10 @@
 # 016 - Checkpoint and restore when the capability is offered
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (endpoint state machine, DRAFT check)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 011)
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/016-checkpoint-capability-state
 - Merge into: dev
