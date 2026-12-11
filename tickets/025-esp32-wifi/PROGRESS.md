@@ -1,6 +1,6 @@
 # 025 - Progress
 
-Updated: 2026-12-11 23:10 UTC
+Updated: 2026-12-11 21:30 UTC
 
 ## State
 
@@ -11,19 +11,22 @@ Done:
    MAC world (`World`: scan, open and WPA2-PSK join, 4-way handshake,
    beacons, beacon timeout, ACK/retries, rate by RSSI, carrier sense),
    access point IPv4 side (`net`: ARP, ping, DHCP, user-mode NAT TCP/UDP).
-3. Tests `bridge/tests/wifi.rs` (17).
+3. Tests `bridge/tests/wifi.rs` (18).
+4. QEMU device `mspice-wifi` (`qemu/hooks/mspice_wifi.c`, patch 0012),
+   ABI `mspice_emu_wifi_tx` / `_rx_handler`, core lines `wifi <ps> <hex>`.
+   QEMU rebuilt (incremental) with it.
+5. Qemu adapter runs the world; `serve --radio <file> [--radio-node <id>]`
+   (`EMU072` option errors).
 
 Open:
 
-4. QEMU device `mspice-wifi` (patch 0012), core lines `wifi <ps> <hex>`.
-5. Qemu adapter runs the world; `serve --radio <file> --radio-node <id>`.
 6. Firmware shim `examples/components/esp_wifi/` (esp_wifi API over the
    device), example `examples/esp32s3-wifi-http/`, end-to-end test.
 7. Docs `docs/wifi.md`, `docs/radio.md`, CHANGELOG, SUMMARY.
 
 ## Next step
 
-Step 4.
+Step 6: firmware shim.
 
 ## Decisions and assumptions
 
@@ -40,12 +43,19 @@ Step 4.
   ESP32 hardware reports.
 - 2026-12-11: AP address = host loopback for the NAT (like slirp's
   10.0.2.2). TAP not supported: `EMU070` warning, radio part runs.
+- 2026-12-11: firmware link is a mailbox device at the chip's Wi-Fi MAC
+  address (ESP32 0x3ff73000, ESP32-S3 0x60033000), interrupt source 0,
+  added at run time by the `mspice-emu` object (`wifi=on`). Patch 0012
+  only adds the file to `hw/misc/meson.build`.
+- 2026-12-11: `EMU072` = wrong `--radio` / `--radio-node` use.
 
 ## Tests
 
 | Command | Result (summary line) |
 |---|---|
-| `cargo test -p mspice-emu-bridge --test wifi` | 17 passed |
+| `cargo test -p mspice-emu-bridge --test wifi` | 18 passed |
+| `cargo test -p mspice-emu-bridge --test abi` | 7 passed |
+| `cargo test -p mspice-emu --test cli` | 11 passed |
 | `cargo test -p mspice-emu-bridge --test radio` | 59 passed |
 
 ## Test changes
@@ -53,6 +63,8 @@ Step 4.
 - TC-025-1: `bridge/tests/radio.rs` `config_errors_name_line_and_reason`:
   case `[[radio.ap]]` (unknown table) is now `[[radio.sta]]`; emu#025 R2
   makes `[[radio.ap]]` a known table.
+- TC-025-2: `cli/tests/cli.rs` `help_shows_every_command`: help gets two
+  lines for `serve --radio` (emu#025 R2).
 
 ## Open problems
 
