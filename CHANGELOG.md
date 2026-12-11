@@ -49,6 +49,12 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   driven in whole ps, inputs at the next clock edge; examples
   `examples/rtl/blink.v` and `echo.v`; `scripts/fetch-verilator.sh`;
   `EMU023` to `EMU026`. (Y)
+- Simulated 2.4 GHz radio medium, library `mspice_emu_bridge::radio`
+  (emu#024): `[radio]` config in the co-simulation file (nodes, walls,
+  router and microwave interferers), Wi-Fi 1..13 and BLE 0..39 channels,
+  log-distance path loss with walls, SINR collisions and interference,
+  seeded random loss, delivery by node horizon, JSON-lines trace with schema;
+  `docs/radio.md`; `EMU060` to `EMU069`. (X)
 
 ### Fixed
 

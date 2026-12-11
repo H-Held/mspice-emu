@@ -19,7 +19,6 @@ CHANGELOG (X), branch CI, SUMMARY, merge.
   API later. Additive, no protocol change.
 - 2026-12-11: `[radio]` parsed by an own TOML subset reader (std only).
   Reason: repo uses only std; the `toml` crate pulls serde and 5+ crates.
-
 - 2026-12-11: No CLI command. Reason: not required by R1 to R6; a new
   command changes the `--help` golden test (test change) and collides with
   parallel tickets 021/023. emu#025 adds the user path.
