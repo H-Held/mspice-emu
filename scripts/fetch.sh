@@ -32,6 +32,7 @@ case /$dest/ in
     */../* | */./*) fail 1 "FETCH003: destination must be inside downloads/" ;;
 esac
 case $dest in
+    */) fail 1 "FETCH003: destination must be inside downloads/" ;;
     downloads/?*) ;;
     *) fail 1 "FETCH003: destination must be inside downloads/" ;;
 esac

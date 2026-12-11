@@ -147,3 +147,36 @@ fn rejects_wrong_hash_url_destination_and_usage() {
     assert!(!dir.path().join("x.txt").exists());
     assert!(!work.join("downloads/x.txt").exists());
 }
+
+/// emu#013: a destination ending in `/` is rejected like `fetch.ps1` does,
+/// with or without that folder, and nothing is written.
+#[test]
+fn rejects_destination_with_trailing_slash() {
+    let dir = TempDir::new("fetch-slash");
+    let url = source(&dir);
+    let work = dir.path().join("work");
+    std::fs::create_dir(&work).unwrap();
+    for existing in [false, true] {
+        if existing {
+            std::fs::create_dir_all(work.join("downloads/a")).unwrap();
+        }
+        let (code, stdout, stderr) = fetch(&work, &[&url, HELLO_SHA, "downloads/a/"]);
+        assert_eq!(
+            (code, stdout.as_str(), stderr.as_str()),
+            (
+                Some(1),
+                "",
+                "error FETCH003: destination must be inside downloads/\n"
+            ),
+            "folder exists: {existing}"
+        );
+        assert!(!work.join("downloads/a/.part").exists());
+        assert_eq!(work.join("downloads/a").exists(), existing);
+    }
+    // A file below a folder still works.
+    let (code, stdout, _) = fetch(&work, &[&url, HELLO_SHA, "downloads/a/b.txt"]);
+    assert_eq!(
+        (code, stdout.as_str()),
+        (Some(0), "fetch: downloads/a/b.txt downloaded\n")
+    );
+}
