@@ -84,6 +84,7 @@ commit, then run `scripts/package.sh`. It stops on a dirty tree, on a
   | `emulators/` | layout of the table above; QEMU data without the Espressif ROM images (R10), Renode portable as fetched, Verilator install without `*_dbg` programs |
   | `examples/<target>/` | built example firmware (`*.elf`, `*.hex`, `*.bin`; no build folders) |
   | `licenses/` | licence texts, `README.md` (part, licence, text), `SOURCE.md` (source and written offer) |
+  | `emulators/lib/` | libraries the programs load beyond glibc, libstdc++ and libgcc (R8) |
   | `manifest.json` | `name`, `version`, `platform`, and `path`, `sha256`, `size` of every other file (R6) |
   | `LICENSE`, `THIRD_PARTY.md`, `README.md`, `CHANGELOG.md` | copies from the repository |
 
@@ -95,3 +96,28 @@ commit, then run `scripts/package.sh`. It stops on a dirty tree, on a
 Never in an archive: `mspice-rtl` and `downloads/rtl-cache/` (R5),
 compilers, ESP-IDF. Same commit and inputs give the same bytes (sorted
 entries, time stamps from the commit time, modes 755 or 644).
+
+## Ubuntu 22.04 and bundled libraries (R8)
+
+The package is built on Ubuntu 22.04 (the oldest supported glibc: programs
+built on a newer system need a newer glibc). Build host tools: `patchelf`,
+`dpkg-query`, and `deb-src` entries in the apt sources (library sources).
+
+- QEMU is configured with `--without-default-features` and only TCG,
+  gcrypt and slirp (`scripts/build-qemu.sh`). Measured 2026-12-11 on Ubuntu
+  22.04: it loads libgcrypt, libgpg-error and zlib besides glibc (the default
+  build about 100 libraries) and starts with only the ROM folder.
+- `scripts/bundle-libs.sh` (called by `package.sh`) copies every library an
+  ELF program of the package loads (`ldd`), except glibc, libstdc++ and
+  libgcc, into `emulators/lib/`, sets the run path `$ORIGIN/<path to
+  emulators/lib>` on the programs and `$ORIGIN` on the libraries
+  (`patchelf`), and writes per library the Debian `copyright` file and a row
+  in `licenses/libs/libraries.md`. Renode is left as fetched (it brings its
+  own runtime).
+- `package.sh` puts the Debian source packages of these libraries
+  (`apt-get source --download-only`) into `upstream/libs/` of the source
+  archive.
+
+Checked 2026-12-11 in a fresh `ubuntu:22.04` container: the bundled QEMU
+loads `libgcrypt.so.20`, `libgpg-error.so.0` and `libz.so.1` from
+`emulators/lib/` (`LD_DEBUG=libs`).

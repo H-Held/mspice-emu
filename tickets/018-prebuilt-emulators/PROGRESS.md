@@ -9,7 +9,7 @@ Large ticket, done in steps on this branch.
 | 1 | R7 program lookup next to the executable | done |
 | 2 | R10 ESP32-S3 ROM: download, SHA-256, cache, `ESP32S3_ROM_PATH` | done |
 | 3 | R1, R3, R5, R6 Linux package script, licences, source archive, `manifest.json` | done (script and tests; run with real downloads: CI YAML, step 7) |
-| 4 | R8 Linux binaries for Ubuntu 22.04 (QEMU features, bundled `lib/`) | open |
+| 4 | R8 Linux binaries for Ubuntu 22.04 (QEMU features, bundled `lib/`) | done (script and tests; full package run on 22.04: CI YAML, step 7) |
 | 5 | R9 RTL system requirement in `list-targets` and docs | done |
 | 6 | R1 Windows package (`package.ps1`, QEMU MinGW cross build) | open, needs Windows CI |
 | 7 | R4 `THIRD_PARTY.md` column "Used as"; CI YAML for Henry | open |
@@ -99,3 +99,32 @@ cache folder was removed afterwards.
 | 2026-12-11 | source archive = `git archive HEAD` plus the unchanged upstream archives; Renode not included | GPL/LGPL need source; Renode is MIT (no source duty) |
 | 2026-12-11 | written offer text in `licenses/SOURCE.md` (three years, by issue) `(assumed)` | R3 asks for a written offer; the wording is a legal promise by Henry: ask him |
 | 2026-12-11 | libraries the shipped programs load (for example libelf of `mspice-emu-simavr`) and their sources: step 4 (R8) | R8 bundles them in `lib/` with licence texts |
+
+## Step 4 (2026-12-11)
+
+- `scripts/build-qemu.sh`: `--without-default-features --enable-tcg
+  --enable-gcrypt --enable-slirp --disable-install-blobs`; ROM copied from
+  `pc-bios/` (dev builds). Measured in `ubuntu:22.04`: the build links
+  libgcrypt, libgpg-error, zlib and glibc; QEMU starts `-M esp32s3` with only
+  the ROM folder; the copied ROM has the pinned SHA-256. Without slirp the
+  fork does not compile (`net/slirp.c` needs `libslirp.h`); Ubuntu 22.04 needs
+  `python3-tomli` (Python 3.10).
+- `scripts/bundle-libs.sh`: libraries into `emulators/lib/`, `$ORIGIN` run
+  paths, Debian copyright files, `licenses/libs/libraries.md`, list of source
+  packages. Called by `package.sh` for every ELF program outside Renode;
+  sources go to `upstream/libs/` of the source archive (`apt-get source`).
+- Checked for real in `ubuntu:22.04`: `bundle-libs.sh` on the minimal QEMU
+  bundles exactly libgcrypt, libgpg-error, zlib; a fresh container loads them
+  from `emulators/lib/` (`LD_DEBUG=libs`); `apt-get source` with deb-src
+  fetches `zlib`.
+- Tests `cli/tests/package.rs` (now 9): stand-ins for `ldd`, `patchelf`,
+  `dpkg-query`, `apt-get`; bundled files, run paths, licence rows, source
+  packages, base libraries left out, missing and unowned library.
+
+## Decisions (step 4)
+
+| When | What | Why |
+|---|---|---|
+| 2026-12-11 | build host Ubuntu 22.04 for the package (CI job `ubuntu-22.04`) | glibc of the build host is the minimum; R8 names 22.04 |
+| 2026-12-11 | licence texts of bundled libraries = Debian `copyright` files; sources = Debian source packages | they are the exact licence and source of the shipped binaries |
+| 2026-12-11 | slirp stays enabled | the fork compiles `net/slirp.c` unconditionally; the minimal build does not link libslirp dynamically |

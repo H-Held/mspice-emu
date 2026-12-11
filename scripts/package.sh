@@ -17,6 +17,8 @@
 # mspice-rtl and downloads/rtl-cache (R5), Verilator *_dbg programs,
 # compilers and ESP-IDF.
 # Same commit and inputs give the same bytes (sorted entries, commit time).
+# Build host: Ubuntu 22.04 (R8: the oldest supported glibc) with patchelf,
+# dpkg and deb-src entries (library sources).
 # MSPICE_EMU_PACKAGE_BINARY=<path>: use this mspice-emu instead of building it
 # (tests).
 set -euo pipefail
@@ -120,6 +122,7 @@ cat >"$l/README.md" <<EOF
 | \`emulators/simavr/mspice-emu-simavr\` (simavr 1.7 and \`simavr/bridge.c\`) | shipped under GPL-3.0 terms | \`simavr-COPYING.txt\` |
 | \`emulators/renode/\` (Renode portable with its .NET runtime) | MIT; bundled parts: own licences | \`emulators/renode/licenses/\` |
 | \`emulators/verilator/\` (Verilator) | LGPL-3.0-only OR Artistic-2.0 | \`Verilator-LICENSE.txt\` |
+| \`emulators/lib/\` (bundled libraries, R8) | per library | \`libs/libraries.md\`, \`libs/<package>.copyright\` |
 | \`examples/\` (built example firmware) | see \`THIRD_PARTY.md\` (libraries of the toolchains and ESP-IDF) | \`THIRD_PARTY.md\` |
 
 Source: \`SOURCE.md\`. Versions and SHA-256: \`THIRD_PARTY.md\`.
@@ -140,6 +143,17 @@ source on a physical medium for no more than the cost of copying, by opening
 an issue at <https://github.com/H-Held/mspice-emu/issues>.
 EOF
 
+# R8: libraries beyond glibc, libstdc++ and libgcc go to emulators/lib/ with
+# $ORIGIN run paths; every ELF program outside Renode (it brings its own).
+programs=("$stage/mspice-emu")
+while IFS= read -r -d '' file; do
+  if [ "$(head -c 4 "$file" | od -An -tx1 | tr -d ' \n')" = "7f454c46" ]; then
+    programs+=("$file")
+  fi
+done < <(find "$e" -path "$e/renode" -prune -o -type f -perm -u+x -print0 | LC_ALL=C sort -z)
+scripts/bundle-libs.sh "$e/lib" "$l/libs" "${programs[@]}"
+mv "$l/libs/sources.txt" "$work/lib-sources.txt"
+
 find "$stage" -type d -exec chmod 755 {} +
 find "$stage" -type f -exec chmod u+rw,go+r {} +
 # R5: no RTL model program in the package.
@@ -155,11 +169,19 @@ git archive --format=tar --prefix=mspice-emu/ HEAD | tar -xf - -C "$src"
 cp "$d/esp32/qemu-src.tar.xz" "$src/upstream/qemu-esp_develop_9.2.2_20261109-src.tar.xz"
 cp "$d/avr/simavr-1.7.tar.gz" "$src/upstream/simavr-1.7.tar.gz"
 cp "$d/verilator/verilator-5.054.tar.gz" "$src/upstream/verilator-5.054.tar.gz"
+# Sources of the bundled libraries (R3, R8): Debian source packages.
+if [ -s "$work/lib-sources.txt" ]; then
+  mkdir -p "$src/upstream/libs"
+  (cd "$src/upstream/libs" && xargs apt-get source --download-only -qq <"$work/lib-sources.txt" >/dev/null) ||
+    fail "cannot download the library sources (apt-get source; deb-src entries enabled?)"
+fi
 cat >"$src/README.md" <<EOF
 # Source of mspice-emu $version
 
 - \`mspice-emu/\`: the repository at commit $(git rev-parse HEAD).
-- \`upstream/\`: unchanged source archives (SHA-256 in \`mspice-emu/THIRD_PARTY.md\`).
+- \`upstream/\`: unchanged source archives (SHA-256 in \`mspice-emu/THIRD_PARTY.md\`);
+  \`upstream/libs/\`: Debian source packages of the libraries in
+  \`emulators/lib/\` of the package (list: \`licenses/libs/libraries.md\` there).
 
 Build: put the archives into \`mspice-emu/downloads/\` as the scripts expect
 (\`esp32/qemu-src.tar.xz\`, \`avr/simavr-1.7.tar.gz\`,
