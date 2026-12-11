@@ -387,18 +387,28 @@ mod speed_medium {
     /// Runs `uart_echo` with engine bytes `(t, byte)` up to `end`. Inputs
     /// discarded by an early stop are sent again (DRAFT.md section 7).
     fn echo(inputs: &[(u64, u8)], end: u64) -> (Vec<(u64, u8)>, Vec<Message>, String) {
+        let inputs: Vec<_> = inputs.iter().map(|(t, b)| (*t, vec![*b])).collect();
+        echo_frames("8N1", &inputs, end)
+    }
+
+    /// As [`echo`], one `uart` event of `format` per `(t, bytes)`.
+    fn echo_frames(
+        format: &str,
+        inputs: &[(u64, Vec<u8>)],
+        end: u64,
+    ) -> (Vec<(u64, u8)>, Vec<Message>, String) {
         let (child, mut client) = serve(&firmware("uart_echo.hex"));
         client.pinmap_modes("atmega328p", &[("PD0", "in"), ("PD1", "out")]);
         let mut t_acc = 0;
         let mut events = Vec::new();
         while t_acc < end {
-            for (t, byte) in inputs.iter().filter(|(t, _)| *t >= t_acc && *t > 0) {
+            for (t, bytes) in inputs.iter().filter(|(t, _)| *t >= t_acc && *t > 0) {
                 client.send(&Message::Uart(Uart {
                     t: *t,
                     pin: "PD0".to_string(),
                     baud: 9600,
-                    format: "8N1".to_string(),
-                    data: vec![*byte],
+                    format: format.to_string(),
+                    data: bytes.clone(),
                 }));
             }
             let step = match client.advance(end) {
@@ -463,6 +473,47 @@ mod speed_medium {
             stderr,
             "warning EMU013: UART RX byte 0x41 dropped, receiver disabled\n"
         );
+    }
+
+    #[test]
+    fn uart_input_of_every_protocol_format_reaches_the_firmware() {
+        // emu#041: each format gets its frame length, none is refused.
+        // Byte spacing inside one event: unit test in bridge/src/simavr.rs.
+        let start = 2 * MS;
+        for format in ["8N1", "8N2", "8E1", "8O1"] {
+            let inputs = [(start, vec![b'A']), (start + 2 * MS, vec![b'B'])];
+            let (bytes, events, stderr) = echo_frames(format, &inputs, 10 * MS);
+            assert_eq!(
+                bytes.iter().map(|(_, b)| *b).collect::<Vec<_>>(),
+                b"AB",
+                "{format}: {events:?}"
+            );
+            assert!(stderr.is_empty(), "{format}: {stderr}");
+        }
+    }
+
+    #[test]
+    fn uart_input_with_malformed_format_is_rejected_with_p0010() {
+        // emu#041: never a guessed frame length.
+        for format in ["8X1", "10N1", "7N1", ""] {
+            let (child, mut client) = serve(&firmware("uart_echo.hex"));
+            client.pinmap_modes("atmega328p", &[("PD0", "in"), ("PD1", "out")]);
+            client.send(&Message::Uart(Uart {
+                t: 2 * MS,
+                pin: "PD0".to_string(),
+                baud: 9600,
+                format: format.to_string(),
+                data: vec![b'A'],
+            }));
+            let (code, text) = client.expect_error(STEP);
+            assert_eq!(code, "P0010", "{format:?}");
+            assert_eq!(
+                text, "invalid value for 'format' in 'uart': must be '8N1', '8E1', '8O1' or '8N2'",
+                "{format:?}"
+            );
+            let (code, _, _) = finish(child);
+            assert_eq!(code, Some(1), "{format:?}");
+        }
     }
 
     #[test]
