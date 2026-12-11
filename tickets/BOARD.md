@@ -20,6 +20,7 @@ counts.
 | 039 | [After `mspice-emu upload` QEMU ends with EMU010 instead of booting the new firmware](039-upload-hard-reset-boots/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 040 | [ESP32-S3: UART1 messages carry the pins of the GPIO matrix routing](040-uart1-pin-routing/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
+| 044 | [ESP32: a write to a GPIO the chip does not have ends the session](044-esp32-missing-pin-write/rd.md) | ready | easy | none | dev | none |
 
 ## Releases
 
@@ -32,7 +33,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/R
 
 ## Can start now
 
-- 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11. 028: MSpice#097 merged 2026-12-11.
+- 044: found by 038 (2026-12-11). 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11. 028: MSpice#097 merged 2026-12-11.
 - 038 to 040: bugs found by the ultrasonic board co-simulation (Lucas, 2026-12-11). All `Needs: none`, can run in parallel; 038 and 040 share the QEMU GPIO patch (merge early).
 - 030 to 036: bugs found by cleanup 029 (2026-12-11); 032 to 036 radio
   (before 025, 027 build on it).
