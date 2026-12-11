@@ -14,3 +14,8 @@ Built by `scripts/build-examples-stm32.sh` into `downloads/examples/stm32/`.
 `rtl_verilator`. `blink.v`: `led` toggles every 1000 rising clock edges.
 `echo.v`: `out` takes `in` at each rising clock edge. Built at `serve` time
 into `downloads/rtl-cache/`.
+
+`esp32/` (emu#021): ESP-IDF blink (GPIO2 and GPIO33), ledc (high and low
+speed channel), uart_echo and idle for the ESP32 (classic), settings in
+`esp32/sdkconfig.defaults`. Built by `scripts/build-examples-esp32.sh`
+(with `esp32s3/`) into `downloads/examples/esp32/`.

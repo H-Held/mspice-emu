@@ -32,6 +32,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `scripts/fetch-esp32.sh`, `scripts/build-qemu.sh`,
   `scripts/build-examples-esp32.sh`, ESP-IDF examples in `examples/esp32s3/`;
   `EMU016` to `EMU018`, `EMU010` also during the run. (Y)
+- Target `esp32` (ESP32) in the same QEMU: patch `0005` and hooks
+  `qemu/hooks/mspice_esp32_ledc.c` (high and low speed LEDC as `pwm`),
+  `qemu/hooks/mspice_esp32_uart.c` (UART0 to UART2 with bit time); pins
+  GPIO0 to GPIO39 as in ESP-IDF, `out` on input-only GPIO34 to GPIO39 is
+  `P0010`; ROM images by `scripts/fetch-esp32-rom.sh` (pinned SHA-256,
+  never committed or shipped); examples in `examples/esp32/`; the QEMU
+  bridge queues up to 1024 UART TX bytes (was 256). (Y)
 - Targets `stm32f4` (STM32F407) and `stm32g0` (STM32G071) in Renode 1.17.1:
   own platform files, timer, ADC and USART models and a TCP endpoint in
   `renode/` (GPL-2.0-or-later), `serve --firmware` (ARM ELF), GPIO and timer

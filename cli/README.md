@@ -41,7 +41,7 @@ version 0), then exits.
 ## Targets
 
 `scripted` (built in), `atmega328p` (simavr, after `sh scripts/fetch-avr.sh`),
-`esp32s3` (QEMU, after `sh scripts/fetch-esp32.sh`), `stm32f4` and `stm32g0`
+`esp32` and `esp32s3` (QEMU, after `sh scripts/fetch-esp32.sh`), `stm32f4` and `stm32g0`
 (Renode, after `sh scripts/fetch-stm32.sh`) can be started. `list-targets`
 status: `available`, `not built` (fetch script not run) or `planned`.
 `rtl_verilator` (emu#008) is planned.
@@ -92,6 +92,38 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32s3 \
   `EMU010` with "during the run".
 - Linux only (QEMU build). Needs a C compiler, ninja, pkg-config, glib,
   libgcrypt, libslirp, pixman, python3 with venv, cmake.
+
+### esp32 (emu#021)
+
+Same QEMU and scripts as `esp32s3`; `scripts/fetch-esp32.sh` also runs
+`scripts/fetch-esp32-rom.sh` (ESP32 ROM images, pinned SHA-256, into
+`downloads/esp32/rom/`; never committed or shipped).
+
+```sh
+sh scripts/build-examples-esp32.sh   # also blink, ledc, uart_echo, idle into downloads/examples/esp32/
+cargo run --release --locked -p mspice-emu -- serve --target esp32 \
+    --firmware downloads/examples/esp32/blink.bin --encoding json
+```
+
+- Firmware: flash image as for `esp32s3`, chip ID 0 (ESP32) in the image
+  header; an ESP32-S3 image is `EMU018`.
+- Time as for `esp32s3` (`-icount shift=2`, fixed core turns).
+- Pins `GPIO0`-`GPIO23`, `GPIO25`-`GPIO27`, `GPIO32`-`GPIO39` (ESP-IDF's
+  valid GPIOs); modes `out` on all but `GPIO34`-`GPIO39` (input-only: `out`
+  there is `P0010` `invalid value for 'pin' in 'pinmap': GPIO34 is
+  input-only on esp32`), `in` on the UART RX pins.
+- Capabilities `pwm` (LEDC: high speed `ledc_hs0`-`ledc_hs7`, low speed
+  `ledc_ls0`-`ledc_ls7`) and `uart` (UART0: TX `GPIO1`, RX `GPIO3`; UART1:
+  TX `GPIO10`, RX `GPIO9`; UART2: TX `GPIO17`, RX `GPIO16`; bit time from
+  `UART_CLKDIV` and the APB clock (40 MHz in the ROM, 80 MHz after the
+  PLL) or REF_TICK). No receiver clock gate: no byte is dropped.
+- Not modelled: as `esp32s3`; a write to RMT or PCNT gives `EMU017` once
+  per register (blocks that ESP-IDF sets up at every start, such as I2S
+  or RTC IO, are silent). No TX FIFO back pressure (as `esp32s3`): the
+  firmware writes bytes faster than the line, the bridge queues up to
+  1024 per UART (`EMU015` beyond).
+- Flash image: the bootloader header is at 0x1000 (ESP-IDF's ESP32
+  layout).
 
 ### stm32f4, stm32g0 (emu#007)
 
