@@ -1,0 +1,9 @@
+# emu#028: `power` messages of examples/avr/sleep.c on atmega328p.
+# PD2 high at 0, low at 1 ms, high at 1.02 ms. One line per message:
+# <t in ps> <domain> <state> [<clock_hz>]. Cycle = 62500 ps.
+0 cpu active 16000000
+1812500 cpu power_down
+1000000000 cpu active 16000000
+1002562500 cpu idle
+2001875000 cpu active 16000000
+2003875000 cpu power_down

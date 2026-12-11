@@ -11,12 +11,14 @@ use std::path::Path;
 
 use crate::child::require_files;
 use crate::line_child::{LineChild, Wire};
-use crate::{Adapter, Error, Level, PinCaps, SimTime, Stop, UartEvent};
+use crate::{Adapter, Error, Level, PinCaps, PowerEvent, SimTime, Stop, UartEvent};
 
 /// Bridge program, relative to the repository root (working folder).
 pub const PROGRAM: &str = "downloads/simavr/mspice-emu-simavr";
 /// One CPU cycle at 16 MHz.
 pub const CYCLE_PS: u64 = 62_500;
+/// CPU clock in Hz.
+const CLOCK_HZ: u64 = 16_000_000;
 /// AVcc and ADC reference in mV.
 const AVCC_MV: f64 = 5000.0;
 
@@ -68,9 +70,14 @@ impl Simavr {
     /// Starts the bridge program with `firmware` and waits for `ready`.
     pub fn start(firmware: &Path) -> Result<Self, Error> {
         require_files("atmega328p", "avr", &[Path::new(PROGRAM)])?;
-        Ok(Self {
-            child: LineChild::start(WIRE, [firmware.as_os_str()], &PINS)?,
-        })
+        let mut child = LineChild::start(WIRE, [firmware.as_os_str()], &PINS)?;
+        // emu#028: the CPU runs from reset; the program reports the changes.
+        child.report_first(PowerEvent::cpu(
+            SimTime::default(),
+            "active",
+            Some(CLOCK_HZ),
+        ));
+        Ok(Self { child })
     }
 }
 
@@ -112,7 +119,11 @@ impl Adapter for Simavr {
     }
 
     fn capabilities(&self) -> Vec<String> {
-        vec!["sample".to_string(), "uart".to_string()]
+        vec![
+            "power".to_string(),
+            "sample".to_string(),
+            "uart".to_string(),
+        ]
     }
 
     fn map_adc(&mut self, pins: &[String]) -> Result<(), Error> {

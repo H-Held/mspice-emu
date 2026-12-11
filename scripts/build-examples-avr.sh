@@ -19,10 +19,10 @@ tc=downloads/avr/avr-gcc-15.2.0-x64-linux/bin
 
 out=downloads/examples/avr
 mkdir -p "$out"
-for name in blink pwm adc uart_echo; do
+for name in blink pwm adc uart_echo sleep; do
     "$tc/avr-gcc" -mmcu=atmega328p -DF_CPU=16000000UL -Os -Wall -Wextra -Werror \
         -o "$out/$name.elf" "examples/avr/$name.c" || fail "BUILD001: $name does not compile"
     "$tc/avr-objcopy" -O ihex -R .eeprom "$out/$name.elf" "$out/$name.hex" \
         || fail "BUILD001: $name: no HEX"
 done
-printf 'build-examples-avr: %s/{blink,pwm,adc,uart_echo}.{elf,hex}\n' "$out"
+printf 'build-examples-avr: %s/{blink,pwm,adc,uart_echo,sleep}.{elf,hex}\n' "$out"

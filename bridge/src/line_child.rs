@@ -170,6 +170,12 @@ impl LineChild {
         }
     }
 
+    /// Reports `event` before anything of the program (the power state
+    /// at reset, emu#028).
+    pub fn report_first(&mut self, event: PowerEvent) {
+        self.queue.push_front(Stop::Power(event));
+    }
+
     /// `time` in units of the pipe (rounded down).
     pub fn units(&self, time: SimTime) -> u64 {
         time.as_ps() / self.wire.unit_ps

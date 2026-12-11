@@ -62,8 +62,48 @@ fn serve(firmware: &str) -> (Child, Client) {
     };
     let mut client = Client::connect(&spec, Encoding::Json);
     let hello = client.hello_with(&["sample", "uart"]);
-    assert_eq!(hello.capabilities, ["sample", "uart"]);
+    // Test-Change TC-028-2: `power` offered too (emu#028 R1); not agreed here.
+    assert_eq!(hello.capabilities, ["power", "sample", "uart"]);
     (child, client)
+}
+
+#[cfg(target_os = "linux")]
+/// Like [`serve`], the engine agrees `power` too (emu#028).
+fn serve_power(firmware: &str) -> (Child, Client) {
+    let mut child = spawn_in(
+        &root(),
+        &[
+            "serve",
+            "--target",
+            "atmega328p",
+            "--firmware",
+            firmware,
+            "--encoding",
+            "json",
+        ],
+    );
+    let Ok(spec) = common::read_listening(&mut child) else {
+        let (code, _, stderr) = finish(child);
+        panic!("serve did not start (exit {code:?}): {stderr}");
+    };
+    let mut client = Client::connect(&spec, Encoding::Json);
+    let hello = client.hello_with(&["power", "uart"]);
+    assert_eq!(hello.capabilities, ["power", "sample", "uart"]);
+    (child, client)
+}
+
+#[cfg(target_os = "linux")]
+/// Every message but `stopped` of `advance` steps until `t_acc` is `end`.
+fn run_until(client: &mut Client, end: u64) -> Vec<Message> {
+    let mut events = Vec::new();
+    while client.accepted_time() < end {
+        let step = client.advance(end).unwrap();
+        events.extend(
+            step.into_iter()
+                .filter(|message| !matches!(message, Message::Stopped { .. })),
+        );
+    }
+    events
 }
 
 #[cfg(target_os = "linux")]
@@ -250,6 +290,78 @@ mod speed_medium {
             !Path::new(&format!("/proc/{}", bridge[0])).exists(),
             "bridge process left over"
         );
+    }
+
+    /// `edge` from the engine on `PD2`.
+    fn pd2(t: u64, level: u8) -> Message {
+        Message::Edge {
+            t,
+            pin: "PD2".to_string(),
+            level,
+        }
+    }
+
+    #[test]
+    fn sleep_example_reports_power_down_idle_and_wake_on_int0() {
+        // emu#028 C5: active -> power_down -> active on INT0 (PD2 low at
+        // 1 ms, exactly then) -> idle -> active (Timer1) -> power_down.
+        let (child, mut client) = serve_power(&firmware("sleep.hex"));
+        client.pinmap_modes("atmega328p", &[("PB5", "out"), ("PD2", "in")]);
+        client.send(&pd2(0, 1));
+        let mut events = run_until(&mut client, MS);
+        client.send(&pd2(MS, 0));
+        events.extend(run_until(&mut client, MS + 20_000_000));
+        client.send(&pd2(MS + 20_000_000, 1));
+        events.extend(run_until(&mut client, 5 * MS));
+        close(client, child);
+        let trace = common::power_lines(&events);
+        let expected = include_str!("traces/atmega328p_sleep.power");
+        common::check_power_trace(&trace, expected).unwrap();
+        // The LED marks the phases between the states.
+        let leds = edges(&events);
+        assert_eq!(leds.len(), 2, "{leds:?}");
+        assert!(MS < leds[0].0 && leds[0].0 < 1_002_562_500, "{leds:?}");
+        assert!(
+            2_001_875_000 < leds[1].0 && leds[1].0 < 2_003_875_000,
+            "{leds:?}"
+        );
+        // C7: the trace check sees one swapped state.
+        let swapped = expected.replace("cpu idle", "cpu power_save");
+        assert_eq!(
+            common::check_power_trace(&trace, &swapped),
+            Err(
+                "power message 3: got '1002562500 cpu idle', expected '1002562500 cpu power_save'"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn firmware_without_sleep_reports_only_the_reset_state() {
+        // emu#028 C8: uart_echo never sleeps.
+        let (child, mut client) = serve_power(&firmware("uart_echo.hex"));
+        client.pinmap_modes("atmega328p", &[("PD1", "out")]);
+        let events = run_until(&mut client, 20 * MS);
+        close(client, child);
+        assert_eq!(
+            common::power_lines(&events),
+            ["0 cpu active 16000000"],
+            "{events:?}"
+        );
+    }
+
+    #[test]
+    fn engine_without_power_gets_no_power_message_from_sleeping_firmware() {
+        // emu#028 C2: same sleeping firmware, `power` not agreed.
+        let (child, mut client) = serve(&firmware("sleep.hex"));
+        client.pinmap_modes("atmega328p", &[("PB5", "out"), ("PD2", "in")]);
+        client.send(&pd2(0, 1));
+        let mut events = run_until(&mut client, MS);
+        client.send(&pd2(MS, 0));
+        events.extend(run_until(&mut client, 5 * MS));
+        close(client, child);
+        assert!(common::power_lines(&events).is_empty(), "{events:?}");
+        assert_eq!(edges(&events).len(), 2, "{events:?}");
     }
 
     #[test]

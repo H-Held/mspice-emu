@@ -27,6 +27,10 @@
 //                                 byte sent by USART0: start bit at cycle,
 //                                 <cpb> cycles per bit, format like 8N1
 //   sample <cycle> <pin>          ADC conversion, waits for `value`
+//   power <cycle> cpu <state> <hz>
+//                                 CPU power state change (emu#028): the
+//                                 sleep mode of SMCR at SLEEP (hz 0),
+//                                 `active` (hz 16000000) on wake-up
 //   stopped <cycle> <event|horizon>
 //   log <code> <text>             one log line for stderr
 //   error <code> <text>           fatal, the program exits with 1
@@ -68,6 +72,7 @@
 #define UCSR0A 0xC0
 #define RXEN0 4
 #define U2X0 1
+#define SMCR 0x53
 
 static avr_t *avr;
 static const char *firmware_path;
@@ -112,18 +117,9 @@ static void quiet_logger(avr_t *a, const int level, const char *format, va_list 
 		vfprintf(stderr, format, ap);
 }
 
-// Deterministic sleep: simavr's default sleep waits for the wall clock and
-// then adds one cycle. Here it does not wait, and it takes the extra cycle
-// back so the CPU wakes exactly at the cycle of the next timer.
-static void exact_sleep(avr_t *a, avr_cycle_count_t how_long)
-{
-	if (how_long > 0)
-		a->cycle -= 1;
-}
-
 // ---------------------------------------------------------------- events
 
-enum kind { EV_EDGE, EV_UART };
+enum kind { EV_EDGE, EV_UART, EV_POWER };
 
 struct event {
 	uint64_t cycle;
@@ -133,6 +129,8 @@ struct event {
 	unsigned cycles_per_bit;
 	char format[4];
 	unsigned byte;
+	const char *state; // EV_POWER
+	unsigned hz;       // EV_POWER, 0: no clock
 };
 
 #define MAX_EVENTS 4096
@@ -151,6 +149,48 @@ static void push_event(struct event e)
 	}
 	events[i] = e;
 	n_events++;
+}
+
+// ---------------------------------------------------------------- power
+
+// emu#028: the CPU state as reported last (0 active, 1 asleep).
+static int asleep;
+
+static void push_power(uint64_t cycle, const char *state, unsigned hz)
+{
+	struct event e = {.cycle = cycle, .kind = EV_POWER, .state = state, .hz = hz};
+	push_event(e);
+}
+
+// Sleep mode bits SM2..0 of SMCR (datasheet 10.11.1). simavr sleeps on
+// SLEEP whatever SE says, and keeps every peripheral running.
+static const char *sleep_state(void)
+{
+	static const char *const modes[8] = {
+		"idle",    "adc_noise_reduction", "power_down", "power_save",
+		"sleep_4", "sleep_5",             "standby",    "extended_standby",
+	};
+	return modes[(avr->data[SMCR] >> 1) & 7];
+}
+
+// Deterministic sleep: simavr's default sleep waits for the wall clock and
+// then adds one cycle. Here it does not wait, and it takes the extra cycle
+// back so the CPU wakes exactly at the cycle of the next timer.
+//
+// The first call after SLEEP reports the sleep state at the SLEEP cycle and
+// does not sleep at all (simavr adds 1 + how_long afterwards): the run stops
+// at that event, before time moves on, so inputs after it still come in
+// time. The next call sleeps.
+static void exact_sleep(avr_t *a, avr_cycle_count_t how_long)
+{
+	if (!asleep) {
+		asleep = 1;
+		push_power(a->cycle - 1, sleep_state(), 0);
+		a->cycle -= 1 + how_long;
+		return;
+	}
+	if (how_long > 0)
+		a->cycle -= 1;
 }
 
 // ---------------------------------------------------------------- pins
@@ -555,6 +595,8 @@ static int report_first(uint64_t until)
 		struct event *e = &events[n];
 		if (e->kind == EV_EDGE)
 			say("edge %" PRIu64 " %s %d", e->cycle, e->pin, e->level);
+		else if (e->kind == EV_POWER)
+			say("power %" PRIu64 " cpu %s %u", e->cycle, e->state, e->hz);
 		else
 			say("uart %" PRIu64 " %s %u %s %u", e->cycle, e->pin, e->cycles_per_bit,
 			    e->format, e->byte);
@@ -576,7 +618,18 @@ static void run(uint64_t until)
 		// Stop when an event is due (start bit of a queued UART byte may
 		// lie in the future) or the horizon is reached.
 		while (avr->cycle < until && !(n_events && events[0].cycle <= avr->cycle)) {
+			uint64_t before = avr->cycle;
 			int state = avr_run(avr);
+			if (asleep && state == cpu_Running) {
+				// An interrupt of a timer at `before` woke the CPU.
+				asleep = 0;
+				push_power(before, "active", FREQUENCY);
+			}
+			if (state == cpu_Done && !asleep) {
+				// SLEEP with interrupts off: asleep for good.
+				asleep = 1;
+				push_power(before, sleep_state(), 0);
+			}
 			if (state == cpu_Done || state == cpu_Crashed) {
 				// Sleep with interrupts off or a crash: the CPU stays
 				// halted, time still advances to the horizon.

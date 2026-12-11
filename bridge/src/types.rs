@@ -100,6 +100,19 @@ pub struct PowerEvent {
     pub detail: Option<String>,
 }
 
+impl PowerEvent {
+    /// State of domain `cpu`, without detail.
+    pub fn cpu(time: SimTime, state: &str, clock_hz: Option<u64>) -> Self {
+        Self {
+            time,
+            domain: "cpu".to_string(),
+            state: state.to_string(),
+            clock_hz,
+            detail: None,
+        }
+    }
+}
+
 /// What a pin can be mapped as (`modes` in the protocol `hello`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PinCaps {

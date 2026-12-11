@@ -71,3 +71,60 @@ pub fn finish(mut child: Child) -> (Option<i32>, String, String) {
         .unwrap();
     (status.code(), stdout, stderr)
 }
+
+/// `power` messages of `messages` as trace lines (emu#028):
+/// `<t> <domain> <state> [<clock_hz>] [detail=<text>]`.
+pub fn power_lines(messages: &[mspice_emu_bridge::protocol::Message]) -> Vec<String> {
+    use mspice_emu_bridge::protocol::{Message, Power};
+    messages
+        .iter()
+        .filter_map(|message| match message {
+            Message::Power(Power {
+                t,
+                domain,
+                state,
+                clock_hz,
+                detail,
+            }) => {
+                let mut line = format!("{t} {domain} {state}");
+                if let Some(clock) = clock_hz {
+                    line.push_str(&format!(" {clock}"));
+                }
+                if let Some(detail) = detail {
+                    line.push_str(&format!(" detail={detail}"));
+                }
+                Some(line)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Compares trace lines with an expected trace (`#` lines and blank lines
+/// ignored). `Err`: the first difference.
+pub fn check_power_trace(actual: &[String], expected: &str) -> Result<(), String> {
+    let expected: Vec<&str> = expected
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    for (index, wanted) in expected.iter().enumerate() {
+        match actual.get(index) {
+            Some(line) if line == wanted => {}
+            Some(line) => {
+                return Err(format!(
+                    "power message {index}: got '{line}', expected '{wanted}'"
+                ));
+            }
+            None => return Err(format!("power message {index} missing: '{wanted}'")),
+        }
+    }
+    if actual.len() > expected.len() {
+        return Err(format!(
+            "unexpected power message {}: '{}'",
+            expected.len(),
+            actual[expected.len()]
+        ));
+    }
+    Ok(())
+}
