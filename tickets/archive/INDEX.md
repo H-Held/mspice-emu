@@ -20,3 +20,4 @@
 | 029 | Cleanup after 013 to 024 | done | 2026-12-11 | dev | [029](029-cleanup/SUMMARY.md) |
 | 023 | Firmware upload simulation: serial bootloader, auto-reset, flash and boot | done | 2026-12-11 | dev | [023](023-esp32-upload-simulation/SUMMARY.md) |
 | 021 | ESP32 classic target | done | 2026-12-11 | dev | [021](021-esp32-target/SUMMARY.md) |
+| 032 | Radio: tune applies at the node's time | done | 2026-12-11 | dev | [032](032-radio-tune-at-time/SUMMARY.md) |

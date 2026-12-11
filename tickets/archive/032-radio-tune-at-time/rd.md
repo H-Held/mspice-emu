@@ -1,10 +1,10 @@
 # 032 - Radio: `tune` takes effect at the node's time, not at settle time
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (time model of the medium, determinism)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 029)
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/032-radio-tune-at-time
 - Merge into: dev

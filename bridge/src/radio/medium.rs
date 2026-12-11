@@ -8,6 +8,10 @@
 //! is final when every horizon has reached its end: then no node can still
 //! send an overlapping frame. A receiver gets a final frame at its next
 //! `advance`, never before its own horizon has reached the frame end.
+//!
+//! Call order between nodes (emu#032): results, trace and deliveries depend
+//! only on each node's own calls and times. Only `seq` follows the global
+//! `send` call order.
 
 use std::collections::VecDeque;
 use std::fmt::Write as _;
@@ -45,7 +49,7 @@ impl FrameResult {
 /// A frame received without error.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Delivery {
-    /// Frame number, from 1 in `send` order.
+    /// Frame number, from 1 in `send` call order over all nodes.
     pub seq: u64,
     pub src: String,
     pub dst: String,
@@ -62,10 +66,13 @@ type Receive = Box<dyn FnMut(&Delivery) + Send>;
 
 struct NodeState {
     horizon: u64,
-    /// `None`: hears every channel.
-    tuned: Option<Channel>,
+    /// Tuning from a time on, oldest first; `None`: hears every channel.
+    /// Entries before every frame still needed are dropped in `settle`.
+    tuning: Vec<(u64, Option<Channel>)>,
     /// End of the last frame sent.
     busy_until: u64,
+    /// Frames sent so far.
+    sent: u64,
     queue: VecDeque<Delivery>,
     receive: Option<Receive>,
 }
@@ -73,6 +80,9 @@ struct NodeState {
 struct Frame {
     seq: u64,
     src: usize,
+    /// Frame number at its sender, from 1: with `src` independent of the
+    /// call order between nodes.
+    index: u64,
     channel: Channel,
     start: u64,
     end: u64,
@@ -100,8 +110,9 @@ impl Medium {
             .iter()
             .map(|_| NodeState {
                 horizon: 0,
-                tuned: None,
+                tuning: vec![(0, None)],
                 busy_until: 0,
+                sent: 0,
                 queue: VecDeque::new(),
                 receive: None,
             })
@@ -133,11 +144,18 @@ impl Medium {
         Ok(())
     }
 
-    /// Receive only on `channel`; `None`: every channel (default).
+    /// Receive only on `channel`; `None`: every channel (default). Applies
+    /// from the node's horizon on; a frame needs the channel for its whole
+    /// time on the air.
     pub fn tune(&mut self, node: &str, channel: Option<Channel>) -> Result<(), RadioError> {
         let index = self.index(node)?;
         if let Some(state) = self.nodes.get_mut(index) {
-            state.tuned = channel;
+            let horizon = state.horizon;
+            match state.tuning.last_mut() {
+                Some(last) if last.0 == horizon => last.1 = channel,
+                Some(last) if last.1 == channel => {}
+                _ => state.tuning.push((horizon, channel)),
+            }
         }
         Ok(())
     }
@@ -195,14 +213,18 @@ impl Medium {
         let airtime = bits.div_ceil(u128::from(rate_bps));
         let end = u64::try_from(u128::from(t_ps) + airtime)
             .map_err(|_| frame_error("ends after the largest time".to_string()))?;
+        let mut index = 0;
         if let Some(state) = self.nodes.get_mut(src) {
             state.busy_until = end;
+            state.sent += 1;
+            index = state.sent;
         }
         let seq = self.next_seq;
         self.next_seq += 1;
         self.frames.push(Frame {
             seq,
             src,
+            index,
             channel,
             start: t_ps,
             end,
@@ -259,7 +281,9 @@ impl Medium {
     }
 
     /// Final results for every frame that ends at or before the lowest
-    /// horizon, in (end, seq) order; trace lines; queues.
+    /// horizon, in (end, sender) order; trace lines; queues. A sender has
+    /// at most one frame per end time, so the order does not depend on
+    /// `seq`.
     fn settle(&mut self) -> Result<(), RadioError> {
         let safe = self
             .nodes
@@ -270,7 +294,7 @@ impl Medium {
         let mut ready: Vec<usize> = (0..self.frames.len())
             .filter(|&i| self.frames.get(i).is_some_and(|f| !f.done && f.end <= safe))
             .collect();
-        ready.sort_by_key(|&i| self.frames.get(i).map(|f| (f.end, f.seq)));
+        ready.sort_by_key(|&i| self.frames.get(i).map(|f| (f.end, f.src)));
         let mut trace = String::new();
         let mut received = Vec::new();
         for &i in &ready {
@@ -303,6 +327,15 @@ impl Medium {
             .unwrap_or(safe)
             .min(safe);
         self.frames.retain(|f| !f.done || f.end > bound);
+        // Every frame still to settle starts at or after `bound`.
+        for state in &mut self.nodes {
+            let current = state
+                .tuning
+                .iter()
+                .rposition(|&(from, _)| from <= bound)
+                .unwrap_or(0);
+            state.tuning.drain(..current);
+        }
         if let Some(writer) = self.trace.as_mut()
             && !trace.is_empty()
         {
@@ -366,7 +399,7 @@ impl Medium {
             return None;
         }
         let state = self.nodes.get(dst)?;
-        if state.tuned.is_some_and(|tuned| tuned != frame.channel) {
+        if !hears(&state.tuning, frame) {
             return None;
         }
         let rssi = self.link_dbm(frame.src, dst, frame.channel);
@@ -417,7 +450,7 @@ impl Medium {
             return Some((result, rssi));
         }
         if self.config.loss_rate > 0.0
-            && unit_random(self.config.seed, frame.seq, dst) < self.config.loss_rate
+            && unit_random(self.config.seed, frame.src, frame.index, dst) < self.config.loss_rate
         {
             return Some((FrameResult::Lost, rssi));
         }
@@ -497,6 +530,16 @@ impl Medium {
     }
 }
 
+/// Whether a node with this tuning history listens on the frame's channel
+/// during the whole frame.
+fn hears(tuning: &[(u64, Option<Channel>)], frame: &Frame) -> bool {
+    tuning.iter().enumerate().all(|(k, &(from, channel))| {
+        let until = tuning.get(k + 1).map_or(u64::MAX, |next| next.0);
+        let during_frame = from < frame.end && until > frame.start;
+        !during_frame || channel.is_none_or(|c| c == frame.channel)
+    })
+}
+
 fn duty_on_ps(duty: f64, period_ps: u64) -> u64 {
     // Rounded to whole ps; duty is 0..=1, so the result is 0..=period.
     let on = (duty * period_ps as f64).round();
@@ -562,12 +605,14 @@ fn microwave_hit(
     })
 }
 
-/// Uniform in [0, 1), from seed, frame and receiver only: the same run
-/// gives the same losses, whatever the call order (SplitMix64).
-fn unit_random(seed: u64, seq: u64, dst: usize) -> f64 {
+/// Uniform in [0, 1), from seed, sender, its frame number and receiver
+/// only: the same run gives the same losses, whatever the call order
+/// between nodes (SplitMix64). Not `seq`: that follows the call order.
+fn unit_random(seed: u64, src: usize, index: u64, dst: usize) -> f64 {
     let mut x = seed
-        ^ seq.wrapping_mul(0x9E37_79B9_7F4A_7C15)
-        ^ (dst as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
+        ^ index.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (dst as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
+        ^ (src as u64 + 1).wrapping_mul(0x1656_67B1_9E37_79F9);
     for _ in 0..2 {
         x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = x;

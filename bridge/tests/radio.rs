@@ -918,3 +918,164 @@ fn config_errors_with_own_codes() {
         );
     }
 }
+
+// ---------------------------------------------------------------- emu#032 tune time
+
+/// emu#032 repro: a sends on Wi-Fi 1 at 0 (ends 160 us). b runs to 1 ms and
+/// tunes to Wi-Fi `tune_to` there. `a_first`: a advances before b.
+fn tune_after_the_frame(a_first: bool, tune_to: i64) -> (Vec<Delivery>, String) {
+    let (mut medium, sink) = medium(config(&[("a", [0.0; 3]), ("b", [10.0, 0.0, 0.0])]));
+    medium.send("a", wifi(1), 0, &FRAME, RATE).unwrap();
+    let mut got = Vec::new();
+    if a_first {
+        medium.advance("a", MS).unwrap();
+        got.extend(medium.advance("b", MS).unwrap());
+        medium.tune("b", Some(wifi(tune_to))).unwrap();
+    } else {
+        got.extend(medium.advance("b", MS).unwrap());
+        medium.tune("b", Some(wifi(tune_to))).unwrap();
+        medium.advance("a", MS).unwrap();
+    }
+    got.extend(medium.advance("b", 2 * MS).unwrap());
+    (got, sink.text())
+}
+
+#[test]
+fn tune_after_the_frame_does_not_change_it_in_any_call_order() {
+    for a_first in [true, false] {
+        let (got, trace) = tune_after_the_frame(a_first, 6);
+        assert_eq!(
+            got.iter()
+                .map(|d| (d.seq, d.dst.as_str()))
+                .collect::<Vec<_>>(),
+            [(1, "b")],
+            "a_first {a_first}"
+        );
+        assert_eq!(trace.lines().count(), 1, "a_first {a_first}: {trace}");
+        assert!(trace.contains("\"result\":\"ok\""), "{trace}");
+    }
+    assert_eq!(
+        tune_after_the_frame(true, 6).1,
+        tune_after_the_frame(false, 6).1
+    );
+}
+
+#[test]
+fn tune_before_the_frame_hides_it_in_any_call_order() {
+    for a_first in [true, false] {
+        let (mut medium, sink) = medium(config(&[("a", [0.0; 3]), ("b", [10.0, 0.0, 0.0])]));
+        medium.tune("b", Some(wifi(6))).unwrap();
+        medium.send("a", wifi(1), 0, &FRAME, RATE).unwrap();
+        let got = if a_first {
+            medium.advance("a", MS).unwrap();
+            medium.advance("b", MS).unwrap()
+        } else {
+            let got = medium.advance("b", MS).unwrap();
+            medium.advance("a", MS).unwrap();
+            [got, medium.advance("b", 2 * MS).unwrap()].concat()
+        };
+        assert_eq!(got, [], "a_first {a_first}");
+        assert_eq!(sink.text(), "", "a_first {a_first}");
+    }
+}
+
+/// b tunes from `before` to `after` at 80 us, inside a frame on Wi-Fi 1
+/// from 0 to 160 us. Returns whether b got the frame.
+fn tune_inside_the_frame(before: Option<i64>, after: Option<i64>) -> bool {
+    let (mut medium, sink) = medium(config(&[("a", [0.0; 3]), ("b", [10.0, 0.0, 0.0])]));
+    medium.tune("b", before.map(wifi)).unwrap();
+    medium.send("a", wifi(1), 0, &FRAME, RATE).unwrap();
+    medium.advance("b", 80_000_000).unwrap();
+    medium.tune("b", after.map(wifi)).unwrap();
+    medium.advance("a", MS).unwrap();
+    let got = medium.advance("b", MS).unwrap();
+    assert_eq!(sink.lines().len(), got.len(), "{}", sink.text());
+    got.len() == 1
+}
+
+#[test]
+fn tune_inside_a_frame_needs_the_channel_for_the_whole_frame() {
+    // Listens on the frame channel before and after the change.
+    assert!(tune_inside_the_frame(None, Some(1)));
+    assert!(tune_inside_the_frame(Some(1), None));
+    // Another channel before or after the change: not heard.
+    assert!(!tune_inside_the_frame(None, Some(6)));
+    assert!(!tune_inside_the_frame(Some(1), Some(6)));
+    assert!(!tune_inside_the_frame(Some(6), Some(1)));
+    assert!(!tune_inside_the_frame(Some(6), None));
+}
+
+#[test]
+fn tune_none_listens_to_every_channel_again_from_the_horizon() {
+    let (mut medium, sink) = medium(config(&[("a", [0.0; 3]), ("b", [10.0, 0.0, 0.0])]));
+    medium.tune("b", Some(wifi(6))).unwrap();
+    medium.send("a", wifi(1), 0, &FRAME, RATE).unwrap();
+    medium.advance("b", MS).unwrap();
+    medium.tune("b", None).unwrap();
+    medium.send("a", wifi(1), MS, &FRAME, RATE).unwrap();
+    medium.advance("a", 2 * MS).unwrap();
+    let got = medium.advance("b", 2 * MS).unwrap();
+    // Only the second frame: the first was on the air while b was tuned to 6.
+    assert_eq!(got.iter().map(|d| d.seq).collect::<Vec<_>>(), [2]);
+    assert_eq!(sink.lines().len(), 1, "{}", sink.text());
+}
+
+#[test]
+fn tune_of_an_unknown_node_is_emu065() {
+    let (mut medium, _) = medium(config(&[("a", [0.0; 3])]));
+    assert_radio_error(
+        medium.tune("x", Some(wifi(6))).unwrap_err(),
+        "EMU065",
+        "unknown radio node 'x'",
+    );
+    assert_radio_error(
+        medium.tune("x", None).unwrap_err(),
+        "EMU065",
+        "unknown radio node 'x'",
+    );
+}
+
+/// n1 and n2 send at the same time with 50 % loss; `n2_first`: n2 calls
+/// `send` first. Returns the trace and the deliveries without `seq`, and
+/// the `seq` of the n1 frame.
+fn same_time_frames(seed: u64, n2_first: bool) -> (Vec<String>, Vec<Delivery>, u64) {
+    let mut cfg = three_nodes();
+    cfg.nodes[1].position = [100.0, 0.0, 0.0];
+    cfg.seed = seed;
+    cfg.loss_rate = 0.5;
+    let (mut medium, sink) = medium(cfg);
+    let (a, _) = if n2_first {
+        let b = medium.send("n2", wifi(1), 0, &FRAME, RATE).unwrap();
+        (medium.send("n1", wifi(11), 0, &FRAME, RATE).unwrap(), b)
+    } else {
+        let a = medium.send("n1", wifi(11), 0, &FRAME, RATE).unwrap();
+        (a, medium.send("n2", wifi(1), 0, &FRAME, RATE).unwrap())
+    };
+    let got = advance_all(&mut medium, MS)
+        .into_iter()
+        .map(|d| Delivery { seq: 0, ..d })
+        .collect();
+    let lines = sink
+        .lines()
+        .iter()
+        .map(|l| {
+            let rest = &l[l.find(",\"t\":").unwrap()..];
+            format!("{{\"seq\":_{rest}")
+        })
+        .collect();
+    (lines, got, a)
+}
+
+#[test]
+fn call_order_between_nodes_changes_only_the_seq_numbers() {
+    for seed in 0..32 {
+        let (lines_a, got_a, seq_a) = same_time_frames(seed, false);
+        let (lines_b, got_b, seq_b) = same_time_frames(seed, true);
+        assert_eq!(lines_a, lines_b, "seed {seed}");
+        assert_eq!(got_a, got_b, "seed {seed}");
+        // Documented: `seq` follows the `send` call order.
+        assert_eq!((seq_a, seq_b), (1, 2));
+        // Trace order: frame end, then sender in config order.
+        assert!(lines_a[0].contains("\"src\":\"n1\""), "{lines_a:?}");
+    }
+}

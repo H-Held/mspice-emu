@@ -90,3 +90,7 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 - Endpoint: `Endpoint::new` returns a `Result` and rejects the capability
   `checkpoint` with `EMU029` until an adapter implements it (emu#016,
   decision 2026-12-11-016). (Z)
+- Radio: `tune` applies from the node's horizon; a frame needs the channel
+  for its whole time on the air. Results, trace order, losses and
+  deliveries no longer depend on the call order between nodes; only `seq`
+  follows the `send` call order (emu#032). (Z)
