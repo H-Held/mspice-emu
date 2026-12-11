@@ -18,7 +18,6 @@ counts.
 | 028 | [Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR](028-power-state-events/rd.md) | blocked | hard | - | dev | MSpice#097 |
 | 030 | [simavr bridge keeps every pending input beyond the simavr timer pool](030-simavr-input-timer-pool/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 031 | [AVR UART: reserved parity mode gives the same format and frame length](031-avr-uart-reserved-parity/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
-| 036 | [Radio: a microwave carrier on the band edge counts like a frame on the edge](036-radio-band-edge/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
 | 037 | [Test value_split_but_completed_in_time_is_accepted fails on slow runners](037-flaky-split-value-test/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
 | 038 | [ESP32-S3: GPIO32 to GPIO48 as plain outputs are reported](038-esp32s3-gpio-bank1-outputs/rd.md) | ready | medium | none | dev | none |
 | 039 | [After `mspice-emu upload` QEMU ends with EMU010 instead of booting the new firmware](039-upload-hard-reset-boots/rd.md) | ready | medium | none | dev | none |

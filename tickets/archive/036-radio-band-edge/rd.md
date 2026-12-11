@@ -1,10 +1,10 @@
 # 036 - Radio: a microwave carrier on the band edge counts like a frame on the edge
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (one comparison, docs)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 029)
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/036-radio-band-edge
 - Merge into: dev

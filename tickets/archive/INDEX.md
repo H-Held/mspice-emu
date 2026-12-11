@@ -24,3 +24,4 @@
 | 033 | Radio: a closed node hears no later frames | done | 2026-12-11 | dev | [033](033-radio-closed-node/SUMMARY.md) |
 | 034 | Radio: positions in range, trace lines kept after a write error | done | 2026-12-11 | dev | [034](034-radio-trace-valid/SUMMARY.md) |
 | 035 | Radio config reader: BOM, TOML numbers, line in every value error | done | 2026-12-11 | dev | [035](035-radio-config-reader/SUMMARY.md) |
+| 036 | Radio: a carrier touching the band edge does not interfere | done | 2026-12-11 | dev | [036](036-radio-band-edge/SUMMARY.md) |

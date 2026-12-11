@@ -1496,3 +1496,56 @@ fn any_radio_table_gives_some() {
         assert!(RadioConfig::parse(text).unwrap().is_some(), "{text}");
     }
 }
+
+// ---------------------------------------------------------------- emu#036 band edge
+
+/// Result at n2 of a BLE 39 frame (2479..2481 MHz) from 0 to 160 us with a
+/// 30 dBm microwave sweeping `sweep_mhz` (50 Hz: 0.9 MHz per ms for a 9 MHz
+/// sweep, so the carrier moves less than 0.15 MHz during the frame).
+fn ble39_with_microwave(sweep_mhz: (f64, f64)) -> String {
+    let mut cfg = config(&[("n1", [0.0; 3]), ("n2", [10.0, 0.0, 0.0])]);
+    cfg.interferers.push(Interferer {
+        position: [10.0, 1.0, 0.0],
+        power_dbm: 30.0,
+        kind: InterfererKind::Microwave {
+            mains_hz: 50,
+            sweep_mhz,
+        },
+    });
+    let (mut medium, sink) = medium(cfg);
+    let seq = medium
+        .send("n1", Channel::ble(39).unwrap(), 0, &FRAME, RATE)
+        .unwrap();
+    advance_all(&mut medium, MS);
+    result_of(&sink, seq, "n2")
+}
+
+#[test]
+fn microwave_touching_the_band_edge_does_not_count() {
+    // Starts exactly on the upper edge, sweeps away.
+    assert_eq!(ble39_with_microwave((2481.0, 2490.0)), "ok");
+    // Fixed carrier on either edge.
+    assert_eq!(ble39_with_microwave((2481.0, 2481.0)), "ok");
+    assert_eq!(ble39_with_microwave((2479.0, 2479.0)), "ok");
+}
+
+#[test]
+fn microwave_inside_the_band_for_any_time_counts() {
+    assert_eq!(ble39_with_microwave((2480.0, 2490.0)), "interference");
+    assert_eq!(ble39_with_microwave((2480.9, 2490.0)), "interference");
+    // Fixed carrier inside the band.
+    assert_eq!(ble39_with_microwave((2480.0, 2480.0)), "interference");
+    assert_eq!(ble39_with_microwave((2479.1, 2479.1)), "interference");
+}
+
+#[test]
+fn frames_touching_the_band_edge_do_not_count() {
+    // Same rule for frames: Wi-Fi 1 (2402..2422) and Wi-Fi 5 (2422..2442)
+    // only touch at 2422 MHz; with nothing else they would collide.
+    let (mut medium, sink) = medium(three_nodes());
+    let a = medium.send("n1", wifi(1), 0, &FRAME, RATE).unwrap();
+    let b = medium.send("n2", wifi(5), 0, &FRAME, RATE).unwrap();
+    advance_all(&mut medium, MS);
+    assert_eq!(result_of(&sink, a, "n3"), "ok");
+    assert_eq!(result_of(&sink, b, "n3"), "ok");
+}
