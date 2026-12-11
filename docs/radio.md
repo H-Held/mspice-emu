@@ -65,14 +65,14 @@ sweep_mhz = [2440, 2480]
 | | `noise_figure_db` | number | 6 | 0..30 |
 | | `loss_rate` | number | 0 | 0..1 |
 | `[[radio.node]]` | `id` | string | required | not empty, unique |
-| | `position` | 3 numbers | required | finite, m |
+| | `position` | 3 numbers | required | -1000000..1000000 m each |
 | | `tx_power_dbm` | number | 20 | -10..30 |
 | | `antenna_gain_dbi` | number | 0 | -20..20 |
 | | `sensitivity_dbm` | number | `[radio]` value | -120..0 |
-| `[[radio.wall]]` | `from`, `to` | 2 numbers | required | not equal |
+| `[[radio.wall]]` | `from`, `to` | 2 numbers | required | not equal; -1000000..1000000 m each |
 | | `loss_db` | number | required | 0..200 |
 | `[[radio.interferer]]` | `kind` | string | required | `router`, `microwave` |
-| | `position` | 3 numbers | required | finite, m |
+| | `position` | 3 numbers | required | -1000000..1000000 m each |
 | | `power_dbm` | number | required | -10..30 |
 | router | `channel` | integer | required | Wi-Fi 1..13 |
 | | `duty` | number | 1.0 | 0..1 |
@@ -175,8 +175,18 @@ that follows the call order (emu#032). Schema:
 | `src`, `dst` | sender and receiver node |
 | `kind`, `channel` | `wifi` or `ble`, channel number |
 | `len` | bytes |
-| `rssi` | dBm, 2 decimals |
+| `rssi` | dBm, 2 decimals; always a finite number (position limit, emu#034) |
 | `result` | `ok`, `lost`, `collision`, `interference` |
+
+- **Receivers only.** One line per frame and node that hears it. A frame
+  nobody hears gives no line: a single node, or every other node tuned to
+  another channel or closed (emu#034).
+- **Write errors.** `EMU068` from the writer: the lines not written whole
+  stay in the medium. The next `advance` writes them first, before new
+  lines: to the same writer (a line it took in part goes on where it
+  stopped), or whole to a new writer given with `set_trace`. No line is
+  lost or doubled in the writer that finally takes it. The deliveries of
+  that `advance` stay queued for the next one (emu#034).
 
 No wall clock: two runs give identical files. Same style as the protocol
 trace of emu#012 (JSON lines, integer ps); a viewer shows both files side by
@@ -194,7 +204,7 @@ side by time.
 | `EMU065` | `unknown radio node '<id>'` |
 | `EMU066` | `frame from '<id>' at <t> ps lies before its horizon <h> ps`; `advance of '<id>' to <t> ps goes back from <h> ps`; `radio node '<id>' is closed` (`send`, `advance`, `tune` after `close`) |
 | `EMU067` | `frame from '<id>' at <t> ps: <reason>` (no bytes, rate 0, overlaps its previous frame, ends after the largest time) |
-| `EMU068` | `cannot write radio trace: <reason>` |
+| `EMU068` | `cannot write radio trace: <reason>` (lines kept, see [Trace](#trace)) |
 | `EMU069` | `cannot read '<path>': <reason>` (`RadioConfig::load`) |
 
 ## Limits

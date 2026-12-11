@@ -11,6 +11,9 @@ use super::physics::Channel;
 
 pub const TX_POWER_MIN_DBM: f64 = -10.0;
 pub const TX_POWER_MAX_DBM: f64 = 30.0;
+/// Largest absolute coordinate in m (emu#034). Far beyond any 2.4 GHz
+/// link; keeps every distance, path loss and RSSI a finite number.
+pub const POSITION_LIMIT_M: f64 = 1_000_000.0;
 
 /// Whole medium config. `Default`: no nodes, defaults of `docs/radio.md`.
 #[derive(Clone, Debug, PartialEq)]
@@ -211,10 +214,28 @@ fn tx_power(dbm: f64) -> Result<(), RadioError> {
 }
 
 fn position(values: &[f64]) -> Result<(), RadioError> {
-    match values.iter().find(|value| !value.is_finite()) {
-        Some(value) => Err(RadioError::value(format!(
+    if let Some(value) = values.iter().find(|value| !value.is_finite()) {
+        return Err(RadioError::value(format!(
             "position {value} is not a finite number"
-        ))),
+        )));
+    }
+    position_limit(values).map_err(RadioError::value)
+}
+
+/// Every coordinate within +-`POSITION_LIMIT_M`; else the reason.
+fn position_limit(values: &[f64]) -> Result<(), String> {
+    match values.iter().find(|value| value.abs() > POSITION_LIMIT_M) {
+        Some(value) => {
+            // Exponent form for huge values: 1e200, not 201 digits.
+            let shown = if value.abs() >= 1e15 {
+                format!("{value:e}")
+            } else {
+                format!("{value}")
+            };
+            Err(format!(
+                "position {shown} m out of range -{POSITION_LIMIT_M}..{POSITION_LIMIT_M} m"
+            ))
+        }
         None => Ok(()),
     }
 }
@@ -553,6 +574,17 @@ impl Reader {
         }
     }
 
+    /// `numbers` within the position limit; errors name the line.
+    fn position<const N: usize>(&mut self, key: &str) -> Result<Option<[f64; N]>, RadioError> {
+        let line = self.table.keys.iter().find(|(name, _, _)| name == key);
+        let line = line.map_or(self.table.line, |(_, _, line)| *line);
+        let values = self.numbers::<N>(key)?;
+        if let Some(values) = &values {
+            position_limit(values).map_err(|reason| RadioError::config(line, reason))?;
+        }
+        Ok(values)
+    }
+
     /// Error for the first key that was never asked for.
     fn finish(self) -> Result<(), RadioError> {
         match self
@@ -597,7 +629,7 @@ fn build(tables: Tables) -> Result<RadioConfig, RadioError> {
         let mut r = Reader::new(table);
         let id = r.text("id")?.ok_or_else(|| r.missing("id"))?;
         let position = r
-            .numbers::<3>("position")?
+            .position::<3>("position")?
             .ok_or_else(|| r.missing("position"))?;
         let mut node = Node::new(&id, position);
         if let Some(power) = r.number("tx_power_dbm")? {
@@ -612,8 +644,8 @@ fn build(tables: Tables) -> Result<RadioConfig, RadioError> {
     }
     for table in tables.walls {
         let mut r = Reader::new(table);
-        let from = r.numbers::<2>("from")?.ok_or_else(|| r.missing("from"))?;
-        let to = r.numbers::<2>("to")?.ok_or_else(|| r.missing("to"))?;
+        let from = r.position::<2>("from")?.ok_or_else(|| r.missing("from"))?;
+        let to = r.position::<2>("to")?.ok_or_else(|| r.missing("to"))?;
         let loss_db = r.number("loss_db")?.ok_or_else(|| r.missing("loss_db"))?;
         r.finish()?;
         config.walls.push(Wall { from, to, loss_db });
@@ -627,7 +659,7 @@ fn build(tables: Tables) -> Result<RadioConfig, RadioError> {
 fn interferer(mut r: Reader) -> Result<Interferer, RadioError> {
     let kind = r.text("kind")?.ok_or_else(|| r.missing("kind"))?;
     let position = r
-        .numbers::<3>("position")?
+        .position::<3>("position")?
         .ok_or_else(|| r.missing("position"))?;
     let power_dbm = r
         .number("power_dbm")?

@@ -91,3 +91,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   its queue no longer grows; `send`, `advance` and `tune` of a closed node
   give `EMU066` `radio node '<id>' is closed`; a second `close` returns an
   empty list (emu#033). (Z)
+- Radio trace: positions are limited to +-1000000 m (`EMU064`, with the
+  line in config text), so `rssi` is always a number; lines not written
+  because of `EMU068` are kept and written at the next `advance` (same or
+  new writer); docs say that a frame nobody hears gives no line (emu#034).
+  (Z)
