@@ -99,7 +99,8 @@ header (`[name]`) is read as one.
   loses its `loss_db`; a path along a wall does not. Height is ignored.
 - **Noise**: -174 dBm/Hz + 10 log10(bandwidth) + `noise_figure_db`.
 - **Result** per frame and receiver, in this order:
-  1. receiver tuned to another channel: not heard, no trace line;
+  1. receiver tuned to another channel at any time during the frame: not
+     heard, no trace line (see `tune` under [Time](#time));
   2. receiver sent a frame at the same time (half duplex): `collision`;
   3. RSSI below sensitivity: `lost`;
   4. SINR = signal / (noise + other frames + interferers) below
@@ -116,8 +117,8 @@ header (`[name]`) is read as one.
   carrier sweeps linearly from `sweep_mhz[0]` to `sweep_mhz[1]` during the
   on time. Counts with full power if the carrier is inside the receiver
   band at any time during the frame.
-- **Random loss**: depends only on `seed`, frame number and receiver, not on
-  call order.
+- **Random loss**: depends only on `seed`, sender, the sender's own frame
+  count and receiver, not on call order (emu#032).
 
 ## Time
 
@@ -134,14 +135,28 @@ Every node has a horizon: the time up to which its emulator has run.
   never earlier. So delivery is late by up to one advance window; the
   endpoint injects the frame at its current time. Small windows keep this
   short.
+- `tune(node, channel)`: receive only on `channel` (`None`: every channel,
+  the default). Applies from the node's horizon on, not to the time
+  before. A frame counts for a receiver only if the receiver listens on
+  the frame's channel during the whole frame: a change inside a frame
+  hides it unless both the old and the new tuning include its channel
+  (emu#032).
 - `close(node)`: the node sends nothing more (horizon = largest time).
 - Same config, same seed, same calls: byte-identical trace and deliveries.
+- Call order between nodes: each node's own calls with the same times give
+  the same results, trace order, losses and deliveries, whatever the order
+  between nodes. Only `seq` may change: it numbers frames in `send` call
+  order over all nodes. Example: n1 and n2 both send at 0; n1 calls first:
+  n1's frame is `seq` 1; n2 calls first: n1's frame is `seq` 2. Everything
+  else stays the same (emu#032).
 
 ## Trace
 
 `Medium::set_trace(writer)`: one JSON line per frame and receiver, written
-when the frame is final, ordered by frame end, then frame number, then
-receiver (config order). Schema: [radio-trace.schema.json](radio-trace.schema.json).
+when the frame is final, ordered by frame end, then sender, then receiver
+(both config order; a sender has one frame per end time). Not by `seq`:
+that follows the call order (emu#032). Schema:
+[radio-trace.schema.json](radio-trace.schema.json).
 
 ```json
 {"seq":1,"t":0,"t_end":160000000,"src":"n1","dst":"n2","kind":"wifi","channel":6,"len":20,"rssi":-40.18,"result":"ok"}
@@ -149,7 +164,7 @@ receiver (config order). Schema: [radio-trace.schema.json](radio-trace.schema.js
 
 | Field | Meaning |
 |---|---|
-| `seq` | frame number, from 1 in `send` order |
+| `seq` | frame number, from 1 in `send` call order over all nodes |
 | `t`, `t_end` | start and end on the air, ps |
 | `src`, `dst` | sender and receiver node |
 | `kind`, `channel` | `wifi` or `ble`, channel number |
