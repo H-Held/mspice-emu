@@ -10,7 +10,7 @@ counts.
 | 012 | Protocol trace: record every message, replay as test | ready | medium | none | dev | none |
 | 013 | fetch.sh rejects a destination that ends in a slash | in-progress | easy | DennisPockrandt | dev | none |
 | 014 | simavr bridge reads the ELF device name only inside its section | in-progress | easy | DennisPockrandt | dev | none |
-| 015 | Endpoint keeps a sample that follows an output event | ready | medium | none | dev | none |
+| 015 | Endpoint keeps a sample that follows an output event | in-progress | medium | DennisPockrandt | dev | none |
 | 016 | Checkpoint and restore when the capability is offered | ready | medium | none | dev | none |
 | 017 | Reply timeout also runs while a frame is partial | ready | medium | none | dev | none |
 | 018 | Prebuilt emulator package for the installer | ready | hard | none | dev | emu#006, emu#007, emu#008 (all done) |

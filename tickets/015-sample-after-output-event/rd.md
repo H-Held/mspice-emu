@@ -1,10 +1,10 @@
 # 015 - Endpoint keeps a sample that follows an output event
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (endpoint loop, fake adapter test)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 011)
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/015-sample-after-output-event
 - Merge into: dev
