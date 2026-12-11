@@ -131,3 +131,7 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   RXC comes 1 frame after the start bit (was 11 bit times for 8N1). A byte
   that does not fit into simavr's RX FIFO gives the warning `EMU033`
   (emu#042). (Z)
+- ESP32-S3: GPIO32 to GPIO48 as plain outputs give `edge` messages;
+  `GPIO_OUT1`, `GPIO_ENABLE1` (W1TS/W1TC) and `GPIO_IN1` are modelled and
+  cleared by EN low; a write to the missing GPIO22 to GPIO25 no longer ends
+  the session (QEMU patch 0007, example `gpio_bank1`, emu#038). (Z)
