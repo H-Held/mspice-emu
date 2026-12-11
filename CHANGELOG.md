@@ -69,6 +69,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   (ESP ROM bootloader protocol in simulated time, MD5 check, hard reset);
   example `examples/esp32s3-upload/`; `EMU050` to `EMU055`. Power-on boot
   mode is now `0x8` (GPIO0 pull-up), flash writes stay in the run. (Y)
+- Power states (emu#028): message `power` (MSpice DRAFT.md 9.14) with the
+  capability `power` in `hello` of all endpoints with a CPU; held after the
+  horizon with its time. simavr: `SLEEP` with SMCR.SM; Renode STM32: WFI,
+  SLEEPDEEP, PWR stop/standby (G0 stop0/stop1/shutdown), RCC core clock;
+  QEMU: WAITI idle and wake-up of core 0, ESP32-S3 CPU clock (patch 0010,
+  ABI function `mspice_emu_power`, line command `power <0|1>`); script
+  statement `power`; example firmware `examples/avr/sleep.c`,
+  `examples/stm32/power.c`, `examples/esp32s3/power`; trace files
+  `cli/tests/traces/*.power`; `docs/power.md`. (Y)
 
 ### Changed
 

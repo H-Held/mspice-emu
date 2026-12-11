@@ -20,6 +20,10 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     the `esp32` machine (emu#021).
   - `mspice_esp32_uart.c`/`.h`: ESP32 UART subclass with the hooks (TX bit
     time from `UART_CLKDIV` and the APB or REF_TICK clock, RX) (emu#021).
+  - `mspice_emu_cpu.c`/`.h`: power state of core 0 (emu#028): `idle` at a
+    halting WAITI, `active` with the CPU clock at the wake-up or a clock
+    change; reported only after `power 1` from `mspice-emu`
+    (`docs/power.md`).
 - `patches/` (applied in order with `patch -p1`):
   - `0001`: hooks in GPIO (edges, output matrix), UART (TX bit time, RX,
     receiver off), unimplemented devices (`EMU017`), machine (LEDC), build
@@ -43,6 +47,10 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     once (no machine reset from the main loop, which made runs differ);
     eFuse operations take 100 us instead of 100 ms (the ROM polls them,
     minutes under `-icount`).
+  - `0010`: power states (emu#028): WAITI and the end of its halt call
+    `mspice_emu_cpu.c`; the ESP32-S3 clock model takes the CPU clock from
+    writes to `SYSTEM_SYSCLK_CONF` and `SYSTEM_CPU_PER_CONF` (reads keep
+    the reset values).
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/mspice_emu.h`

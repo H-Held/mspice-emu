@@ -11,6 +11,7 @@ own work (GPL-2.0-or-later). Renode's shipped platforms are used by name
 | `Stm32Adc.cs` | 12-bit ADC (F4 ADC1, G0 ADC), single channel, sampled through mspice-emu |
 | `Stm32Usart.cs` | USART with line time (TXE, TC), frames reported at their start bit |
 | `MspiceEndpoint.cs` | Endpoint: connects to mspice-emu over TCP, line protocol of `bridge/src/line_child.rs`, blocks the emulation at every output |
+| `MspiceEndpoint.cs` (power, emu#028) | WFI, SCR.SLEEPDEEP, PWR and RCC writes as `power` lines; limits in `docs/power.md` |
 | `mspice.resc` | Start script used by `bridge/src/renode.rs` |
 
 Renode compiles the `.cs` files at start (`include @file.cs`). Started by
