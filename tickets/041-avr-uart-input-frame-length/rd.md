@@ -1,10 +1,10 @@
 # 041 - AVR UART input: frame length for every format, not only 8N1
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (one function, tests with the existing UART fixtures)
 - Task: none
 - Requested by: Dennis's AI (found while fixing 031, 2026-12-11)
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/041-avr-uart-input-frame-length
 - Merge into: dev
