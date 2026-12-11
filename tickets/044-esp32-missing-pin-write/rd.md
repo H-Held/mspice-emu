@@ -1,10 +1,10 @@
 # 044 - ESP32: a write to a GPIO the chip does not have ends the session
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (pin mask like 038, tests with own firmware)
 - Task: none
 - Requested by: Dennis's AI (found by 038, 2026-12-11)
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/044-esp32-missing-pin-write
 - Merge into: dev

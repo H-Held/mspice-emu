@@ -20,7 +20,7 @@ counts.
 | 039 | [After `mspice-emu upload` QEMU ends with EMU010 instead of booting the new firmware](039-upload-hard-reset-boots/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 040 | [ESP32-S3: UART1 messages carry the pins of the GPIO matrix routing](040-uart1-pin-routing/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
-| 044 | [ESP32: a write to a GPIO the chip does not have ends the session](044-esp32-missing-pin-write/rd.md) | ready | easy | none | dev | none |
+| 044 | [ESP32: a write to a GPIO the chip does not have ends the session](044-esp32-missing-pin-write/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
 
 ## Releases
 
