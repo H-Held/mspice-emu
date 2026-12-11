@@ -12,7 +12,7 @@
 //! runs give the same events. Idle time (WAITI) jumps to the next timer.
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use crate::child::require_files;
@@ -41,8 +41,10 @@ pub struct Chip {
     pub id: &'static str,
     /// Name in messages.
     pub name: &'static str,
-    /// Chip ID in the extended header of a flash image (offset 12).
+    /// Chip ID in the extended header of the bootloader image (offset 12).
     chip_id: u16,
+    /// Flash offset of the bootloader image.
+    boot_offset: u64,
     pins: &'static [&'static str],
     /// Default UART pins of ESP-IDF: (TX, RX) per UART.
     uart_pins: &'static [(&'static str, &'static str)],
@@ -60,6 +62,7 @@ pub static ESP32S3: Chip = Chip {
     id: "esp32s3",
     name: "ESP32-S3",
     chip_id: 9,
+    boot_offset: 0,
     pins: &[
         "GPIO0", "GPIO1", "GPIO2", "GPIO3", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9",
         "GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO14", "GPIO15", "GPIO16", "GPIO17", "GPIO18",
@@ -80,6 +83,7 @@ pub static ESP32: Chip = Chip {
     id: "esp32",
     name: "ESP32",
     chip_id: 0,
+    boot_offset: 0x1000,
     pins: &[
         "GPIO0", "GPIO1", "GPIO2", "GPIO3", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9",
         "GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO14", "GPIO15", "GPIO16", "GPIO17", "GPIO18",
@@ -121,10 +125,10 @@ fn esp32_uart_tx_pin(field: &str) -> String {
     uart_tx_pin(&ESP32, field)
 }
 
-/// Checks the start of a flash image for `chip`: size 2, 4, 8 or 16 MiB
-/// (QEMU's flash model), image magic 0xE9 at offset 0 (bootloader image
-/// header) and the chip ID in its extended header (offset 12): 9 ESP32-S3,
-/// 0 ESP32.
+/// Checks a flash image for `chip`: size 2, 4, 8 or 16 MiB (QEMU's flash
+/// model), the bootloader image header at its flash offset (ESP32-S3 0,
+/// ESP32 0x1000): magic 0xE9 and the chip ID in the extended header (offset
+/// 12): 9 ESP32-S3, 0 ESP32.
 pub fn check_flash_image(chip: &Chip, path: &Path) -> Result<(), Error> {
     let invalid = || Error::FlashImage {
         path: path.display().to_string(),
@@ -136,7 +140,9 @@ pub fn check_flash_image(chip: &Chip, path: &Path) -> Result<(), Error> {
         return Err(invalid());
     }
     let mut header = [0u8; 16];
-    file.read_exact(&mut header).map_err(|_| invalid())?;
+    file.seek(SeekFrom::Start(chip.boot_offset))
+        .and_then(|_| file.read_exact(&mut header))
+        .map_err(|_| invalid())?;
     let chip_id = u16::from_le_bytes([header[12], header[13]]);
     if header[0] != 0xE9 || chip_id != chip.chip_id {
         return Err(invalid());

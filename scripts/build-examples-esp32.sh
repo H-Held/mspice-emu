@@ -5,8 +5,10 @@
 # Usage: sh scripts/build-examples-esp32.sh   (after scripts/fetch-esp32.sh)
 #
 # Builds the ESP-IDF projects of examples/esp32s3/ (blink, ledc, uart_echo,
-# idle, panic) with the fetched ESP-IDF v6.1.1 and xtensa-esp-elf into
+# idle, panic) and examples/esp32/ (blink, ledc, uart_echo, idle; emu#021)
+# with the fetched ESP-IDF v6.1.1 and xtensa-esp-elf into
 #   downloads/examples/esp32s3/<name>.bin   (4 MB flash image for QEMU)
+#   downloads/examples/esp32/<name>.bin
 # The Python packages of ESP-IDF come from PyPI in the exact versions of
 # examples/esp32s3/python-requirements.txt (venv downloads/esp32/python).
 # Needs: python3 with venv, cmake, ninja.
@@ -27,6 +29,8 @@ tc=$d/xtensa-esp-elf/bin
 [ -d "$idf" ] || fail "EMU008: target 'esp32s3' needs 'downloads/esp32/esp-idf-v6.1.1'; run scripts/fetch-esp32.sh"
 [ -x "$tc/xtensa-esp32s3-elf-gcc" ] \
     || fail "EMU008: target 'esp32s3' needs 'downloads/esp32/xtensa-esp-elf'; run scripts/fetch-esp32.sh"
+[ -x "$tc/xtensa-esp32-elf-gcc" ] \
+    || fail "EMU008: target 'esp32' needs 'downloads/esp32/xtensa-esp-elf'; run scripts/fetch-esp32.sh"
 
 # Python environment, made again when the pinned list changes.
 req=$root/examples/esp32s3/python-requirements.txt
@@ -44,19 +48,26 @@ export IDF_PATH="$idf" IDF_TOOLS_PATH="$d" IDF_PYTHON_ENV_PATH="$py" IDF_COMPONE
 PATH=$tc:$py/bin:$PATH
 export PATH
 
-out=$root/downloads/examples/esp32s3
-mkdir -p "$out"
-for name in blink ledc uart_echo idle panic; do
-    build=$out/build-$name
-    # Python dependencies: pinned above (idf.py sets the same flag after its check).
-    cmake -G Ninja -S "examples/esp32s3/$name" -B "$build" -DIDF_TARGET=esp32s3 \
-        -DSDKCONFIG="$build/sdkconfig" \
-        -DSDKCONFIG_DEFAULTS="$root/examples/esp32s3/sdkconfig.defaults" \
-        -DPYTHON="$py/bin/python" -DPYTHON_DEPS_CHECKED=1 >"$build.log" 2>&1 \
-        && ninja -C "$build" >>"$build.log" 2>&1 \
-        || fail "BUILD001: $name does not build, see downloads/examples/esp32s3/build-$name.log"
-    (cd "$build" && "$py/bin/python" -m esptool --chip esp32s3 merge-bin --pad-to-size 4MB \
-        -o "$out/$name.bin" @flash_args) >>"$build.log" 2>&1 \
-        || fail "BUILD001: $name: no flash image, see downloads/examples/esp32s3/build-$name.log"
-done
-printf 'build-examples-esp32: %s/{blink,ledc,uart_echo,idle,panic}.bin\n' downloads/examples/esp32s3
+# build <chip> <names>: examples/<chip>/<name> into downloads/examples/<chip>/.
+build() {
+    chip=$1
+    shift
+    out=$root/downloads/examples/$chip
+    mkdir -p "$out"
+    for name in "$@"; do
+        build=$out/build-$name
+        # Python dependencies: pinned above (idf.py sets the same flag after its check).
+        cmake -G Ninja -S "examples/$chip/$name" -B "$build" -DIDF_TARGET="$chip" \
+            -DSDKCONFIG="$build/sdkconfig" \
+            -DSDKCONFIG_DEFAULTS="$root/examples/$chip/sdkconfig.defaults" \
+            -DPYTHON="$py/bin/python" -DPYTHON_DEPS_CHECKED=1 >"$build.log" 2>&1 \
+            && ninja -C "$build" >>"$build.log" 2>&1 \
+            || fail "BUILD001: $name does not build, see downloads/examples/$chip/build-$name.log"
+        (cd "$build" && "$py/bin/python" -m esptool --chip "$chip" merge-bin --pad-to-size 4MB \
+            -o "$out/$name.bin" @flash_args) >>"$build.log" 2>&1 \
+            || fail "BUILD001: $name: no flash image, see downloads/examples/$chip/build-$name.log"
+    done
+    printf 'build-examples-esp32: downloads/examples/%s/{%s}.bin\n' "$chip" "$(echo "$@" | tr ' ' ',')"
+}
+build esp32s3 blink ledc uart_echo idle panic
+build esp32 blink ledc uart_echo idle
