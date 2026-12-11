@@ -54,6 +54,17 @@ pub fn rom_dir(source: &RomSource<'_>) -> Result<PathBuf, Error> {
             source.sha256
         ))
     };
+    // A failed install is fine when another start has put a checked ROM there
+    // (Windows: rename onto a file that is being read fails).
+    let settled = |dir: &Path, result: Result<(), String>| {
+        result.or_else(|error| {
+            if file_sha256(&dir.join(ROM_NAME)).is_ok_and(|found| found == source.sha256) {
+                Ok(())
+            } else {
+                Err(error)
+            }
+        })
+    };
     if let Some(file) = &source.env {
         let found = file_sha256(file)
             .map_err(|error| fail(format!("{ROM_ENV} '{}': {error}", file.display())))?;
@@ -62,12 +73,12 @@ pub fn rom_dir(source: &RomSource<'_>) -> Result<PathBuf, Error> {
         }
         let dir = cache_rom
             .ok_or_else(|| fail("no cache folder (HOME or LOCALAPPDATA unset)".to_string()))?;
-        install(&dir, |part| {
+        let result = install(&dir, |part| {
             fs::copy(file, part)
                 .map(|_| ())
                 .map_err(|error| error.to_string())
-        })
-        .map_err(fail)?;
+        });
+        settled(&dir, result).map_err(fail)?;
         return Ok(dir);
     }
     if let Some(dir) = &source.build_dir {
@@ -85,7 +96,7 @@ pub fn rom_dir(source: &RomSource<'_>) -> Result<PathBuf, Error> {
     if file_sha256(&dir.join(ROM_NAME)).is_ok_and(|found| found == source.sha256) {
         return Ok(dir);
     }
-    install(&dir, |part| {
+    let result = install(&dir, |part| {
         (source.download)(part)
             .map_err(|error| format!("download from {ROM_URL} failed: {error}"))?;
         let found = file_sha256(part).map_err(|error| error.to_string())?;
@@ -97,8 +108,8 @@ pub fn rom_dir(source: &RomSource<'_>) -> Result<PathBuf, Error> {
                 source.sha256
             ))
         }
-    })
-    .map_err(fail)?;
+    });
+    settled(&dir, result).map_err(fail)?;
     Ok(dir)
 }
 
