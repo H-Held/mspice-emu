@@ -1,0 +1,93 @@
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -51,6 +51,10 @@
+     uint32_t enable_w1ts_off;
+     uint32_t enable_w1tc_off;
+     uint32_t in_off;        /* GPIO_IN_REG offset */
++    /* mspice-emu (lokal 0006): zweite Bank GPIO32.. (ESP32-S3) */
++    uint32_t gpio_out1, gpio_enable1;
++    uint32_t out1_off, out1_w1ts_off, out1_w1tc_off;
++    uint32_t enable1_off, enable1_w1ts_off, enable1_w1tc_off, in1_off;
+ 
+     /* IO_MUX state */
+     uint32_t iomux_regs[ESP_GPIO_MAX_PINS];
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -48,10 +48,17 @@
+         uint32_t cfg = s->func_out_off ? s->func_out_sel[pin] : SIG_GPIO_OUT;
+         unsigned signal = FUNC_OUT_SEL(cfg);
+         if (signal == SIG_GPIO_OUT) {
+-            if (pin >= 32 || !((s->gpio_enable >> pin) & 1)) {
+-                continue;
++            if (pin >= 32) {
++                if (!s->out1_off || !((s->gpio_enable1 >> (pin - 32)) & 1)) {
++                    continue;
++                }
++                wave.level = (s->gpio_out1 >> (pin - 32)) & 1;
++            } else {
++                if (!((s->gpio_enable >> pin) & 1)) {
++                    continue;
++                }
++                wave.level = (s->gpio_out >> pin) & 1;
+             }
+-            wave.level = (s->gpio_out >> pin) & 1;
+         } else if (!s->signal_wave || s->signal_wave(s->signal_opaque, signal, &wave) != 0) {
+             continue;
+         }
+@@ -88,6 +95,12 @@
+         r = s->gpio_out;
+     } else if (s->enable_off && addr == s->enable_off) {
+         r = s->gpio_enable;
++    } else if (s->out1_off && addr == s->out1_off) {
++        r = s->gpio_out1;
++    } else if (s->enable1_off && addr == s->enable1_off) {
++        r = s->gpio_enable1;
++    } else if (s->in1_off && addr == s->in1_off) {
++        r = s->gpio_out1 & s->gpio_enable1;
+     } else if (s->func_out_off && addr >= s->func_out_off &&
+                addr < s->func_out_off + 4 * s->num_gpios) {
+         r = s->func_out_sel[(addr - s->func_out_off) / 4];
+@@ -120,6 +133,18 @@
+     } else if (s->func_out_off && addr >= s->func_out_off &&
+                addr < s->func_out_off + 4 * s->num_gpios) {
+         s->func_out_sel[(addr - s->func_out_off) / 4] = (uint32_t)value;
++    } else if (s->out1_off && addr == s->out1_off) {
++        s->gpio_out1 = (uint32_t)value;
++    } else if (s->out1_w1ts_off && addr == s->out1_w1ts_off) {
++        s->gpio_out1 |= (uint32_t)value;
++    } else if (s->out1_w1tc_off && addr == s->out1_w1tc_off) {
++        s->gpio_out1 &= ~(uint32_t)value;
++    } else if (s->enable1_off && addr == s->enable1_off) {
++        s->gpio_enable1 = (uint32_t)value;
++    } else if (s->enable1_w1ts_off && addr == s->enable1_w1ts_off) {
++        s->gpio_enable1 |= (uint32_t)value;
++    } else if (s->enable1_w1tc_off && addr == s->enable1_w1tc_off) {
++        s->gpio_enable1 &= ~(uint32_t)value;
+     } else {
+         return;
+     }
+@@ -189,6 +214,8 @@
+      * reset by EN the old firmware's outputs would come back at the next
+      * GPIO register write. */
+     s->gpio_out = 0;
++    s->gpio_out1 = 0;
++    s->gpio_enable1 = 0;
+     s->gpio_enable = 0;
+     s->gpio_pullup = 0;
+     memset(s->iomux_regs, 0, sizeof(s->iomux_regs));
+--- a/hw/gpio/esp32s3_gpio.c
++++ b/hw/gpio/esp32s3_gpio.c
+@@ -37,6 +37,13 @@
+     s->enable_w1tc_off = 0x28;
+     s->in_off = 0x3c;
+     s->func_out_off = 0x554;
++    s->out1_off = 0x10;
++    s->out1_w1ts_off = 0x14;
++    s->out1_w1tc_off = 0x18;
++    s->enable1_off = 0x2c;
++    s->enable1_w1ts_off = 0x30;
++    s->enable1_w1tc_off = 0x34;
++    s->in1_off = 0x40;
+ }
+ 
+ /* If we need to override any function from the parent (reset, realize, ...), it shall be done
