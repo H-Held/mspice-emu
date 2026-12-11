@@ -676,10 +676,11 @@ impl World {
         let bytes = frame.encode();
         let (bps, air) = medium_rate(rate, bytes.len());
         let mut start = now.max(state.radio.busy_until);
-        if let Some((s, e)) = state.radio.ack_slot {
-            if start < e && start + air > s {
-                start = e;
-            }
+        if let Some((s, e)) = state.radio.ack_slot
+            && start < e
+            && start + air > s
+        {
+            start = e;
         }
         if start > now {
             state.radio.attempt_at = Some(start);
@@ -825,11 +826,11 @@ impl World {
             }
             _ => None,
         };
-        if let Some(next) = next {
-            if self.nodes[node].poll_at.is_none_or(|at| at > next) {
-                self.nodes[node].poll_at = Some(next);
-                self.at(next, node, Timer::Poll);
-            }
+        if let Some(next) = next
+            && self.nodes[node].poll_at.is_none_or(|at| at > next)
+        {
+            self.nodes[node].poll_at = Some(next);
+            self.at(next, node, Timer::Poll);
         }
     }
 
@@ -888,14 +889,11 @@ impl World {
         if ap_here && !(frame.kind == Kind::Data && frame.from_ds) {
             self.ap_receive(node, &frame)?;
         }
-        if let Role::Emu(emu) = &self.nodes[node].role {
-            if emu.mode & 1 != 0
-                && (frame.addr1 == emu.sta_mac
-                    || frame.addr1 == BROADCAST
-                    || frame.addr1[0] & 1 == 1)
-            {
-                self.sta_receive(node, &frame, channel, delivery.rssi_dbm)?;
-            }
+        if let Role::Emu(emu) = &self.nodes[node].role
+            && emu.mode & 1 != 0
+            && (frame.addr1 == emu.sta_mac || frame.addr1 == BROADCAST || frame.addr1[0] & 1 == 1)
+        {
+            self.sta_receive(node, &frame, channel, delivery.rssi_dbm)?;
         }
         Ok(())
     }
@@ -1792,11 +1790,12 @@ impl World {
                     }
                 }
             }
-            if let StaPhase::Connected(link) = &mut emu.sta {
-                if frame.addr2 == link.bssid && frame.kind == Kind::Beacon {
-                    link.last_beacon = now;
-                    link.rssi = rssi;
-                }
+            if let StaPhase::Connected(link) = &mut emu.sta
+                && frame.addr2 == link.bssid
+                && frame.kind == Kind::Beacon
+            {
+                link.last_beacon = now;
+                link.rssi = rssi;
             }
             return Ok(());
         }

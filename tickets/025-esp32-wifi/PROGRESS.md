@@ -1,14 +1,46 @@
-# 025 - Summary
+# 025 - Progress
 
-- Result: done. `esp32` and `esp32s3` firmware with the unchanged
-  `esp_wifi` API joins simulated access points on the radio medium
-  (`serve --radio <cosim.toml> [--radio-node <id>]`): scan, open and
-  WPA2-PSK station, soft-AP, ESP-IDF events and disconnect reasons, DHCP,
-  user-mode NAT to host TCP/UDP. Example `examples/esp32s3-wifi-http/`
-  fetches a page from a host server on both chips.
-- Merged into: dev (by the main session)
-- Version impact: Y
-- Last complete progress: this branch, `tickets/025-esp32-wifi/SUMMARY.md`
+Updated: 2026-12-11 22:25 UTC
+
+## State
+
+Partial (time box): all requirements implemented and tested on this
+branch; origin/dev NOT merged (coordinator: do not merge in this session).
+
+Done:
+
+1. `[[radio.ap]]` config (`AccessPoint::parse`), `Medium::set_position`.
+2. `bridge/src/wifi/`: messages, 802.11 frames, MAC world, access point
+   IPv4 side (ARP, ping, DHCP, user-mode NAT TCP/UDP).
+3. Tests `bridge/tests/wifi.rs` (19).
+4. QEMU device `mspice-wifi` (`qemu/hooks/mspice_wifi.c`, patch 0012:
+   meson + QAPI property `wifi`), ABI `mspice_emu_wifi_tx`/`_rx_handler`,
+   core lines `wifi <ps> <hex>`.
+5. Qemu adapter runs the world; `serve --radio <file> [--radio-node <id>]`.
+6. Shim `examples/components/esp_wifi/`, example
+   `examples/esp32s3-wifi-http/` (esp32s3 and esp32, via
+   `scripts/build-examples-esp32.sh`), e2e tests `cli/tests/esp32/wifi.rs`.
+7. Docs `docs/wifi.md`, `docs/radio.md`, `qemu/README.md`,
+   `examples/README.md`, CHANGELOG entry (Y). Draft summary text below.
+8. fmt, Docker clippy 1.100, cargo deny: clean.
+
+Open:
+
+9. `git merge origin/dev`. Expected conflicts (seen in a trial merge,
+   aborted): CHANGELOG, `bridge/src/error.rs` (emu#022 variants),
+   `bridge/src/qemu.rs`, `bridge/src/target.rs` (`StartOptions.module`),
+   `bridge/tests/abi.rs`, `bridge/tests/abi/host.c`,
+   `qemu/hooks/mspice_emu_core.c`/`.h` (emu#040 uart route/rx lines),
+   `cli/src/commands.rs`, `cli/tests/cli.rs` (help; TC-022-1 and TC-025-2
+   both add lines), `docs/TEST_CHANGES.md`, `qemu/README.md`,
+   `scripts/build-examples-esp32.sh` (emu#022 `mem`, emu#038/040 examples).
+   Rebuild QEMU after the merge (patches 0007 to 0009 from dev + 0012).
+10. Full tests after merge, rename this file to SUMMARY.md (fill Tests),
+    report to main.
+
+## Next step
+
+Step 9.
 
 ## Decisions
 
@@ -31,9 +63,15 @@
   hardware interface, large, not deterministic to model.
 - MAC in the firmware shim (C): harder to test and to keep deterministic.
 
-## Tests
+## Tests (on this branch, before merge)
 
-(filled at merge)
+| Command | Result (summary line) |
+|---|---|
+| `cargo test --workspace --release --locked -- --skip speed_medium --skip speed_slow` | all ok |
+| `cargo test --release --locked -p mspice-emu --test esp32` | ok. 54 passed (all speed_medium incl. Wi-Fi) |
+| `cargo test --release -p mspice-emu --test esp32 wifi::` | 5 passed (47 s) |
+| `sh scripts/build-examples-esp32.sh` (container) | all images incl. `wifi_http` for both chips |
+| `cargo fmt --all --check`, clippy 1.100 in Docker, `cargo deny check` | clean |
 
 ## Test changes
 

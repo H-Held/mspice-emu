@@ -40,11 +40,11 @@ const LEASE_SECONDS: u32 = 7200;
 fn checksum(parts: &[&[u8]]) -> u16 {
     let mut sum = 0u32;
     for part in parts {
-        let mut chunks = part.chunks_exact(2);
-        for pair in &mut chunks {
-            sum += u32::from(u16::from_be_bytes([pair[0], pair[1]]));
+        let (pairs, rest) = part.as_chunks::<2>();
+        for pair in pairs {
+            sum += u32::from(u16::from_be_bytes(*pair));
         }
-        if let [last] = chunks.remainder() {
+        if let [last] = rest {
             sum += u32::from(*last) << 8;
         }
     }

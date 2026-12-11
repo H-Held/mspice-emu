@@ -4,6 +4,15 @@
 //! Wi-Fi on the radio medium (emu#025): station, access point, scan,
 //! handshake, DHCP, NAT, link loss, retries. Pure simulation, no QEMU.
 
+// clippy.toml covers only test functions, not their helpers; the packet
+// builders take the header fields as plain arguments.
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)]
+
 use std::io::{Read, Write};
 use std::net::{TcpListener, UdpSocket};
 use std::sync::{Arc, Mutex};
