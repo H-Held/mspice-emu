@@ -20,8 +20,6 @@ use crate::{Adapter, Error, Level, PinCaps, SimTime, Stop, UartEvent};
 
 /// QEMU built by `scripts/build-qemu.sh`, relative to the repository root.
 pub const PROGRAM: &str = "downloads/esp32/qemu/bin/qemu-system-xtensa";
-/// ESP32-S3 ROM image, part of the QEMU source (`pc-bios/`).
-pub const ROM: &str = "downloads/esp32/qemu/share/qemu/esp32s3_rev0_rom.bin";
 const BIOS_DIR: &str = "downloads/esp32/qemu/share/qemu";
 /// Virtual ns per instruction: 2^ICOUNT_SHIFT.
 const ICOUNT_SHIFT: u32 = 2;
@@ -89,11 +87,21 @@ pub struct Qemu {
 impl Qemu {
     /// Starts QEMU with the flash image `firmware` and waits for `ready`.
     pub fn start(firmware: &Path) -> Result<Self, Error> {
-        require_files("esp32s3", "esp32", &[Path::new(PROGRAM), Path::new(ROM)])?;
+        require_files("esp32s3", "esp32", &[Path::new(PROGRAM)])?;
+        // ROM: from the QEMU build, ESP32S3_ROM_PATH, the cache or a download
+        // (emu#018 R10); the package does not ship it.
+        let bios = crate::paths::resolve(BIOS_DIR);
+        let rom = crate::rom::rom_dir(&crate::rom::RomSource {
+            env: std::env::var_os(crate::rom::ROM_ENV).map(std::path::PathBuf::from),
+            build_dir: Some(bios.clone()),
+            cache: crate::paths::cache_dir(),
+            sha256: crate::rom::ROM_SHA256,
+            download: &crate::rom::curl_download,
+        })?;
         check_flash_image(firmware)?;
         let drive = format!("file={},if=mtd,format=raw", firmware.display());
         let icount = format!("shift={ICOUNT_SHIFT},sleep=off,align=off");
-        let bios = crate::paths::resolve(BIOS_DIR);
+        let rom = rom.to_string_lossy();
         let bios = bios.to_string_lossy();
         let args = [
             "-M",
@@ -112,6 +120,9 @@ impl Qemu {
             // qemu_log ("Adding SPI flash device") off stderr.
             "-D",
             "/dev/null",
+            // ROM folder first, then the QEMU data folder.
+            "-L",
+            &rom,
             "-L",
             &bios,
             "-drive",

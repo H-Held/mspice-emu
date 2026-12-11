@@ -188,6 +188,17 @@ mod speed_medium {
 
     const US: u64 = 1_000_000;
     const MS: u64 = 1_000_000_000;
+
+    #[test]
+    fn built_rom_has_the_pinned_hash() {
+        // emu#018 R10: the ROM of the QEMU build (pinned source) equals the
+        // download that `mspice-emu` pins for the package.
+        let rom = root().join("downloads/esp32/qemu/share/qemu/esp32s3_rev0_rom.bin");
+        assert_eq!(
+            mspice_emu_bridge::rom::file_sha256(&rom).unwrap(),
+            mspice_emu_bridge::rom::ROM_SHA256
+        );
+    }
     /// Longest horizon of one `advance`: 20 ms take well under 1 s on the
     /// host, inside the client's 10 s per message.
     const CHUNK: u64 = 20 * MS;

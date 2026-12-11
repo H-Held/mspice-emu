@@ -15,6 +15,7 @@ pub mod protocol;
 mod qemu;
 mod renode;
 #[cfg(target_os = "linux")]
+pub mod rom;
 mod rtl;
 mod script;
 mod scripted;

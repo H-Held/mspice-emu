@@ -7,7 +7,7 @@ Large ticket, done in steps on this branch.
 | Step | Requirements | State |
 |---|---|---|
 | 1 | R7 program lookup next to the executable | done |
-| 2 | R10 ESP32-S3 ROM: download, SHA-256, cache, `ESP32S3_ROM_PATH` | open |
+| 2 | R10 ESP32-S3 ROM: download, SHA-256, cache, `ESP32S3_ROM_PATH` | done |
 | 3 | R1, R3, R5, R6 Linux package script, licences, source archive, `manifest.json` | open |
 | 4 | R8 Linux binaries for Ubuntu 22.04 (QEMU features, bundled `lib/`) | open |
 | 5 | R9 RTL system requirement in `list-targets` and docs | open |
@@ -26,3 +26,28 @@ Large ticket, done in steps on this branch.
   the change: `not built`) and `package_runs_blink_from_another_directory`
   (Linux, real bridge: same edges as the repository run).
 - `docs/PACKAGE.md`, README link.
+
+## Step 2 (2026-12-11)
+
+- `bridge/src/rom.rs`: order `ESP32S3_ROM_PATH` (checked, copied into the
+  cache), QEMU build, cache, download with the system `curl`; temporary file
+  per call, rename after the hash check; own SHA-256 (no new dependency, FIPS
+  test vectors). New code `EMU028` (`Error::Rom`).
+- ROM SHA-256 `b5c7090c...59913` from the pinned tag
+  `esp-develop-9.2.2-20261109` (raw file, 393 216 bytes). Test
+  `built_rom_has_the_pinned_hash` (`cli/tests/esp32.rs`, CI emulator job)
+  compares it with the ROM of the source build.
+- QEMU gets `-L <rom folder> -L <QEMU data folder>`. The ROM is no longer a
+  condition for `available` (it comes at the first start).
+- Tests `bridge/tests/rom.rs` (9): vectors, env right and wrong, build ROM,
+  download once, wrong download, network error, no cache folder, parallel
+  starts (found a shared part file of threads; now unique per call).
+
+## Decisions
+
+| When | What | Why |
+|---|---|---|
+| 2026-12-11 | download with the system `curl`, no HTTP crate | no new dependency and licence check; `curl` is on Linux, macOS and Windows 10+ |
+| 2026-12-11 | own SHA-256 in `rom.rs` | same reason; checked with the FIPS 180-4 vectors |
+| 2026-12-11 | new error code `EMU028` | R10 asks for one clear error line; no existing code fits |
+| 2026-12-11 | ROM source = raw file of the pinned QEMU tag | same version as `scripts/build-qemu.sh`; hash checked against the build in CI |

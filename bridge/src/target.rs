@@ -77,7 +77,7 @@ pub static TARGETS: &[Target] = &[
         name: "ESP32-S3",
         emulator: "QEMU",
         start: Some(start_esp32s3),
-        needs: &[crate::qemu::PROGRAM, crate::qemu::ROM],
+        needs: &[crate::qemu::PROGRAM],
         fetch: "esp32",
     },
     Target {

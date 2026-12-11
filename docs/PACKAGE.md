@@ -27,3 +27,29 @@ folder `rtl-cache/` (Linux `$XDG_CACHE_HOME/mspice-emu`, else
 `~/.cache/mspice-emu`; Windows `%LOCALAPPDATA%\mspice-emu\cache`; macOS
 `~/Library/Caches/mspice-emu`), because the program folder may be read-only.
 In the repository they stay in `downloads/rtl-cache/`.
+
+## ESP32-S3 ROM (R10)
+
+The package does not ship the ESP32-S3 ROM image `esp32s3_rev0_rom.bin`
+until its redistribution terms are settled (Henry, 2026-12-09). `mspice-emu`
+takes it, in this order, and checks every source against the SHA-256 pinned
+in `bridge/src/rom.rs`
+(`b5c7090cc22efce51c1323cef31ca96fcd673a5b1d1b1017e219d393f2659913`):
+
+1. `ESP32S3_ROM_PATH=<file>` (offline use, CI): checked, then copied into
+   the cache.
+2. The QEMU build: `esp32/qemu/share/qemu/` (repository build of
+   `scripts/build-qemu.sh`).
+3. The cache: `<cache folder>/rom/` (folder as for `rtl-cache/` above).
+4. A download on the first `esp32s3` start from the QEMU source tag that
+   `scripts/build-qemu.sh` builds:
+   <https://raw.githubusercontent.com/espressif/qemu/esp-develop-9.2.2-20261109/pc-bios/esp32s3_rev0_rom.bin>
+   with the system `curl`, into a temporary file, moved into the cache only
+   after the hash check. Parallel starts end with one complete ROM.
+
+Network error or wrong hash: `error EMU028: ESP32-S3 ROM
+'esp32s3_rev0_rom.bin' not available: <cause>; copy it to '<cache>/rom' or
+set ESP32S3_ROM_PATH`. The run stops.
+
+The download goes away once the licence question is settled and the ROM is
+shipped in the package.
