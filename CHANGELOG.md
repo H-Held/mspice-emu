@@ -49,3 +49,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   driven in whole ps, inputs at the next clock edge; examples
   `examples/rtl/blink.v` and `echo.v`; `scripts/fetch-verilator.sh`;
   `EMU023` to `EMU026`. (Y)
+
+### Fixed
+
+- Endpoint: a `sample` that follows output events in the same advance is
+  sent after them; the run goes on after the `value` (emu#015). (Z)
