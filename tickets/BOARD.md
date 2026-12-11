@@ -11,17 +11,17 @@ counts.
 | 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 020 | ESP32-S3 demo firmware for the product example | ready | easy | none | dev | none (emu#006 done) |
-| 022 | [ESP32 and ESP32-S3 memory: RAM, SRAM, PSRAM, flash sizes and usage report](022-esp32-memory-model/rd.md) | blocked | hard | - | dev | 021 |
+| 022 | [ESP32 and ESP32-S3 memory: RAM, SRAM, PSRAM, flash sizes and usage report](022-esp32-memory-model/rd.md) | in-progress | hard | DennisPockrandt | dev | none |
 | 025 | [Wi-Fi on ESP32 and ESP32-S3: station and access point on the simulated medium](025-esp32-wifi/rd.md) | ready | expert | none | dev | 024 (done) |
 | 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
-| 028 | [Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR](028-power-state-events/rd.md) | blocked | hard | - | dev | MSpice#097 |
-| 030 | [simavr bridge keeps every pending input beyond the simavr timer pool](030-simavr-input-timer-pool/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
-| 031 | [AVR UART: reserved parity mode gives the same format and frame length](031-avr-uart-reserved-parity/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
-| 037 | [Test value_split_but_completed_in_time_is_accepted fails on slow runners](037-flaky-split-value-test/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
-| 038 | [ESP32-S3: GPIO32 to GPIO48 as plain outputs are reported](038-esp32s3-gpio-bank1-outputs/rd.md) | ready | medium | none | dev | none |
-| 039 | [After `mspice-emu upload` QEMU ends with EMU010 instead of booting the new firmware](039-upload-hard-reset-boots/rd.md) | ready | medium | none | dev | none |
-| 040 | [ESP32-S3: UART1 messages carry the pins of the GPIO matrix routing](040-uart1-pin-routing/rd.md) | ready | medium | none | dev | none |
+| 028 | [Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR](028-power-state-events/rd.md) | ready | hard | none | dev | none |
+| 038 | [ESP32-S3: GPIO32 to GPIO48 as plain outputs are reported](038-esp32s3-gpio-bank1-outputs/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
+| 039 | [After `mspice-emu upload` QEMU ends with EMU010 instead of booting the new firmware](039-upload-hard-reset-boots/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
+| 040 | [ESP32-S3: UART1 messages carry the pins of the GPIO matrix routing](040-uart1-pin-routing/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
+| 041 | [AVR UART input: frame length for every format, not only 8N1](041-avr-uart-input-frame-length/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
+| 042 | [simavr 1.7 UART counts a parity bit for every frame](042-simavr-uart-parity-bit/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
+| 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
 
 ## Releases
 
@@ -34,6 +34,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/R
 
 ## Can start now
 
+- 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11. 028: MSpice#097 merged 2026-12-11.
 - 038 to 040: bugs found by the ultrasonic board co-simulation (Lucas, 2026-12-11). All `Needs: none`, can run in parallel; 038 and 040 share the QEMU GPIO patch (merge early).
 - 030 to 036: bugs found by cleanup 029 (2026-12-11); 032 to 036 radio
   (before 025, 027 build on it).
@@ -54,8 +55,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/R
 
 ## Waiting (and why)
 
-- 022: needs 021. 026: needs 025 (024 done 2026-12-11). 028: needs
-  MSpice#097 (`power` in the draft on MSpice `dev`) (all Henry, 2026-12-11).
+- 043: needs 018 (Dennis's AI, 2026-12-11). 026: needs 025 (024 done
+  2026-12-11) (Henry, 2026-12-11).
 - 010: needs MSpice#043 (draft code for emulator errors) on MSpice `dev`
   (007 and 008 merged 2026-12-09).
 
@@ -88,3 +89,4 @@ None. Closed on 2026-12-09:
   `close`; same 3 lines expected.
 - TC-035-1 (emu#035): 9 radio config value errors name their line.
   Entries stay after archiving.
+- TC-037-1 (emu#037): `T_REPLY` 800 ms in the positive split-frame test.
