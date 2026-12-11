@@ -15,7 +15,7 @@ counts.
 | 021 | [ESP32 (classic) target with QEMU: base, GPIO, LEDC, UART](021-esp32-target/rd.md) | in-progress | hard | DennisPockrandt | dev | none (emu#006 done) |
 | 022 | [ESP32 and ESP32-S3 memory: RAM, SRAM, PSRAM, flash sizes and usage report](022-esp32-memory-model/rd.md) | blocked | hard | - | dev | 021 |
 | 023 | [Firmware upload simulation: serial bootloader, auto-reset, flash and boot](023-esp32-upload-simulation/rd.md) | in-progress | expert | DennisPockrandt | dev | none (emu#006 done) |
-| 024 | [Simulated 2.4 GHz radio medium between endpoints](024-radio-medium/rd.md) | ready | expert | - | dev | none |
+| 024 | [Simulated 2.4 GHz radio medium between endpoints](024-radio-medium/rd.md) | in-progress | expert | DennisPockrandt | dev | none |
 | 025 | [Wi-Fi on ESP32 and ESP32-S3: station and access point on the simulated medium](025-esp32-wifi/rd.md) | blocked | expert | - | dev | 024 |
 | 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024, 025 |
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | blocked | expert | - | dev | 024 |
