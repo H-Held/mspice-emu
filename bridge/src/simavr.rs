@@ -57,11 +57,48 @@ fn adc_millivolts(volts: f64) -> u32 {
     ((code * AVCC_MV) / 1023.0).ceil() as u32
 }
 
-fn bits_per_frame(format: &str) -> u64 {
-    match format {
-        "8N1" => 10,
-        _ => 11,
-    }
+/// Bits of one UART frame: start bit, data bits (5 to 9), parity bit (`E`,
+/// `O`; none for `N`), stop bits (1 or 2). Same count as
+/// `uart_bits_per_frame` in `simavr/bridge.c` (emu#041). `None`: not of
+/// that grammar.
+fn bits_per_frame(format: &str) -> Option<u64> {
+    let &[data, parity, stop] = format.as_bytes() else {
+        return None;
+    };
+    let data = match data {
+        b'5'..=b'9' => u64::from(data - b'0'),
+        _ => return None,
+    };
+    let parity = match parity {
+        b'N' => 0,
+        b'E' | b'O' => 1,
+        _ => return None,
+    };
+    let stop = match stop {
+        b'1' => 1,
+        b'2' => 2,
+        _ => return None,
+    };
+    Some(1 + data + parity + stop)
+}
+
+/// Bridge lines `uart <cycle> <byte>` of `uart`: byte `n` starts `n` frames
+/// after `uart.time`. The protocol decoder admits only valid formats
+/// (`P0010`); anything else is an internal error, never a guessed length.
+fn uart_lines(uart: &UartEvent) -> Result<Vec<String>, Error> {
+    let bits = bits_per_frame(&uart.format).ok_or_else(|| Error::Emulator {
+        text: format!("UART input format '{}' is not valid", uart.format),
+    })?;
+    let frame_ps = bits * 1_000_000_000_000 / uart.baud.max(1);
+    Ok(uart
+        .data
+        .iter()
+        .enumerate()
+        .map(|(index, byte)| {
+            let time = uart.time.as_ps() + index as u64 * frame_ps;
+            format!("uart {} {byte}", time / CYCLE_PS)
+        })
+        .collect())
 }
 
 impl Simavr {
@@ -138,11 +175,8 @@ impl Adapter for Simavr {
     }
 
     fn input_uart(&mut self, uart: &UartEvent) -> Result<(), Error> {
-        let frame_ps = bits_per_frame(&uart.format) * 1_000_000_000_000 / uart.baud.max(1);
-        for (index, byte) in uart.data.iter().enumerate() {
-            let time = uart.time.as_ps() + index as u64 * frame_ps;
-            self.child
-                .send(&format!("uart {} {byte}", time / CYCLE_PS))?;
+        for line in uart_lines(uart)? {
+            self.child.send(&line)?;
         }
         Ok(())
     }
@@ -176,5 +210,64 @@ mod tests {
         assert_eq!(adc_channel("PC5"), Some(5));
         assert_eq!(adc_channel("PC6"), None);
         assert_eq!(adc_channel("PB0"), None);
+    }
+
+    #[test]
+    fn frame_length_counts_start_data_parity_stop() {
+        // Protocol formats (DRAFT.md): 8N1 10, 8E1 and 8O1 11, 8N2 11.
+        assert_eq!(bits_per_frame("8N1"), Some(10));
+        assert_eq!(bits_per_frame("8E1"), Some(11));
+        assert_eq!(bits_per_frame("8O1"), Some(11));
+        assert_eq!(bits_per_frame("8N2"), Some(11));
+        // Rest of the grammar, as uart_bits_per_frame in simavr/bridge.c.
+        assert_eq!(bits_per_frame("5N1"), Some(7));
+        assert_eq!(bits_per_frame("7N1"), Some(9));
+        assert_eq!(bits_per_frame("8E2"), Some(12));
+        assert_eq!(bits_per_frame("9O2"), Some(13));
+    }
+
+    #[test]
+    fn malformed_format_has_no_frame_length() {
+        for format in ["", "8X1", "10N1", "4N1", "8N3", "8N0", "8n1", "8N1 ", "8N"] {
+            assert_eq!(bits_per_frame(format), None, "{format:?}");
+        }
+    }
+
+    fn event(format: &str, baud: u64) -> UartEvent {
+        UartEvent {
+            time: SimTime::from_ps(1_000 * CYCLE_PS),
+            pin: "PD0".to_string(),
+            baud,
+            format: format.to_string(),
+            data: vec![65, 66, 67],
+        }
+    }
+
+    #[test]
+    fn input_bytes_are_one_frame_apart() {
+        // 9600 baud: 104166666 ps per bit, 1666.67 cycles.
+        let cycles = |format| {
+            uart_lines(&event(format, 9600))
+                .unwrap()
+                .iter()
+                .map(|line| line.split(' ').nth(1).unwrap().parse::<u64>().unwrap())
+                .collect::<Vec<_>>()
+        };
+        // 8N1: 10 bits = 1041666666 ps = 16666 cycles.
+        assert_eq!(cycles("8N1"), [1000, 17666, 34333]);
+        // 8N2 and 8E1: 11 bits = 1145833333 ps = 18333 cycles.
+        assert_eq!(cycles("8N2"), [1000, 19333, 37666]);
+        assert_eq!(cycles("8E1"), cycles("8O1"));
+        assert_eq!(cycles("8E1"), cycles("8N2"));
+        let lines = uart_lines(&event("8N1", 9600)).unwrap();
+        assert_eq!(lines[0], "uart 1000 65");
+        assert_eq!(lines[2], "uart 34333 67");
+    }
+
+    #[test]
+    fn input_with_malformed_format_is_an_error() {
+        let error = uart_lines(&event("8X1", 9600)).unwrap_err();
+        assert_eq!(error.code(), "EMU015");
+        assert_eq!(error.to_string(), "UART input format '8X1' is not valid");
     }
 }
