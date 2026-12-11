@@ -134,6 +134,11 @@ Reader details (emu#035):
   carrier sweeps linearly from `sweep_mhz[0]` to `sweep_mhz[1]` during the
   on time. Counts with full power if the carrier is inside the receiver
   band at any time during the frame.
+- **Band edge** (all sources: frames, router, microwave): bands are open
+  intervals. A source that only touches the receiver band edge does not
+  count; inside the band for any positive time it does. Example: BLE 39
+  (2479..2481 MHz) and a sweep starting at 2481 MHz: not disturbed
+  (emu#036).
 - **Random loss**: depends only on `seed`, sender, the sender's own frame
   count and receiver, not on call order (emu#032).
 

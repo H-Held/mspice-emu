@@ -101,3 +101,5 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   so); a root key `radio = { ... }` or `radio.x` gives `EMU064`; every value
   error in config text names its line; docs say when `parse` gives `None`
   (emu#035). (Z)
+- Radio: a microwave carrier that only touches the receiver band edge no
+  longer counts, as for frames and routers (emu#036). (Z)

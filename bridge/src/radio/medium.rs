@@ -664,6 +664,8 @@ fn active(start: u64, end: u64, period: u64, on: u64) -> bool {
 
 /// Frequency of the microwave carrier while it is in the band
 /// `centre +- width / 2` during `[start, end)`; `None` if it never is.
+/// Open band as for frames (`band_fraction`): a carrier that only touches
+/// an edge does not count (emu#036).
 fn microwave_hit(
     start: u64,
     end: u64,
@@ -677,8 +679,8 @@ fn microwave_hit(
     let on = period / 2;
     let sweep = |tau: u64| lo + (hi - lo) * (tau as f64) / (on as f64);
     let overlap = |a: f64, b: f64| {
-        let (f_lo, f_hi) = (a.min(b).max(band_lo), a.max(b).min(band_hi));
-        (f_lo <= f_hi).then_some(f_lo)
+        let (c_lo, c_hi) = (a.min(b), a.max(b));
+        (c_lo < band_hi && c_hi > band_lo).then_some(c_lo.max(band_lo))
     };
     if on == 0 {
         return None;
