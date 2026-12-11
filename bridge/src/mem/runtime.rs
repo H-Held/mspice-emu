@@ -130,19 +130,19 @@ impl RunReport {
         };
         let _ = writeln!(
             out,
-            "heap: internal free at start {} bytes, min free {} bytes, drop {} bytes",
-            first.internal_free,
+            "heap: internal min free at start {} bytes, min free {} bytes, drop {} bytes",
+            first.internal_min,
             last.internal_min,
-            first.internal_free.saturating_sub(last.internal_min)
+            first.internal_min.saturating_sub(last.internal_min)
         );
         if last.spiram_total != 0 {
             let _ = writeln!(
                 out,
-                "heap: spiram {} bytes, free at start {} bytes, min free {} bytes, drop {} bytes",
+                "heap: spiram {} bytes, min free at start {} bytes, min free {} bytes, drop {} bytes",
                 last.spiram_total,
-                first.spiram_free,
+                first.spiram_min,
                 last.spiram_min,
-                first.spiram_free.saturating_sub(last.spiram_min)
+                first.spiram_min.saturating_sub(last.spiram_min)
             );
         } else if let Some(note) = self.spiram_note(&last) {
             let _ = writeln!(out, "heap: spiram none ({note})");
@@ -167,16 +167,16 @@ impl RunReport {
             "null".to_string()
         } else {
             format!(
-                "{{\"total\":{},\"start_free\":{},\"min_free\":{}}}",
-                last.spiram_total, first.spiram_free, last.spiram_min
+                "{{\"total\":{},\"start_min_free\":{},\"min_free\":{}}}",
+                last.spiram_total, first.spiram_min, last.spiram_min
             )
         };
         let note = self
             .spiram_note(&last)
             .map_or_else(|| "null".to_string(), |note| json_string(&note));
         format!(
-            "{{\"module\":{module},\"hooks\":true,\"internal\":{{\"start_free\":{},\"min_free\":{}}},\"spiram\":{spiram},\"spiram_note\":{note},\"main_stack_min_free\":{}}}",
-            first.internal_free, last.internal_min, last.main_stack_min
+            "{{\"module\":{module},\"hooks\":true,\"internal\":{{\"start_min_free\":{},\"min_free\":{}}},\"spiram\":{spiram},\"spiram_note\":{note},\"main_stack_min_free\":{}}}",
+            first.internal_min, last.internal_min, last.main_stack_min
         )
     }
 }
@@ -204,8 +204,8 @@ mod tests {
             report.text(),
             format!(
                 "{}\n\
-                 heap: internal free at start 300000 bytes, min free 196600 bytes, drop 103400 bytes\n\
-                 heap: spiram 2097152 bytes, free at start 2090000 bytes, min free 1000000 bytes, drop 1090000 bytes\n\
+                 heap: internal min free at start 299000 bytes, min free 196600 bytes, drop 102400 bytes\n\
+                 heap: spiram 2097152 bytes, min free at start 2090000 bytes, min free 1000000 bytes, drop 1090000 bytes\n\
                  stack: main task min free 2500 bytes\n",
                 super::super::module_line(module)
             )
@@ -213,7 +213,7 @@ mod tests {
         assert_eq!(
             report.json(),
             format!(
-                "{{\"module\":{},\"hooks\":true,\"internal\":{{\"start_free\":300000,\"min_free\":196600}},\"spiram\":{{\"total\":2097152,\"start_free\":2090000,\"min_free\":1000000}},\"spiram_note\":null,\"main_stack_min_free\":2500}}",
+                "{{\"module\":{},\"hooks\":true,\"internal\":{{\"start_min_free\":299000,\"min_free\":196600}},\"spiram\":{{\"total\":2097152,\"start_min_free\":2090000,\"min_free\":1000000}},\"spiram_note\":null,\"main_stack_min_free\":2500}}",
                 module.json()
             )
         );

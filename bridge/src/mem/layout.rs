@@ -43,7 +43,13 @@ const fn mem(
 /// Order matters: a region belongs to the first type whose window holds
 /// its start.
 pub static ESP32: &[MemType] = &[
-    mem("DRAM", 0x3FFA_E000, 17 * 0x2000 + 4 * 0x8000 + 4 * 0x4000, None, false),
+    mem(
+        "DRAM",
+        0x3FFA_E000,
+        17 * 0x2000 + 4 * 0x8000 + 4 * 0x4000,
+        None,
+        false,
+    ),
     mem("IRAM", 0x4007_0000, 0x50000, None, false),
     mem("Flash Code", 0x400C_2000, 0xB3_E000, None, true),
     mem("Flash Data", 0x3F40_0000, 0x40_0000, None, true),
@@ -54,7 +60,13 @@ pub static ESP32: &[MemType] = &[
 
 pub static ESP32S3: &[MemType] = &[
     mem("IRAM", 0x4037_0000, 0x8000, None, false),
-    mem("DIRAM", 0x3FC8_8000, 0x8000 + 6 * 0x10000, Some(0x4037_8000), false),
+    mem(
+        "DIRAM",
+        0x3FC8_8000,
+        0x8000 + 6 * 0x10000,
+        Some(0x4037_8000),
+        false,
+    ),
     mem("DRAM", 0x3FCF_0000, 0x10000, None, false),
     mem("Flash Code", 0x4200_0000, 0x200_0000, None, true),
     mem("Flash Data", 0x3C00_0000, 0x200_0000, None, true),
@@ -154,9 +166,9 @@ fn filter_sections(map: &MapFile, elf: &[Section]) -> Vec<Output> {
 fn split_sections(mut sections: Vec<Output>, regions: &[Split]) -> Vec<Output> {
     let mut out = Vec::new();
     while let Some(section) = sections.pop() {
-        let region = regions.iter().find(|r| {
-            section.address >= r.origin && section.address < r.origin + r.length
-        });
+        let region = regions
+            .iter()
+            .find(|r| section.address >= r.origin && section.address < r.origin + r.length);
         let Some(region) = region else {
             out.push(section);
             continue;
@@ -212,9 +224,9 @@ fn type_size(t: &MemType, regions: &[&Split]) -> u64 {
     let mut counted: Vec<&Split> = Vec::new();
     for region in regions {
         let alias = offset != 0
-            && counted.iter().any(|c| {
-                c.origin.abs_diff(region.origin) == offset && c.length == region.length
-            });
+            && counted
+                .iter()
+                .any(|c| c.origin.abs_diff(region.origin) == offset && c.length == region.length);
         if !alias {
             counted.push(region);
         }

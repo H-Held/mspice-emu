@@ -138,9 +138,13 @@ pub fn run(args: impl Iterator<Item = OsString>, out: &mut impl Write) -> Result
         ["upload", options @ ..] => upload(options, out),
         ["demo", "--target", _, extra, ..]
         | ["modules", "--json", extra, ..]
-        | ["--help" | "--version" | "list-targets" | "demo" | "modules", extra, ..] => Err(
-            CliError::Arguments(format!("unexpected argument '{extra}'")),
-        ),
+        | [
+            "--help" | "--version" | "list-targets" | "demo" | "modules",
+            extra,
+            ..,
+        ] => Err(CliError::Arguments(format!(
+            "unexpected argument '{extra}'"
+        ))),
         [other, ..] => Err(CliError::Arguments(format!("unknown command '{other}'"))),
     }
 }
@@ -239,15 +243,20 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
 
 /// Runtime memory report at the end of `serve` (emu#022 R4): text on
 /// `out`, JSON into `path`. Targets without a report: nothing.
-fn run_report(endpoint: &Endpoint, path: Option<&str>, out: &mut impl Write) -> Result<(), CliError> {
+fn run_report(
+    endpoint: &Endpoint,
+    path: Option<&str>,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
     let Some(report) = endpoint.run_report() else {
         return Ok(());
     };
     out.write_all(report.text().as_bytes())?;
     out.flush()?;
     if let Some(path) = path {
-        std::fs::write(path, format!("{}\n", report.json()))
-            .map_err(|error| CliError::Output(std::io::Error::other(format!("'{path}': {error}"))))?;
+        std::fs::write(path, format!("{}\n", report.json())).map_err(|error| {
+            CliError::Output(std::io::Error::other(format!("'{path}': {error}")))
+        })?;
     }
     Ok(())
 }
@@ -261,7 +270,10 @@ fn modules(json: bool, out: &mut impl Write) -> Result<(), CliError> {
         return Ok(());
     }
     let rows: Vec<[String; 7]> = std::iter::once(
-        ["name", "chip", "sram", "rtc fast", "rtc slow", "psram", "flash"].map(str::to_string),
+        [
+            "name", "chip", "sram", "rtc fast", "rtc slow", "psram", "flash",
+        ]
+        .map(str::to_string),
     )
     .chain(modules.iter().map(|m| {
         [

@@ -170,18 +170,24 @@ mod tests {
         for chip in ["esp32", "esp32s3"] {
             let of_chip: Vec<_> = modules.iter().filter(|m| m.chip == chip).collect();
             for flash in [4, 8, 16] {
-                assert!(of_chip.iter().any(|m| m.flash_mib == flash), "{chip} {flash}");
+                assert!(
+                    of_chip.iter().any(|m| m.flash_mib == flash),
+                    "{chip} {flash}"
+                );
             }
             for psram in [0, 2, 8] {
-                assert!(of_chip.iter().any(|m| m.psram_mib == psram), "{chip} {psram}");
+                assert!(
+                    of_chip.iter().any(|m| m.psram_mib == psram),
+                    "{chip} {psram}"
+                );
             }
         }
         let s3 = find_module("esp32-s3-wroom-1-n8r8").unwrap();
+        assert_eq!((s3.sram_kib, s3.rtc_fast_kib, s3.rtc_slow_kib), (512, 8, 8));
         assert_eq!(
-            (s3.sram_kib, s3.rtc_fast_kib, s3.rtc_slow_kib),
-            (512, 8, 8)
+            (s3.psram_mode, s3.flash_bytes()),
+            (PsramMode::Octal, 8 << 20)
         );
-        assert_eq!((s3.psram_mode, s3.flash_bytes()), (PsramMode::Octal, 8 << 20));
         let wrover = find_module("esp32-wrover-e-n4r8").unwrap();
         assert_eq!((wrover.sram_kib, wrover.psram_mib), (520, 8));
         assert_eq!(wrover.emulated_psram_mib(), 4);
@@ -219,9 +225,15 @@ mod tests {
     fn invalid_tables_are_refused() {
         let cases = [
             ("a esp32 520 8 8 0 none", "line 1: expected 8 columns"),
-            ("a esp32c3 520 8 8 0 none 4", "line 1: chip must be esp32 or esp32s3"),
+            (
+                "a esp32c3 520 8 8 0 none 4",
+                "line 1: chip must be esp32 or esp32s3",
+            ),
             ("a esp32 x 8 8 0 none 4", "line 1: invalid number"),
-            ("a esp32 520 8 8 0 none 2", "line 1: flash_mib must be 4, 8 or 16"),
+            (
+                "a esp32 520 8 8 0 none 2",
+                "line 1: flash_mib must be 4, 8 or 16",
+            ),
             (
                 "a esp32 520 8 8 2 hex 4",
                 "line 1: psram_mode must be none, quad or octal",

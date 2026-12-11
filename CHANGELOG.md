@@ -69,6 +69,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   (ESP ROM bootloader protocol in simulated time, MD5 check, hard reset);
   example `examples/esp32s3-upload/`; `EMU050` to `EMU055`. Power-on boot
   mode is now `0x8` (GPIO0 pull-up), flash writes stay in the run. (Y)
+- ESP32 and ESP32-S3 memory (emu#022): module table
+  `bridge/data/esp32-modules.txt`, `mspice-emu modules [--json]`;
+  `serve --module <name>` runs QEMU with the module's flash (image padded)
+  and PSRAM size (quad or octal); `mspice-emu mem <elf> --module <name>`
+  reports used and free bytes per region as `idf.py size` and the app
+  partition; runtime report (heap and main stack high-water marks) from the
+  ESP-IDF component `examples/components/mspice_mem` with
+  `serve --module` or `--mem-report <file>`; example `mem`;
+  `docs/memory.md`; `EMU040` to `EMU044`. (Y)
 
 ### Changed
 

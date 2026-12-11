@@ -31,7 +31,9 @@ pub fn parse(data: &[u8]) -> Option<Vec<Partition>> {
         if entry.len() < 32 {
             return None;
         }
-        let word = |at: usize| u32::from_le_bytes([entry[at], entry[at + 1], entry[at + 2], entry[at + 3]]);
+        let word = |at: usize| {
+            u32::from_le_bytes([entry[at], entry[at + 1], entry[at + 2], entry[at + 3]])
+        };
         let label = &entry[12..28];
         let end = label.iter().position(|b| *b == 0).unwrap_or(label.len());
         partitions.push(Partition {

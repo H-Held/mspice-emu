@@ -18,11 +18,15 @@ pub struct Section {
 }
 
 fn u16_at(data: &[u8], at: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(data.get(at..at.checked_add(2)?)?.try_into().ok()?))
+    Some(u16::from_le_bytes(
+        data.get(at..at.checked_add(2)?)?.try_into().ok()?,
+    ))
 }
 
 fn u32_at(data: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(data.get(at..at.checked_add(4)?)?.try_into().ok()?))
+    Some(u32::from_le_bytes(
+        data.get(at..at.checked_add(4)?)?.try_into().ok()?,
+    ))
 }
 
 /// All section headers; `None` if `data` is not a little-endian ELF32 for
@@ -96,7 +100,18 @@ pub fn build(sections: &[(&str, u32, u32, u32, u32)]) -> Vec<u8> {
         .chain([(".shstrtab", 3, 0, 0, names.len() as u32)]);
     for (index, (name, kind, flags, address, size)) in all.enumerate() {
         let offset = if name == ".shstrtab" { names_at } else { 0 };
-        for field in [offsets[index], kind, flags, address, offset, size, 0, 0, 0, 0] {
+        for field in [
+            offsets[index],
+            kind,
+            flags,
+            address,
+            offset,
+            size,
+            0,
+            0,
+            0,
+            0,
+        ] {
             data.extend_from_slice(&field.to_le_bytes());
         }
     }

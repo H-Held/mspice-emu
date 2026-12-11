@@ -199,10 +199,8 @@ fn module_flash(
     }
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!(
-        "mspice-emu-flash-{}-{n}.bin",
-        std::process::id()
-    ));
+    let path =
+        std::env::temp_dir().join(format!("mspice-emu-flash-{}-{n}.bin", std::process::id()));
     data.resize(flash as usize, 0xFF);
     let copy = FlashCopy(path.clone());
     File::create(&path)
@@ -334,7 +332,11 @@ impl Adapter for Qemu {
         let stop = self.child.advance(until)?;
         // UART0 TX: `mspice_mem` report lines (emu#022 R4).
         if let Stop::Uart(uart) = &stop
-            && self.chip.uart_pins.first().is_some_and(|(tx, _)| *tx == uart.pin)
+            && self
+                .chip
+                .uart_pins
+                .first()
+                .is_some_and(|(tx, _)| *tx == uart.pin)
         {
             self.watch.feed(&uart.data);
         }
@@ -460,6 +462,57 @@ mod tests {
         assert_eq!(esp32_uart_tx_pin("2"), "GPIO17");
         assert_eq!(esp32_uart_tx_pin("3"), "U3TXD");
         assert!(ESP32.input_only.iter().all(|pin| ESP32.pins.contains(pin)));
+    }
+
+    #[test]
+    fn module_sets_flash_and_psram() {
+        // emu#022 R2: no module: image as it is, no PSRAM.
+        let module = |name| crate::module::find_module(name).unwrap();
+        assert!(psram_args(None).is_empty());
+        assert!(psram_args(Some(module("esp32-s3-wroom-1-n8"))).is_empty());
+        assert_eq!(
+            psram_args(Some(module("esp32-s3-wroom-1-n8r2"))),
+            ["-m", "2M"]
+        );
+        assert_eq!(
+            psram_args(Some(module("esp32-s3-wroom-1-n8r8"))),
+            ["-m", "8M", "-global", "ssi_psram.is_octal=true"]
+        );
+        // ESP32: QEMU's machine has at most 4 MiB.
+        assert_eq!(
+            psram_args(Some(module("esp32-wrover-e-n4r8"))),
+            ["-m", "4M"]
+        );
+
+        let dir =
+            std::env::temp_dir().join(format!("mspice-emu-flash-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let image = dir.join("four.bin");
+        std::fs::write(&image, vec![0xE9u8; 4 << 20]).unwrap();
+        let (path, copy) = module_flash(&image, None).unwrap();
+        assert_eq!((path.as_path(), copy.is_none()), (image.as_path(), true));
+        let (path, copy) = module_flash(&image, Some(module("esp32-s3-wroom-1-n4"))).unwrap();
+        assert_eq!((path.as_path(), copy.is_none()), (image.as_path(), true));
+        let (path, copy) = module_flash(&image, Some(module("esp32-s3-wroom-1-n8"))).unwrap();
+        let padded = std::fs::read(&path).unwrap();
+        assert_eq!(padded.len(), 8 << 20);
+        assert!(padded[..4 << 20].iter().all(|b| *b == 0xE9));
+        assert!(padded[4 << 20..].iter().all(|b| *b == 0xFF));
+        drop(copy);
+        assert!(!path.exists(), "padded copy left over");
+        // Negative: 16 MiB image, 8 MiB module.
+        let big = dir.join("sixteen.bin");
+        std::fs::write(&big, vec![0u8; 16 << 20]).unwrap();
+        let error = module_flash(&big, Some(module("esp32-s3-wroom-1-n8"))).unwrap_err();
+        assert_eq!(error.code(), "EMU043");
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "flash image '{}' has 16777216 bytes, more than the 8388608 bytes flash of module 'esp32-s3-wroom-1-n8'",
+                big.display()
+            )
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

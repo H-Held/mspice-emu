@@ -323,7 +323,10 @@ Cross Reference Table
     fn reads_regions_and_sections() {
         let map = parse(SAMPLE).unwrap();
         assert_eq!(
-            map.regions.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
+            map.regions
+                .iter()
+                .map(|r| r.name.as_str())
+                .collect::<Vec<_>>(),
             ["iram0_0_seg", "dram0_0_seg", "*default*"]
         );
         assert_eq!(map.regions[0].origin, 0x4037_4000);
@@ -347,7 +350,10 @@ Cross Reference Table
                 }
             ]
         );
-        assert_eq!((map.sections[1].size, map.sections[1].inputs.len()), (0x15, 0));
+        assert_eq!(
+            (map.sections[1].size, map.sections[1].inputs.len()),
+            (0x15, 0)
+        );
         // Archive path with a space; LONG counts as fill.
         assert_eq!(
             map.sections[2].inputs[0],
@@ -375,7 +381,10 @@ Cross Reference Table
             parse(bad_region).unwrap_err(),
             "unexpected memory region line 4"
         );
-        let bad_input = SAMPLE.replace(" .data.x        0x3fc8f714        0x8 main.c.obj", " .data.x 0x1 main.c.obj");
+        let bad_input = SAMPLE.replace(
+            " .data.x        0x3fc8f714        0x8 main.c.obj",
+            " .data.x 0x1 main.c.obj",
+        );
         assert_eq!(
             parse(&bad_input).unwrap_err(),
             "unexpected input section at line 29"

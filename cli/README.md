@@ -157,6 +157,13 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32 \
 - No `EN`, strapping inputs or `--serial` (emu#023 is `esp32s3` only):
   `--serial` with `--target esp32` is `EMU055`.
 
+### Modules and memory (emu#022)
+
+`--module <name>` with `esp32`, `esp32s3`: flash and PSRAM size of a module
+variant (`mspice-emu modules`); `mspice-emu mem <elf> --module <name>`:
+static use per region; runtime heap and stack report at the end of `serve`.
+See [docs/memory.md](../docs/memory.md).
+
 ### stm32f4, stm32g0 (emu#007)
 
 ```sh

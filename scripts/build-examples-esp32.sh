@@ -5,7 +5,8 @@
 # Usage: sh scripts/build-examples-esp32.sh   (after scripts/fetch-esp32.sh)
 #
 # Builds the ESP-IDF projects of examples/esp32s3/ (blink, ledc, uart_echo,
-# idle, panic) and examples/esp32/ (blink, ledc, uart_echo, idle; emu#021)
+# idle, panic, mem) and examples/esp32/ (blink, ledc, uart_echo, idle; emu#021;
+# mem, emu#022)
 # with the fetched ESP-IDF v6.1.1 and xtensa-esp-elf into
 #   downloads/examples/esp32s3/<name>.bin   (4 MB flash image for QEMU)
 #   downloads/examples/esp32/<name>.bin
@@ -56,10 +57,14 @@ build() {
     mkdir -p "$out"
     for name in "$@"; do
         build=$out/build-$name
+        # Settings of the project itself (mem: PSRAM) after the shared ones.
+        defaults=$root/examples/$chip/sdkconfig.defaults
+        [ -f "examples/$chip/$name/sdkconfig.defaults" ] \
+            && defaults="$defaults;$root/examples/$chip/$name/sdkconfig.defaults"
         # Python dependencies: pinned above (idf.py sets the same flag after its check).
         cmake -G Ninja -S "examples/$chip/$name" -B "$build" -DIDF_TARGET="$chip" \
             -DSDKCONFIG="$build/sdkconfig" \
-            -DSDKCONFIG_DEFAULTS="$root/examples/$chip/sdkconfig.defaults" \
+            -DSDKCONFIG_DEFAULTS="$defaults" \
             -DPYTHON="$py/bin/python" -DPYTHON_DEPS_CHECKED=1 >"$build.log" 2>&1 \
             && ninja -C "$build" >>"$build.log" 2>&1 \
             || fail "BUILD001: $name does not build, see downloads/examples/$chip/build-$name.log"
@@ -69,5 +74,5 @@ build() {
     done
     printf 'build-examples-esp32: downloads/examples/%s/{%s}.bin\n' "$chip" "$(echo "$@" | tr ' ' ',')"
 }
-build esp32s3 blink ledc uart_echo idle panic
-build esp32 blink ledc uart_echo idle
+build esp32s3 blink ledc uart_echo idle panic mem
+build esp32 blink ledc uart_echo idle mem

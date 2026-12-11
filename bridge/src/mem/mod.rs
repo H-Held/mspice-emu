@@ -97,7 +97,12 @@ impl StaticReport {
         for usage in &self.regions {
             let (free, total) = usage.total.map_or_else(
                 || ("-".to_string(), "-".to_string()),
-                |total| (total.saturating_sub(usage.used).to_string(), total.to_string()),
+                |total| {
+                    (
+                        total.saturating_sub(usage.used).to_string(),
+                        total.to_string(),
+                    )
+                },
             );
             rows.push([usage.name.to_string(), usage.used.to_string(), free, total]);
         }
@@ -192,11 +197,10 @@ pub fn static_report(
     let map_text = std::fs::read(&map_path).map_err(|_| Error::BuildFile {
         text: format!("link map '{map_shown}' not found; give it with '--map <file>'"),
     })?;
-    let map = mapfile::parse(&String::from_utf8_lossy(&map_text)).map_err(|reason| {
-        Error::BuildFile {
+    let map =
+        mapfile::parse(&String::from_utf8_lossy(&map_text)).map_err(|reason| Error::BuildFile {
             text: format!("link map '{map_shown}' is not a GNU ld map file: {reason}"),
-        }
-    })?;
+        })?;
 
     let types = if module.chip == "esp32" {
         layout::ESP32
@@ -268,13 +272,26 @@ mod tests {
     /// Build folder with an ESP32-S3 ELF, map and partition table, and
     /// optionally `app.bin` of `bin` bytes.
     fn build_dir(name: &str, factory: u32, bin: Option<usize>) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("mspice-emu-mem-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("mspice-emu-mem-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("partition_table")).unwrap();
         let elf = elf::build(&[
-            (".iram0.text", elf::SHT_PROGBITS, elf::SHF_ALLOC, 0x4037_4000, 0x100),
+            (
+                ".iram0.text",
+                elf::SHT_PROGBITS,
+                elf::SHF_ALLOC,
+                0x4037_4000,
+                0x100,
+            ),
             (".dram0.bss", 8, elf::SHF_ALLOC, 0x3FC9_0000, 0x40),
-            (".flash.text", elf::SHT_PROGBITS, elf::SHF_ALLOC, 0x4200_0020, 0x200),
+            (
+                ".flash.text",
+                elf::SHT_PROGBITS,
+                elf::SHF_ALLOC,
+                0x4200_0020,
+                0x200,
+            ),
         ]);
         std::fs::write(dir.join("app.elf"), elf).unwrap();
         let map = "Memory Configuration\n\nName Origin Length Attributes\n\
@@ -380,10 +397,11 @@ mod tests {
     fn input_errors() {
         let dir = build_dir("err", 0x10_0000, None);
         let elf = dir.join("app.elf");
-        let check = |path: &Path, inputs: &Inputs<'_>, module: &'static Module, code, text: String| {
-            let error = static_report(path, module, inputs).unwrap_err();
-            assert_eq!((error.code(), error.to_string()), (code, text));
-        };
+        let check =
+            |path: &Path, inputs: &Inputs<'_>, module: &'static Module, code, text: String| {
+                let error = static_report(path, module, inputs).unwrap_err();
+                assert_eq!((error.code(), error.to_string()), (code, text));
+            };
         let map = dir.join("app.map");
         // C9: not an ELF.
         check(
@@ -391,7 +409,10 @@ mod tests {
             &Inputs::default(),
             module(),
             "EMU011",
-            format!("firmware '{}' not found or not an Xtensa ELF", map.display()),
+            format!(
+                "firmware '{}' not found or not an Xtensa ELF",
+                map.display()
+            ),
         );
         // ESP32-S3 firmware with an ESP32 module.
         check(
