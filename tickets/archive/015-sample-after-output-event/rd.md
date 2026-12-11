@@ -1,6 +1,10 @@
 # 015 - Endpoint keeps a sample that follows an output event
 
+<<<<<<< HEAD:tickets/015-sample-after-output-event/rd.md
 - Status: in-progress
+=======
+- Status: done
+>>>>>>> origin/ticket/015-sample-after-output-event:tickets/archive/015-sample-after-output-event/rd.md
 - Difficulty: medium (endpoint loop, fake adapter test)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 011)

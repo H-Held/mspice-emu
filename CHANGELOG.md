@@ -56,3 +56,5 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `fetch.ps1` (emu#013). (Z)
 - simavr bridge: the ELF device name is read only inside its section; no NUL
   gives `EMU011` (emu#014). (Z)
+- Endpoint: a `sample` that follows output events in the same advance is
+  sent after them; the run goes on after the `value` (emu#015). (Z)
