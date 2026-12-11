@@ -49,3 +49,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   driven in whole ps, inputs at the next clock edge; examples
   `examples/rtl/blink.v` and `echo.v`; `scripts/fetch-verilator.sh`;
   `EMU023` to `EMU026`. (Y)
+
+### Fixed
+
+- Session: `T_REPLY` also runs while a frame is partial; a reply completed
+  after it gives `P0006` (DRAFT.md 3.3, emu#017). (Z)
