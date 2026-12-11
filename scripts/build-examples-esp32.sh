@@ -5,7 +5,8 @@
 # Usage: sh scripts/build-examples-esp32.sh   (after scripts/fetch-esp32.sh)
 #
 # Builds the ESP-IDF projects of examples/esp32s3/ (blink, ledc, uart_echo,
-# idle, panic, gpio_bank1) and examples/esp32/ (blink, ledc, uart_echo, idle; emu#021)
+# idle, panic, gpio_bank1) and examples/esp32/ (blink, ledc, uart_echo, idle; emu#021;
+# missing_pins, emu#044)
 # with the fetched ESP-IDF v6.1.1 and xtensa-esp-elf into
 #   downloads/examples/esp32s3/<name>.bin   (4 MB flash image for QEMU)
 #   downloads/examples/esp32/<name>.bin
@@ -70,4 +71,4 @@ build() {
     printf 'build-examples-esp32: downloads/examples/%s/{%s}.bin\n' "$chip" "$(echo "$@" | tr ' ' ',')"
 }
 build esp32s3 blink ledc uart_echo idle panic gpio_bank1
-build esp32 blink ledc uart_echo idle
+build esp32 blink ledc uart_echo idle missing_pins
