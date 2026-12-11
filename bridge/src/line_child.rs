@@ -22,7 +22,6 @@ use std::collections::VecDeque;
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::TcpListener;
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::child::ChildProcess;
@@ -85,7 +84,8 @@ impl LineChild {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
-        let (process, stdin, stdout) = ChildProcess::start_piped(Path::new(wire.program), args)?;
+        let (process, stdin, stdout) =
+            ChildProcess::start_piped(&crate::paths::resolve(wire.program), args)?;
         Self::handshake(wire, process, Box::new(stdin), Box::new(stdout), pins)
     }
 
@@ -112,7 +112,8 @@ impl LineChild {
         listener
             .set_nonblocking(true)
             .map_err(|error| cannot(error.to_string()))?;
-        let mut process = ChildProcess::start_quiet(Path::new(wire.program), args(port))?;
+        let mut process =
+            ChildProcess::start_quiet(&crate::paths::resolve(wire.program), args(port))?;
         let end = Instant::now() + timeout;
         let stream = loop {
             match listener.accept() {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright 2026 The MSpice Authors
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::qemu::Qemu;
 use crate::renode::{Chip, Renode};
@@ -47,7 +47,9 @@ impl Target {
 
     /// `true` when every file in `needs` exists.
     pub fn is_built(&self) -> bool {
-        self.needs.iter().all(|file| Path::new(file).is_file())
+        self.needs
+            .iter()
+            .all(|file| crate::paths::resolve(file).is_file())
     }
 
     /// Status word of `list-targets`: `available`, `not built` or `planned`.

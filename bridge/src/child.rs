@@ -18,7 +18,12 @@ use crate::{Error, Stopper};
 ///
 /// `fetch` names the download script: `scripts/fetch-<fetch>.sh`.
 pub fn require_files(target: &str, fetch: &str, files: &[&Path]) -> Result<(), Error> {
-    match files.iter().find(|file| !file.is_file()) {
+    // Found next to the program (package) or in `downloads/`; the text keeps
+    // the `downloads/` path that names the fetch script (emu#018 R7).
+    match files
+        .iter()
+        .find(|file| !crate::paths::resolve(&file.to_string_lossy()).is_file())
+    {
         Some(missing) => Err(Error::MissingFile {
             target: target.to_string(),
             path: missing.display().to_string(),

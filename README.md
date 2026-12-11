@@ -33,6 +33,8 @@ developed in separate repositories.
 The protocol specification lives in the MSpice repository so that other
 emulators and hardware adapters can implement it under any licence.
 
+Package layout and program lookup: [docs/PACKAGE.md](docs/PACKAGE.md).
+
 ## Compatibility
 
 Protocol versions this release speaks (MSpice `docs/VERSIONING.md`). Protocol

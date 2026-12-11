@@ -10,6 +10,7 @@ mod adapter;
 pub mod child;
 mod error;
 mod line_child;
+pub mod paths;
 pub mod protocol;
 mod qemu;
 mod renode;

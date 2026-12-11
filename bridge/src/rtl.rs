@@ -272,7 +272,7 @@ fn absolute(path: &Path) -> Result<PathBuf, Error> {
 /// Runs Verilator; `EMU025` with the first `%Error` line (or the first
 /// line) of its output if it fails.
 fn verilator(args: &[String]) -> Result<(), Error> {
-    let output = Command::new(PROGRAM)
+    let output = Command::new(crate::paths::resolve(PROGRAM))
         .args(args)
         .output()
         .map_err(|error| Error::CannotStart {
@@ -399,7 +399,7 @@ impl Rtl {
         let text = fs::read_to_string(options.pins)
             .map_err(|error| arguments(format!("{file}: cannot read: {error}")))?;
         let pins = parse_pins(&file, &text)?;
-        if !Path::new(PROGRAM).is_file() {
+        if !crate::paths::resolve(PROGRAM).is_file() {
             return Err(Error::MissingFile {
                 target: TARGET.to_string(),
                 path: "verilator".to_string(),
@@ -418,7 +418,7 @@ impl Rtl {
             program: DRIVER.to_string(),
             reason: error.to_string(),
         })?;
-        let stamp = fs::read(STAMP).unwrap_or_default();
+        let stamp = fs::read(crate::paths::resolve(STAMP)).unwrap_or_default();
         let key = fnv1a(&[
             &source,
             text.as_bytes(),
@@ -426,10 +426,15 @@ impl Rtl {
             &stamp,
             design.as_os_str().as_encoded_bytes(),
         ]);
-        let cache = absolute(Path::new(CACHE))?;
+        // Package (emu#018 R7): the program folder may be read-only, the
+        // built models go to the user cache folder.
+        let cache = match crate::paths::cache_dir().filter(|_| crate::paths::in_package(PROGRAM)) {
+            Some(dir) => dir.join("rtl-cache"),
+            None => absolute(Path::new(CACHE))?,
+        };
         fs::create_dir_all(&cache).map_err(|error| Error::CannotStart {
             program: PROGRAM.to_string(),
-            reason: format!("{CACHE}: {error}"),
+            reason: format!("{}: {error}", cache.display()),
         })?;
         let program = build(&design, &file, &pins, &cache.join(format!("{key:016x}")))?;
         let names = |kind: Kind| -> Vec<String> {

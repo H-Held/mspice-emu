@@ -111,7 +111,7 @@ fn uart_tx_pin(field: &str) -> String {
 
 /// Version of the fetched Renode, from `Renode.deps.json`.
 fn renode_version() -> Option<String> {
-    let text = fs::read_to_string(DEPS).ok()?;
+    let text = fs::read_to_string(crate::paths::resolve(DEPS)).ok()?;
     let start = text.find("\"Renode/")? + "\"Renode/".len();
     let end = text[start..].find('"')? + start;
     Some(text[start..end].to_string())

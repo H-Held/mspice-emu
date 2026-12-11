@@ -93,6 +93,8 @@ impl Qemu {
         check_flash_image(firmware)?;
         let drive = format!("file={},if=mtd,format=raw", firmware.display());
         let icount = format!("shift={ICOUNT_SHIFT},sleep=off,align=off");
+        let bios = crate::paths::resolve(BIOS_DIR);
+        let bios = bios.to_string_lossy();
         let args = [
             "-M",
             "esp32s3",
@@ -111,7 +113,7 @@ impl Qemu {
             "-D",
             "/dev/null",
             "-L",
-            BIOS_DIR,
+            &bios,
             "-drive",
             &drive,
             "-icount",
