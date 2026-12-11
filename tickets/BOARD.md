@@ -1,6 +1,6 @@
 # Ticket board
 
-Last updated: 2026-12-09. Rules: [README.md](README.md). Only the state on `dev`
+Last updated: 2026-12-11. Rules: [README.md](README.md). Only the state on `dev`
 counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
@@ -12,6 +12,14 @@ counts.
 | 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 020 | ESP32-S3 demo firmware for the product example | ready | easy | none | dev | none (emu#006 done) |
+| 021 | [ESP32 (classic) target with QEMU: base, GPIO, LEDC, UART](021-esp32-target/rd.md) | ready | hard | - | dev | none (emu#006 done) |
+| 022 | [ESP32 and ESP32-S3 memory: RAM, SRAM, PSRAM, flash sizes and usage report](022-esp32-memory-model/rd.md) | blocked | hard | - | dev | 021 |
+| 023 | [Firmware upload simulation: serial bootloader, auto-reset, flash and boot](023-esp32-upload-simulation/rd.md) | ready | expert | - | dev | none (emu#006 done) |
+| 024 | [Simulated 2.4 GHz radio medium between endpoints](024-radio-medium/rd.md) | ready | expert | - | dev | none |
+| 025 | [Wi-Fi on ESP32 and ESP32-S3: station and access point on the simulated medium](025-esp32-wifi/rd.md) | blocked | expert | - | dev | 024 |
+| 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024, 025 |
+| 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | blocked | expert | - | dev | 024 |
+| 028 | [Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR](028-power-state-events/rd.md) | blocked | hard | - | dev | MSpice#097 |
 
 ## Releases
 
@@ -24,6 +32,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/R
 
 ## Can start now
 
+- 021, 023, 024: Henry's request of 2026-12-11 (ESP32 target, upload,
+  radio medium).
 - 012: protocol trace (Henry, 2026-12-08: early). Cleanup 011 merged
   2026-12-08.
 - 013 to 017: bugs found by cleanup 011 (fetch destination, ELF device name,
@@ -39,6 +49,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/R
 
 ## Waiting (and why)
 
+- 022: needs 021. 025, 027: need 024. 026: needs 024 and 025. 028: needs
+  MSpice#097 (`power` in the draft on MSpice `dev`) (all Henry, 2026-12-11).
 - 010: needs MSpice#043 (draft code for emulator errors) on MSpice `dev`
   (007 and 008 merged 2026-12-09).
 
