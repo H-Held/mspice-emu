@@ -106,6 +106,8 @@ fn help_shows_every_command() {
     // TC-008-3: and the rtl_verilator options `--design`, `--pins`,
     // `--clock-hz` (emu#008 R1).
     // TC-021-2: the flash image line also names esp32 (emu#021 R1).
+    // TC-023-1: and `--serial` for esp32s3 plus the command `upload`
+    // (emu#023 R2, R3).
     let help = "Usage: mspice-emu <command>\n\
                 \n\
                 Commands:\n\
@@ -117,6 +119,11 @@ fn help_shows_every_command() {
                 \x20                        rtl_verilator: --design <file.v> --pins <file> --clock-hz <n> instead of --firmware\n\
                 \x20                        address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),\n\
                 \x20                        tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)\n\
+                \x20                        esp32s3: --serial tcp:127.0.0.1:<port> adds the USB-UART bridge of the\n\
+                \x20                        board: pins DTR, RTS (out) for the auto-reset circuit, UART0, upload port\n\
+                \x20 upload <image> --port <address> [--baud <n>]\n\
+                \x20                        Write a flash image (offset 0) through the ROM bootloader of a served\n\
+                \x20                        esp32s3 (its --serial address); default baud 115200\n\
                 \n\
                 Options:\n\
                 \x20 --help                 Show this help\n\

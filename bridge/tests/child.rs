@@ -112,7 +112,7 @@ fn serve_with_child(name: &str) -> (String, thread::JoinHandle<SessionEnd>, u32)
             modes: vec![Mode::Out],
         }],
     };
-    let mut endpoint = Endpoint::new(info, Box::new(adapter), Vec::new());
+    let mut endpoint = Endpoint::new(info, Box::new(adapter), Vec::new()).unwrap();
     let listener = Listener::bind(&ListenSpec::parse("tcp:127.0.0.1:0").unwrap()).unwrap();
     let spec = listener.spec().to_string();
     // The endpoint (and its child) is dropped when the session thread ends.

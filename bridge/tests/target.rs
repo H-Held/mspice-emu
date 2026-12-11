@@ -143,3 +143,24 @@ fn target_ids_follow_the_draft_rule() {
     assert!(!draft_id("RTL"));
     assert!(!draft_id(""));
 }
+
+#[test]
+fn esp32_has_no_serial_port_but_esp32s3_takes_it() {
+    // emu#021 with emu#023: `--serial` (USB-UART bridge) is esp32s3 only.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let options = StartOptions {
+        firmware: Some("blink.bin".into()),
+        serial: Some(std::sync::Arc::new(listener)),
+        ..StartOptions::default()
+    };
+    let error = start_with("esp32", &options).err().unwrap();
+    assert_eq!(error.code(), "EMU055");
+    assert_eq!(
+        error.to_string(),
+        "serial port: target 'esp32' has no USB-UART bridge; '--serial' is for esp32s3"
+    );
+    // Positive: esp32s3 gets past the serial check (working folder
+    // `bridge/`: then the QEMU build is missing, EMU008).
+    let error = start_with("esp32s3", &options).err().unwrap();
+    assert_eq!(error.code(), "EMU008");
+}

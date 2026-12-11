@@ -10,7 +10,7 @@ mod frame;
 pub mod item;
 mod message;
 
-pub use endpoint::{Endpoint, Failure, Outcome, State};
+pub use endpoint::{Endpoint, Failure, NOT_IMPLEMENTED, Outcome, State};
 pub use error::{Code, MAX_FRAME, ProtocolError};
 pub use frame::{Encoding, FrameBuffer, decode, encode};
 pub use message::{

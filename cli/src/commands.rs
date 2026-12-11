@@ -24,6 +24,11 @@ Commands:
                          rtl_verilator: --design <file.v> --pins <file> --clock-hz <n> instead of --firmware
                          address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),
                          tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)
+                         esp32s3: --serial tcp:127.0.0.1:<port> adds the USB-UART bridge of the
+                         board: pins DTR, RTS (out) for the auto-reset circuit, UART0, upload port
+  upload <image> --port <address> [--baud <n>]
+                         Write a flash image (offset 0) through the ROM bootloader of a served
+                         esp32s3 (its --serial address); default baud 115200
 
 Options:
   --help                 Show this help
@@ -41,6 +46,11 @@ pub enum CliError {
     Output(std::io::Error),
     /// Protocol error found here or reported by the engine.
     Protocol(ProtocolError),
+    /// Error reported by the serial port of an endpoint (`upload`).
+    Remote {
+        code: &'static str,
+        text: String,
+    },
 }
 
 impl CliError {
@@ -50,6 +60,7 @@ impl CliError {
             Self::Arguments(_) | Self::Listen(_) => "EMU006",
             Self::Output(_) => "EMU007",
             Self::Protocol(error) => error.code.as_str(),
+            Self::Remote { code, .. } => code,
         }
     }
 
@@ -58,7 +69,7 @@ impl CliError {
             Self::Arguments(_)
             | Self::Listen(_)
             | Self::Bridge(Error::NeedsFirmware { .. } | Error::RtlOptions { .. }) => 2,
-            Self::Bridge(_) | Self::Output(_) | Self::Protocol(_) => 1,
+            Self::Bridge(_) | Self::Output(_) | Self::Protocol(_) | Self::Remote { .. } => 1,
         }
     }
 }
@@ -71,6 +82,7 @@ impl fmt::Display for CliError {
             Self::Listen(reason) => f.write_str(reason),
             Self::Output(error) => write!(f, "cannot write output: {error}"),
             Self::Protocol(error) => f.write_str(&error.text),
+            Self::Remote { text, .. } => f.write_str(text),
         }
     }
 }
@@ -112,6 +124,7 @@ pub fn run(args: impl Iterator<Item = OsString>, out: &mut impl Write) -> Result
         )),
         ["demo", "--target", id] => demo(id, out),
         ["serve", options @ ..] => serve(options, out),
+        ["upload", options @ ..] => upload(options, out),
         ["demo", "--target", _, extra, ..]
         | ["--help" | "--version" | "list-targets" | "demo", extra, ..] => Err(
             CliError::Arguments(format!("unexpected argument '{extra}'")),
@@ -128,6 +141,7 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
     let mut design = None;
     let mut pins = None;
     let mut clock_hz = None;
+    let mut serial = None;
     let mut rest = options.iter();
     while let Some(option) = rest.next() {
         let slot = match *option {
@@ -138,6 +152,7 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
             "--design" => &mut design,
             "--pins" => &mut pins,
             "--clock-hz" => &mut clock_hz,
+            "--serial" => &mut serial,
             other => {
                 return Err(CliError::Arguments(format!(
                     "unexpected argument '{other}'"
@@ -170,11 +185,16 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
             CliError::Arguments(format!("invalid value '{text}' for '--clock-hz'"))
         })?),
     };
+    let serial = match serial {
+        None => None,
+        Some(address) => Some(serial_port(address, target, out)?),
+    };
     let options = StartOptions {
         firmware: firmware.map(std::path::PathBuf::from),
         design: design.map(std::path::PathBuf::from),
         pins: pins.map(std::path::PathBuf::from),
         clock_hz,
+        serial,
     };
     let mut endpoint = Endpoint::for_target_with(target, &options)?;
     let listener = Listener::bind(&spec)
@@ -194,6 +214,149 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
         SessionEnd::Lost => Err(CliError::Bridge(Error::ConnectionLost)),
         SessionEnd::Adapter(error) => Err(CliError::Bridge(error)),
     }
+}
+
+/// Binds the port of `serve --serial` (emu#023) and prints its address.
+fn serial_port(
+    address: &str,
+    target: &str,
+    out: &mut impl Write,
+) -> Result<std::sync::Arc<std::net::TcpListener>, CliError> {
+    if target != "esp32s3" {
+        return Err(CliError::Arguments(format!(
+            "'--serial' is for target esp32s3, not '{target}'"
+        )));
+    }
+    let Ok(ListenSpec::Tcp(addr)) = ListenSpec::parse(address) else {
+        return Err(CliError::Listen(format!(
+            "invalid serial address '{address}'; expected tcp:<loopback ip>:<port>"
+        )));
+    };
+    let listener = std::net::TcpListener::bind(addr)
+        .map_err(|error| CliError::Listen(format!("cannot listen on '{address}': {error}")))?;
+    let bound = listener.local_addr()?;
+    writeln!(out, "serial port on tcp:{bound}")?;
+    Ok(std::sync::Arc::new(listener))
+}
+
+/// `mspice-emu upload` (emu#023 R3): hands the image to the serial port of
+/// a served esp32s3 and prints its steps.
+fn upload(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
+    let mut image = None;
+    let mut port = None;
+    let mut baud = None;
+    let mut rest = options.iter();
+    while let Some(option) = rest.next() {
+        let slot = match *option {
+            "--port" => &mut port,
+            "--baud" => &mut baud,
+            other if !other.starts_with("--") && image.is_none() => {
+                image = Some(other);
+                continue;
+            }
+            other => {
+                return Err(CliError::Arguments(format!(
+                    "unexpected argument '{other}'"
+                )));
+            }
+        };
+        if slot.is_some() {
+            return Err(CliError::Arguments(format!(
+                "unexpected argument '{option}'"
+            )));
+        }
+        let value = rest
+            .next()
+            .ok_or_else(|| CliError::Arguments(format!("missing value for '{option}'")))?;
+        *slot = Some(*value);
+    }
+    let image = image.ok_or_else(|| CliError::Arguments("missing image file".to_string()))?;
+    let port = port.ok_or_else(|| CliError::Arguments("missing option '--port'".to_string()))?;
+    let baud = match baud {
+        None => 115_200,
+        Some(text) => text
+            .parse::<u64>()
+            .ok()
+            .filter(|baud| (1200..=5_000_000).contains(baud))
+            .ok_or_else(|| {
+                CliError::Arguments(format!(
+                    "invalid value '{text}' for '--baud'; expected 1200 to 5000000"
+                ))
+            })?,
+    };
+    let Ok(ListenSpec::Tcp(addr)) = ListenSpec::parse(port) else {
+        return Err(CliError::Arguments(format!(
+            "invalid port '{port}'; expected tcp:<loopback ip>:<port>"
+        )));
+    };
+    let data = std::fs::read(image).map_err(|_| Error::UploadImage {
+        path: image.to_string(),
+    })?;
+    let port_error = |text: String| CliError::Bridge(Error::UploadPort { text });
+    let stream = std::net::TcpStream::connect(addr)
+        .map_err(|error| port_error(format!("cannot connect to '{port}': {error}")))?;
+    let mut request = format!(
+        "{} {baud} {}\n",
+        mspice_emu_bridge::upload::port::HEADER,
+        data.len()
+    )
+    .into_bytes();
+    request.extend_from_slice(&data);
+    // The endpoint reads the request at its next `advance` and may refuse
+    // it before reading it all (EMU052): send from a thread, read here.
+    let mut writer = stream
+        .try_clone()
+        .map_err(|error| port_error(error.to_string()))?;
+    std::thread::spawn(move || {
+        if writer.write_all(&request).is_ok() {
+            let _ = writer.shutdown(std::net::Shutdown::Write);
+        }
+    });
+    writeln!(out, "connected to {port}, {} bytes", data.len())?;
+    out.flush()?;
+    let reader = std::io::BufReader::new(stream);
+    for line in std::io::BufRead::lines(reader) {
+        let line = line.map_err(|error| port_error(error.to_string()))?;
+        let (word, rest) = line.split_once(' ').unwrap_or((&line, ""));
+        match word {
+            "step" => {
+                let (ps, text) = rest.split_once(' ').unwrap_or((rest, ""));
+                writeln!(out, "{} {text}", millis(ps))?;
+                out.flush()?;
+            }
+            "done" => {
+                writeln!(out, "{} done", millis(rest))?;
+                return Ok(());
+            }
+            "error" => {
+                let (code, text) = rest.split_once(' ').unwrap_or((rest, ""));
+                return Err(CliError::Remote {
+                    code: remote_code(code),
+                    text: text.to_string(),
+                });
+            }
+            _ => return Err(port_error(format!("unexpected answer '{line}'"))),
+        }
+    }
+    Err(port_error(
+        "connection closed before the upload ended".to_string(),
+    ))
+}
+
+/// `<ps>` as `<ms>.<µs> ms` of simulated time.
+fn millis(ps: &str) -> String {
+    ps.parse::<u64>().map_or_else(
+        |_| ps.to_string(),
+        |ps| format!("{}.{:03} ms", ps / 1_000_000_000, ps / 1_000_000 % 1000),
+    )
+}
+
+/// Error codes the serial port sends (anything else: `EMU055`).
+fn remote_code(code: &str) -> &'static str {
+    ["EMU051", "EMU052", "EMU053", "EMU055"]
+        .into_iter()
+        .find(|known| *known == code)
+        .unwrap_or("EMU055")
 }
 
 fn list_targets(out: &mut impl Write) -> Result<(), CliError> {

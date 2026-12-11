@@ -50,6 +50,8 @@ pub struct Chip {
     uart_pins: &'static [(&'static str, &'static str)],
     /// Pins without an output driver.
     input_only: &'static [&'static str],
+    /// Inputs latched at the rising edge of `EN` (emu#023); empty: no `EN`.
+    strapping: &'static [&'static str],
     /// Files QEMU needs besides [`PROGRAM`].
     roms: &'static [&'static str],
     /// QEMU data folders (`-L`), searched in this order.
@@ -57,7 +59,8 @@ pub struct Chip {
     uart_tx_pin: fn(&str) -> String,
 }
 
-/// ESP32-S3 (emu#006). No GPIO22 to GPIO25 on this chip.
+/// ESP32-S3 (emu#006). No GPIO22 to GPIO25 on this chip; then the chip
+/// enable `EN` (CHIP_PU, input only, emu#023).
 pub static ESP32S3: Chip = Chip {
     id: "esp32s3",
     name: "ESP32-S3",
@@ -68,10 +71,13 @@ pub static ESP32S3: Chip = Chip {
         "GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO14", "GPIO15", "GPIO16", "GPIO17", "GPIO18",
         "GPIO19", "GPIO20", "GPIO21", "GPIO26", "GPIO27", "GPIO28", "GPIO29", "GPIO30", "GPIO31",
         "GPIO32", "GPIO33", "GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39", "GPIO40",
-        "GPIO41", "GPIO42", "GPIO43", "GPIO44", "GPIO45", "GPIO46", "GPIO47", "GPIO48",
+        "GPIO41", "GPIO42", "GPIO43", "GPIO44", "GPIO45", "GPIO46", "GPIO47", "GPIO48", "EN",
     ],
     uart_pins: &[("GPIO43", "GPIO44"), ("GPIO17", "GPIO18")],
     input_only: &[],
+    // emu#023 R1: GPIO0 and GPIO46 (boot mode), GPIO45 (VDD_SPI), GPIO3
+    // (JTAG source).
+    strapping: &["GPIO0", "GPIO3", "GPIO45", "GPIO46"],
     roms: &[ROM],
     data_dirs: &[BIOS_DIR],
     uart_tx_pin: esp32s3_uart_tx_pin,
@@ -96,6 +102,8 @@ pub static ESP32: Chip = Chip {
         ("GPIO17", "GPIO16"),
     ],
     input_only: &["GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39"],
+    // No `EN` and strapping inputs on the ESP32 machine (emu#023 is ESP32-S3).
+    strapping: &[],
     roms: &ESP32_ROMS,
     data_dirs: &[ESP32_ROM_DIR, BIOS_DIR],
     uart_tx_pin: esp32_uart_tx_pin,
@@ -166,7 +174,9 @@ impl Qemu {
             .collect();
         require_files(chip.id, "esp32", &files)?;
         check_flash_image(chip, firmware)?;
-        let drive = format!("file={},if=mtd,format=raw", firmware.display());
+        // snapshot=on: flash writes of the guest (ROM download, NVS) stay in
+        // QEMU and never change the firmware file (emu#023).
+        let drive = format!("file={},if=mtd,format=raw,snapshot=on", firmware.display());
         let icount = format!("shift={ICOUNT_SHIFT},sleep=off,align=off");
         let mut args = vec![
             "-M",
@@ -232,11 +242,19 @@ impl Adapter for Qemu {
     }
 
     fn caps(&self, pin: &str) -> PinCaps {
-        PinCaps {
-            output: !self.chip.input_only.contains(&pin),
-            input: self.uart_receiver(pin),
-            adc: false,
-        }
+        pin_caps(self.chip, pin)
+    }
+
+    fn input_edge(&mut self, time: SimTime, pin: &str, level: Level) -> Result<(), Error> {
+        let field = match pin {
+            "EN" if has_en(self.chip) => "EN",
+            _ if self.chip.strapping.contains(&pin) => &pin["GPIO".len()..],
+            // UART RX pins: bytes come as `uart`, edges are not modelled.
+            _ => return Ok(()),
+        };
+        let level = u8::from(level == Level::High);
+        self.child
+            .send(&format!("input {} {field} {level}", time.as_ps()))
     }
 
     fn output_refused(&self, pin: &str) -> Option<String> {
@@ -289,6 +307,24 @@ fn frame_bits(format: &str) -> u64 {
     1 + data + parity + stop
 }
 
+/// The chip has the `EN` input (ESP32-S3, emu#023).
+fn has_en(chip: &Chip) -> bool {
+    chip.pins.contains(&"EN")
+}
+
+/// `EN` and input-only pins have no output; `EN`, strapping and UART RX
+/// pins are inputs.
+fn pin_caps(chip: &Chip, pin: &str) -> PinCaps {
+    let en = pin == "EN" && has_en(chip);
+    PinCaps {
+        output: !en && !chip.input_only.contains(&pin),
+        input: en
+            || chip.strapping.contains(&pin)
+            || chip.uart_pins.iter().any(|(_, rx)| *rx == pin),
+        adc: false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -320,5 +356,27 @@ mod tests {
         assert_eq!(esp32_uart_tx_pin("2"), "GPIO17");
         assert_eq!(esp32_uart_tx_pin("3"), "U3TXD");
         assert!(ESP32.input_only.iter().all(|pin| ESP32.pins.contains(pin)));
+    }
+
+    #[test]
+    fn en_and_strapping_pins_are_inputs() {
+        // emu#023 R1
+        assert_eq!(ESP32S3.pins.last(), Some(&"EN"));
+        let caps = |pin| {
+            let caps = pin_caps(&ESP32S3, pin);
+            (caps.output, caps.input)
+        };
+        assert_eq!(caps("EN"), (false, true));
+        for pin in ["GPIO0", "GPIO3", "GPIO45", "GPIO46", "GPIO44"] {
+            assert_eq!(caps(pin), (true, true), "{pin}");
+        }
+        // Negative: other pins stay output only.
+        for pin in ["GPIO2", "GPIO43", "GPIO1"] {
+            assert_eq!(caps(pin), (true, false), "{pin}");
+        }
+        // emu#021: no EN on the ESP32; GPIO0 is no strapping input there.
+        assert!(!ESP32.pins.contains(&"EN"));
+        let esp32 = pin_caps(&ESP32, "GPIO0");
+        assert_eq!((esp32.output, esp32.input), (true, false));
     }
 }

@@ -32,7 +32,7 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `scripts/fetch-esp32.sh`, `scripts/build-qemu.sh`,
   `scripts/build-examples-esp32.sh`, ESP-IDF examples in `examples/esp32s3/`;
   `EMU016` to `EMU018`, `EMU010` also during the run. (Y)
-- Target `esp32` (ESP32) in the same QEMU: patch `0005` and hooks
+- Target `esp32` (ESP32) in the same QEMU: patch `0006` and hooks
   `qemu/hooks/mspice_esp32_ledc.c` (high and low speed LEDC as `pwm`),
   `qemu/hooks/mspice_esp32_uart.c` (UART0 to UART2 with bit time); pins
   GPIO0 to GPIO39 as in ESP-IDF, `out` on input-only GPIO34 to GPIO39 is
@@ -62,6 +62,20 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   log-distance path loss with walls, SINR collisions and interference,
   seeded random loss, delivery by node horizon, JSON-lines trace with schema;
   `docs/radio.md`; `EMU060` to `EMU069`. (X)
+- `esp32s3` upload simulation (emu#023): pin `EN` and strapping inputs
+  (`GPIO0`, `GPIO3`, `GPIO45`, `GPIO46`; ROM download mode), QEMU patch
+  0005, line command `input`; `serve --serial` (USB-UART bridge with pins
+  `DTR`, `RTS`); `mspice-emu upload <image> --port <address> [--baud <n>]`
+  (ESP ROM bootloader protocol in simulated time, MD5 check, hard reset);
+  example `examples/esp32s3-upload/`; `EMU050` to `EMU055`. Power-on boot
+  mode is now `0x8` (GPIO0 pull-up), flash writes stay in the run. (Y)
+
+### Changed
+
+- Cleanup after emu#013 to 024 (emu#029): simavr bridge decodes `UCSR0C`
+  once, test helpers in the AVR and fetch tests; no behaviour change. Review
+  report `docs/reviews/2026-12-11-029-cleanup.md`, bug tickets 030 to 036.
+  (Z)
 
 ### Fixed
 
@@ -73,3 +87,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   sent after them; the run goes on after the `value` (emu#015). (Z)
 - Session: `T_REPLY` also runs while a frame is partial; a reply completed
   after it gives `P0006` (DRAFT.md 3.3, emu#017). (Z)
+- Endpoint: `Endpoint::new` returns a `Result` and rejects the capability
+  `checkpoint` with `EMU029` until an adapter implements it (emu#016,
+  decision 2026-12-11-016). (Z)

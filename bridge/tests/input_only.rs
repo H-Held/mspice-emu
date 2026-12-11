@@ -79,7 +79,7 @@ fn endpoint() -> Endpoint {
         resolution_ps: 1,
         pins,
     };
-    let mut endpoint = Endpoint::new(info, Box::new(adapter), Vec::new());
+    let mut endpoint = Endpoint::new(info, Box::new(adapter), Vec::new()).unwrap();
     endpoint.handle(Client::engine_hello((0, 0), &[])).unwrap();
     endpoint
 }

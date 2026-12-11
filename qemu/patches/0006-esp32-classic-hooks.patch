@@ -10,7 +10,7 @@
 # one core resetting the other resets it alone, at once (no machine reset
 # at a host-time dependent point); eFuse operations take 100 us (as the
 # ESP32-S3 model) instead of 100 ms of polling under -icount.
-# Applies after 0001 to Espressif QEMU esp-develop-9.2.2-20261109
+# Applies after 0001 to 0005 to Espressif QEMU esp-develop-9.2.2-20261109
 # (scripts/build-qemu.sh).
 --- a/hw/gpio/esp32_gpio.c
 +++ b/hw/gpio/esp32_gpio.c
@@ -63,7 +63,7 @@
      } else {
          return;
      }
-@@ -149,6 +171,13 @@
+@@ -163,6 +185,13 @@
      int pin = addr / 4;
      if (pin < s->num_gpios) {
          s->iomux_regs[pin] = (uint32_t)value;
@@ -77,15 +77,15 @@
          if (value & (1 << ESP_IOMUX_FUN_PU_BIT)) {
              s->gpio_pullup |= (1u << pin);
          } else {
-@@ -171,6 +200,8 @@
-         /* Reported state starts at level 0, as in mspice-emu */
-         memset(&s->reported[pin], 0, sizeof(s->reported[pin]));
-     }
+@@ -190,6 +219,8 @@
+      * GPIO register write. */
+     s->gpio_out = 0;
+     s->gpio_enable = 0;
 +    s->gpio_out1 = 0;
 +    s->gpio_enable1 = 0;
+     s->gpio_pullup = 0;
+     memset(s->iomux_regs, 0, sizeof(s->iomux_regs));
  }
- 
- static void esp32_gpio_realize(DeviceState *dev, Error **errp)
 --- a/hw/misc/meson.build
 +++ b/hw/misc/meson.build
 @@ -148,7 +148,9 @@

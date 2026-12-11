@@ -106,7 +106,7 @@ fn endpoint(high: u64, engine_caps: &[&str], pin: &str) -> (Endpoint, Arc<Mutex<
             .collect(),
     };
     let capabilities = adapter.capabilities();
-    let mut endpoint = Endpoint::new(info, Box::new(adapter), capabilities);
+    let mut endpoint = Endpoint::new(info, Box::new(adapter), capabilities).unwrap();
     endpoint
         .handle(Client::engine_hello((0, 0), engine_caps))
         .unwrap();

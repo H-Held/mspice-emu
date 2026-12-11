@@ -694,3 +694,9 @@ mod speed_medium {
         );
     }
 }
+
+// emu#023: EN, strapping pins, upload (its `speed_medium` tests run in the
+// CI job `emulators` with this file).
+#[cfg(target_os = "linux")]
+#[path = "esp32/upload.rs"]
+mod upload;

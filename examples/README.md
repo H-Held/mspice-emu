@@ -19,3 +19,8 @@ into `downloads/rtl-cache/`.
 speed channel), uart_echo and idle for the ESP32 (classic), settings in
 `esp32/sdkconfig.defaults`. Built by `scripts/build-examples-esp32.sh`
 (with `esp32s3/`) into `downloads/examples/esp32/`.
+
+`esp32s3-upload/` (emu#023): auto-reset circuit of an ESP32-S3 board
+(USB-UART DTR/RTS, two NPN, EN with and without RC delay) as MSpice
+netlists with the co-simulation pin map, for `serve --serial` and
+`mspice-emu upload`. See its README.

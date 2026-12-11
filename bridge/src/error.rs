@@ -96,6 +96,40 @@ pub enum Error {
         code: &'static str,
         text: String,
     },
+    /// An adapter offers a capability the endpoint does not implement
+    /// (emu#016, decision 2026-12-11-016: `checkpoint`).
+    CapabilityNotImplemented {
+        capability: String,
+    },
+    /// ESP32-S3 (emu#023): strapping pins at the rising edge of `EN` give
+    /// no valid boot mode. `text` is the full message after the code.
+    Strapping {
+        text: String,
+    },
+    /// Upload (emu#023): the ROM bootloader did not answer SYNC.
+    UploadSync {
+        ms: u64,
+    },
+    /// Upload (emu#023): image does not fit into the flash.
+    ImageTooLarge {
+        size: u64,
+        flash: u64,
+    },
+    /// Upload (emu#023): a ROM command failed, timed out, or the MD5 of
+    /// the written flash differs.
+    Rom {
+        step: &'static str,
+        text: String,
+    },
+    /// Upload (emu#023): the image file cannot be read.
+    UploadImage {
+        path: String,
+    },
+    /// Upload (emu#023): serial port of the endpoint (connection,
+    /// request).
+    UploadPort {
+        text: String,
+    },
 }
 
 impl Error {
@@ -121,6 +155,13 @@ impl Error {
             Self::RenodeVersion { .. } => "EMU020",
             Self::RtlOptions { .. } => "EMU006",
             Self::Rtl { code, .. } => code,
+            Self::CapabilityNotImplemented { .. } => "EMU029",
+            Self::Strapping { .. } => "EMU050",
+            Self::UploadSync { .. } => "EMU051",
+            Self::ImageTooLarge { .. } => "EMU052",
+            Self::Rom { .. } => "EMU053",
+            Self::UploadImage { .. } => "EMU054",
+            Self::UploadPort { .. } => "EMU055",
         }
     }
 }
@@ -174,9 +215,10 @@ impl fmt::Display for Error {
             Self::NeedsFirmware { target } => {
                 write!(f, "target '{target}' needs '--firmware <file>'")
             }
-            Self::Firmware { text } | Self::Emulator { text } | Self::AbiMismatch { text } => {
-                f.write_str(text)
-            }
+            Self::Firmware { text }
+            | Self::Emulator { text }
+            | Self::AbiMismatch { text }
+            | Self::Strapping { text } => f.write_str(text),
             Self::FlashImage { path, chip } => {
                 write!(f, "firmware '{path}' is not a valid {chip} flash image")
             }
@@ -187,9 +229,22 @@ impl fmt::Display for Error {
                 f,
                 "Renode {found} found, {pinned} pinned; run scripts/fetch-stm32.sh"
             ),
+            Self::UploadSync { ms } => {
+                write!(f, "no sync from ROM bootloader within {ms} ms")
+            }
+            Self::ImageTooLarge { size, flash } => {
+                write!(f, "image {size} bytes larger than flash {flash} bytes")
+            }
+            Self::Rom { step, text } => write!(f, "ROM bootloader, step '{step}': {text}"),
+            Self::UploadImage { path } => write!(f, "cannot read image '{path}'"),
+            Self::UploadPort { text } => write!(f, "serial port: {text}"),
             Self::AdcUnmapped { channel } => {
                 write!(f, "ADC channel {channel} has no mapped node")
             }
+            Self::CapabilityNotImplemented { capability } => write!(
+                f,
+                "capability '{capability}' is offered but the endpoint does not implement it"
+            ),
         }
     }
 }

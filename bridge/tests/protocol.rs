@@ -1081,7 +1081,8 @@ fn input_endpoint() -> Endpoint {
         info,
         Box::new(ScriptedMcu::new(script)),
         vec!["uart".to_string()],
-    );
+    )
+    .unwrap();
     endpoint.handle(engine_hello()).unwrap();
     assert_eq!(endpoint.agreed_capabilities(), ["uart"]);
     endpoint
@@ -1168,7 +1169,8 @@ fn thresholds_are_checked_after_target_and_pins() {
         },
         Box::new(ScriptedMcu::new(Script::parse("pin BTN\n").unwrap())),
         Vec::new(),
-    );
+    )
+    .unwrap();
     endpoint.handle(engine_hello()).unwrap();
     let bad = decode_json(E, r#"{"type":"pinmap","target":"bench","pins":[{"pin":"BTN","node":"b","mode":"in","v_il":2,"v_ih":2}]}"#).unwrap();
     assert_eq!(
@@ -1239,5 +1241,106 @@ fn client_checks_rules_itself() {
         let mut client = Client::connect(&spec, Encoding::Json);
         client.pinmap("fake", &["A"]);
         assert_eq!(client.advance(100).unwrap_err(), expected);
+    }
+}
+
+fn bench_info() -> TargetInfo {
+    TargetInfo {
+        id: "bench".to_string(),
+        name: "Bench".to_string(),
+        resolution_ps: 1,
+        pins: vec![PinInfo {
+            name: "BTN".to_string(),
+            modes: vec![Mode::In],
+        }],
+    }
+}
+
+fn bench_endpoint(capabilities: &[&str]) -> Result<Endpoint, mspice_emu_bridge::Error> {
+    Endpoint::new(
+        bench_info(),
+        Box::new(ScriptedMcu::new(Script::parse("pin BTN\n").unwrap())),
+        capabilities.iter().map(ToString::to_string).collect(),
+    )
+}
+
+// emu#016, decision 2026-12-11-016 (variant A): `checkpoint` is rejected
+// while no adapter implements it.
+#[test]
+fn new_rejects_the_checkpoint_capability() {
+    for capabilities in [
+        &["checkpoint"][..],
+        &["sample", "uart", "checkpoint", "pwm"],
+    ] {
+        let error = bench_endpoint(capabilities).unwrap_err();
+        assert_eq!(error.code(), "EMU029");
+        assert_eq!(
+            error.to_string(),
+            "capability 'checkpoint' is offered but the endpoint does not implement it"
+        );
+    }
+    assert_eq!(mspice_emu_bridge::protocol::NOT_IMPLEMENTED, ["checkpoint"]);
+}
+
+#[test]
+fn new_accepts_implemented_capabilities() {
+    for capabilities in [&[][..], &["pwm", "sample", "uart"]] {
+        let mut endpoint = bench_endpoint(capabilities).unwrap();
+        let (replies, _) = endpoint
+            .handle(Client::engine_hello(
+                (0, 0),
+                &["pwm", "pulses", "sample", "uart", "checkpoint"],
+            ))
+            .unwrap();
+        match &replies[..] {
+            [Message::Hello(hello)] => assert_eq!(hello.capabilities, capabilities),
+            other => panic!("expected hello, got {other:?}"),
+        }
+        assert_eq!(endpoint.agreed_capabilities(), capabilities);
+    }
+}
+
+// Engine offers `checkpoint`, the endpoint does not: unchanged P0009 in
+// `idle`, never P0008.
+#[test]
+fn checkpoint_offered_only_by_the_engine_gives_p0009() {
+    for adapter_capabilities in [
+        mspice_emu_bridge::Adapter::capabilities(&ScriptedMcu::new(
+            Script::parse("pin BTN\n").unwrap(),
+        )),
+        vec!["sample".to_string(), "uart".to_string()],
+    ] {
+        let caps: Vec<&str> = adapter_capabilities.iter().map(String::as_str).collect();
+        let mut endpoint = bench_endpoint(&caps).unwrap();
+        endpoint
+            .handle(Client::engine_hello((0, 0), &["uart", "checkpoint"]))
+            .unwrap();
+        assert!(
+            !endpoint
+                .agreed_capabilities()
+                .contains(&"checkpoint".to_string())
+        );
+        endpoint
+            .handle(
+                decode_json(
+                    E,
+                    r#"{"type":"pinmap","target":"bench","pins":[{"pin":"BTN","node":"b","mode":"in","v_il":0.8,"v_ih":2}]}"#,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        assert_eq!(endpoint.state(), State::Idle);
+        for (message, name) in [
+            (r#"{"type":"checkpoint","id":1}"#, "checkpoint"),
+            (r#"{"type":"restore","id":1}"#, "restore"),
+        ] {
+            assert_eq!(
+                protocol_error(endpoint.handle(decode_json(E, message).unwrap())),
+                format!(
+                    "P0009: message '{name}' needs capability 'checkpoint', which was not agreed"
+                )
+            );
+            assert_eq!(endpoint.state(), State::Idle);
+        }
     }
 }

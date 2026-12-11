@@ -28,7 +28,14 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
   - `0003`: RMT unimplemented device above the catch-all I/O region.
   - `0004`: fixed turns of the two cores under `-icount` (events do not
     depend on the `advance` step size).
-  - `0005`: `esp32` machine (emu#021): ESP32 GPIO offsets, pins 32 to 39
+  - `0005`: chip enable `EN` and strapping pins from the engine (emu#023):
+    EN low stops the cores, clears the internal SRAM, reports driven pins
+    low; EN high latches GPIO0, GPIO45, GPIO46 into `GPIO_STRAP` and resets
+    the chip at once (GPIO0 low: ROM download mode). GPIO outputs, IO_MUX
+    and system timer counters restart from their power-on state. Efuses
+    `DIS_USB_SERIAL_JTAG_DOWNLOAD_MODE`, `DIS_USB_OTG_DOWNLOAD_MODE` set:
+    download over UART0 only.
+  - `0006`: `esp32` machine (emu#021): ESP32 GPIO offsets, pins 32 to 39
     (`GPIO_OUT1`, `GPIO_ENABLE1`, `GPIO_IN1`), IO_MUX registers mapped by
     pin, the two hooks above, APB clock to the UART; startup-only blocks
     (analog, RTC IO, SENS, SDIO, APB control, I2S) without `EMU017` (RMT
