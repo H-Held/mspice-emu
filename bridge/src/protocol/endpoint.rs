@@ -9,7 +9,9 @@ use super::message::{
     ByeReason, Hello, Message, Mode, PinInfo, Polarity, Pwm, Role, StopReason, TargetInfo, Uart,
 };
 use crate::version::{EMU_VERSION, PROTOCOL_MAX, PROTOCOL_MIN};
-use crate::{Adapter, Error, Level, PwmEvent, SimTime, StartOptions, Stop, UartEvent};
+use crate::{
+    Adapter, Error, Level, PwmEvent, SampleRequest, SimTime, StartOptions, Stop, UartEvent,
+};
 
 /// Default reply timeout `T_REPLY` in ms when the engine `hello` sets none.
 const DEFAULT_TIMEOUT_MS: u64 = 10_000;
@@ -161,6 +163,9 @@ pub struct Endpoint {
     until: Option<u64>,
     sample: Option<OpenSample>,
     next_sample_id: u64,
+    /// Output events at this time were sent before the open sample (emu#015):
+    /// after its value, the run collects the rest of this time and stops here.
+    event_time: Option<SimTime>,
     /// Unmapped pins already logged with `EMU014`.
     ignored: Vec<String>,
     /// Running PWMs sent as edges (no agreed `pwm`).
@@ -193,6 +198,7 @@ impl Endpoint {
             until: None,
             sample: None,
             next_sample_id: 0,
+            event_time: None,
             ignored: Vec::new(),
             pwm_edges: Vec::new(),
         }
@@ -483,53 +489,45 @@ impl Endpoint {
             return Err(ProtocolError::unexpected("value", self.state.as_str()).into());
         };
         let mut events = Vec::new();
-        let at = loop {
-            // The adapter must not run past the next PWM edge it does not see.
-            let synthetic = self.pwm_edges.iter().map(|pwm| pwm.next).min();
-            let limit = synthetic.map_or(until, |t| t.min(until));
-            let first = match self.adapter.advance(SimTime::from_ps(limit))? {
-                Stop::Reached(_) if synthetic == Some(limit) => {
-                    events.extend(self.pwm_edges_at(limit));
-                    break limit;
-                }
-                Stop::Reached(_) => break until,
-                Stop::Sample(request) => {
-                    let id = self.next_sample_id;
-                    self.next_sample_id = (id + 1) % (1 << 32);
-                    let t = request.time.as_ps();
-                    self.sample = Some(OpenSample {
-                        id,
-                        t,
-                        pin: request.pin.clone(),
-                    });
-                    let message = Message::Sample {
-                        id,
-                        t,
-                        pin: request.pin,
-                    };
-                    return Ok((vec![message], Outcome::Continue));
-                }
-                stop => stop,
-            };
-            let Some((t_e, message)) = self.output(first) else {
-                // Pin not mapped as `out`: not reported, no early stop.
-                continue;
-            };
-            events.push(message);
-            // Every further event at the same time.
-            loop {
-                let next = self.adapter.advance(t_e)?;
-                if !matches!(next, Stop::Event(_) | Stop::Uart(_) | Stop::Pwm(_)) {
-                    break;
-                }
-                if let Some((_, message)) = self.output(next) {
-                    events.push(message);
-                }
+        let resumed = self.event_time.take();
+        let at = if let Some(t_e) = resumed {
+            if let Some(sample) = self.rest_at(t_e, &mut events)? {
+                events.push(sample);
+                return Ok((events, Outcome::Continue));
             }
             events.extend(self.pwm_edges_at(t_e.as_ps()));
-            break t_e.as_ps();
+            t_e.as_ps()
+        } else {
+            loop {
+                // The adapter must not run past the next PWM edge it does not see.
+                let synthetic = self.pwm_edges.iter().map(|pwm| pwm.next).min();
+                let limit = synthetic.map_or(until, |t| t.min(until));
+                let first = match self.adapter.advance(SimTime::from_ps(limit))? {
+                    Stop::Reached(_) if synthetic == Some(limit) => {
+                        events.extend(self.pwm_edges_at(limit));
+                        break limit;
+                    }
+                    Stop::Reached(_) => break until,
+                    Stop::Sample(request) => {
+                        return Ok((vec![self.open_sample(request)], Outcome::Continue));
+                    }
+                    stop => stop,
+                };
+                let Some((t_e, message)) = self.output(first) else {
+                    // Pin not mapped as `out`: not reported, no early stop.
+                    continue;
+                };
+                events.push(message);
+                if let Some(sample) = self.rest_at(t_e, &mut events)? {
+                    // Events first, then the sample of the same time (R2).
+                    events.push(sample);
+                    return Ok((events, Outcome::Continue));
+                }
+                events.extend(self.pwm_edges_at(t_e.as_ps()));
+                break t_e.as_ps();
+            }
         };
-        let reason = if events.is_empty() {
+        let reason = if events.is_empty() && resumed.is_none() {
             StopReason::Horizon
         } else {
             // Speculative inputs after `t_e` are dropped (DRAFT.md section 7).
@@ -542,6 +540,46 @@ impl Endpoint {
         self.t_acc = at;
         events.push(Message::Stopped { at, reason });
         Ok((events, Outcome::Continue))
+    }
+
+    /// Opens a sample for the engine; the run waits for its `value`.
+    fn open_sample(&mut self, request: SampleRequest) -> Message {
+        let id = self.next_sample_id;
+        self.next_sample_id = (id + 1) % (1 << 32);
+        let t = request.time.as_ps();
+        self.sample = Some(OpenSample {
+            id,
+            t,
+            pin: request.pin.clone(),
+        });
+        Message::Sample {
+            id,
+            t,
+            pin: request.pin,
+        }
+    }
+
+    /// Every further output event at `t_e` into `events`. A `Sample` there
+    /// is opened and returned; the run goes on at `t_e` after its value.
+    fn rest_at(
+        &mut self,
+        t_e: SimTime,
+        events: &mut Vec<Message>,
+    ) -> Result<Option<Message>, Failure> {
+        loop {
+            match self.adapter.advance(t_e)? {
+                Stop::Sample(request) => {
+                    self.event_time = Some(t_e);
+                    return Ok(Some(self.open_sample(request)));
+                }
+                next @ (Stop::Event(_) | Stop::Uart(_) | Stop::Pwm(_)) => {
+                    if let Some((_, message)) = self.output(next) {
+                        events.push(message);
+                    }
+                }
+                _ => return Ok(None),
+            }
+        }
     }
 
     /// `edge` messages of the PWMs sent as edges that are due at `t`.
