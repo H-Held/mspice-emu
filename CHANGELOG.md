@@ -110,3 +110,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   (emu#035). (Z)
 - Radio: a microwave carrier that only touches the receiver band edge no
   longer counts, as for frames and routers (emu#036). (Z)
+- ESP32-S3: UART0 and UART1 follow the GPIO matrix: `uart` messages carry
+  the routed TX pins (default pins when not routed), `uart` input on a pin
+  reaches the UART whose RXD takes from it, rerouting applies from the next
+  byte, bytes on a pin no UART listens on give `EMU013` once per pin (hook
+  `mspice_emu_uart_route`, QEMU patch 0008, example `uart_route`,
+  emu#040). (Z)
