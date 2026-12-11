@@ -1,0 +1,920 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 The MSpice Authors
+
+//! Radio medium (emu#024): synthetic nodes, no firmware.
+
+// clippy.toml covers only test functions, not their helpers.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use std::io::{self, Write};
+use std::sync::{Arc, Mutex};
+
+use mspice_emu_bridge::radio::{
+    Channel, ChannelKind, Delivery, Interferer, InterfererKind, Medium, Node, RadioConfig,
+    RadioError, Wall,
+};
+
+/// 1 ms in ps.
+const MS: u64 = 1_000_000_000;
+/// 20 bytes at 1 Mbit/s: 160 us.
+const FRAME: [u8; 20] = [0x5a; 20];
+const RATE: u64 = 1_000_000;
+
+/// Free-space loss by Friis, written out independently of the medium.
+fn friis_db(distance_m: f64, freq_hz: f64) -> f64 {
+    let wavelength = 299_792_458.0 / freq_hz;
+    20.0 * (4.0 * std::f64::consts::PI * distance_m / wavelength).log10()
+}
+
+/// Trace sink shared with the test.
+#[derive(Clone, Default)]
+struct Sink(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Sink {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Sink {
+    fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+    fn lines(&self) -> Vec<String> {
+        self.text().lines().map(str::to_string).collect()
+    }
+}
+
+fn config(nodes: &[(&str, [f64; 3])]) -> RadioConfig {
+    RadioConfig {
+        nodes: nodes.iter().map(|(id, p)| Node::new(id, *p)).collect(),
+        ..RadioConfig::default()
+    }
+}
+
+fn medium(config: RadioConfig) -> (Medium, Sink) {
+    let mut medium = Medium::new(config).unwrap();
+    let sink = Sink::default();
+    medium.set_trace(Box::new(sink.clone()));
+    (medium, sink)
+}
+
+/// Advances every node to `t`, in config order; returns the deliveries.
+fn advance_all(medium: &mut Medium, t: u64) -> Vec<Delivery> {
+    let ids: Vec<String> = medium.config().nodes.iter().map(|n| n.id.clone()).collect();
+    ids.iter()
+        .flat_map(|id| medium.advance(id, t).unwrap())
+        .collect()
+}
+
+/// `result` field of the trace line for frame `seq` at `dst`.
+fn result_of(sink: &Sink, seq: u64, dst: &str) -> String {
+    let prefix = format!("{{\"seq\":{seq},");
+    let dst = format!("\"dst\":\"{dst}\"");
+    let line = sink
+        .lines()
+        .into_iter()
+        .find(|l| l.starts_with(&prefix) && l.contains(&dst))
+        .unwrap_or_else(|| panic!("no trace line for {seq} at {dst}: {}", sink.text()));
+    let start = line.find("\"result\":\"").unwrap() + 10;
+    line[start..line.len() - 2].to_string()
+}
+
+fn wifi(n: i64) -> Channel {
+    Channel::wifi(n).unwrap()
+}
+
+// ---------------------------------------------------------------- R1, R2
+
+#[test]
+fn c1_free_space_rssi_at_10_m() {
+    let (mut medium, sink) = medium(config(&[("n1", [0.0; 3]), ("n2", [10.0, 0.0, 0.0])]));
+    let seq = medium.send("n1", wifi(6), 0, &FRAME, RATE).unwrap();
+    let got = advance_all(&mut medium, MS);
+    let expected = 20.0 - friis_db(10.0, 2.437e9);
+    assert!((expected - -40.185).abs() < 0.001, "{expected}");
+    assert_eq!(got.len(), 1);
+    let delivery = &got[0];
+    assert!((delivery.rssi_dbm - expected).abs() <= 0.5, "{delivery:?}");
+    assert_eq!(
+        (delivery.seq, delivery.src.as_str(), delivery.dst.as_str()),
+        (seq, "n1", "n2")
+    );
+    assert_eq!((delivery.start_ps, delivery.end_ps), (0, 160_000_000));
+    assert_eq!(delivery.bytes, FRAME);
+    assert_eq!(result_of(&sink, seq, "n2"), "ok");
+}
+
+#[test]
+fn c2_frame_at_10_km_is_lost() {
+    let (mut medium, sink) = medium(config(&[("n1", [0.0; 3]), ("n2", [10_000.0, 0.0, 0.0])]));
+    let seq = medium.send("n1", wifi(6), 0, &FRAME, RATE).unwrap();
+    assert_eq!(advance_all(&mut medium, MS), []);
+    assert_eq!(result_of(&sink, seq, "n2"), "lost");
+}
+
+#[test]
+fn c3_wall_lowers_rssi_by_its_loss() {
+    let mut cfg = config(&[("n1", [0.0; 3]), ("n2", [10.0, 0.0, 0.0])]);
+    let open = Medium::new(cfg.clone())
+        .unwrap()
+        .rssi_dbm("n1", "n2", wifi(6))
+        .unwrap();
+    cfg.walls.push(Wall {
+        from: [5.0, -5.0],
+        to: [5.0, 5.0],
+        loss_db: 10.0,
+    });
+    let walled = Medium::new(cfg)
+        .unwrap()
+        .rssi_dbm("n1", "n2", wifi(6))
+        .unwrap();
+    assert!(((open - walled) - 10.0).abs() <= 0.1, "{open} {walled}");
+}
+
+#[test]
+fn wall_beside_the_path_does_not_count() {
+    let mut cfg = config(&[("n1", [0.0; 3]), ("n2", [10.0, 0.0, 0.0])]);
+    let open = Medium::new(cfg.clone())
+        .unwrap()
+        .rssi_dbm("n1", "n2", wifi(6))
+        .unwrap();
+    cfg.walls.push(Wall {
+        from: [5.0, 1.0],
+        to: [5.0, 5.0],
+        loss_db: 10.0,
+    });
+    // Along the path, not through it.
+    cfg.walls.push(Wall {
+        from: [1.0, 0.0],
+        to: [9.0, 0.0],
+        loss_db: 10.0,
+    });
+    let walled = Medium::new(cfg)
+        .unwrap()
+        .rssi_dbm("n1", "n2", wifi(6))
+        .unwrap();
+    assert_eq!(open, walled);
+}
+
+#[test]
+fn path_loss_exponent_and_gains_change_rssi() {
+    let mut cfg = config(&[("n1", [0.0; 3]), ("n2", [10.0, 0.0, 0.0])]);
+    cfg.path_loss_exponent = 3.0;
+    cfg.nodes[0].antenna_gain_dbi = 2.0;
+    cfg.nodes[1].antenna_gain_dbi = 3.0;
+    cfg.nodes[0].tx_power_dbm = 10.0;
+    let rssi = Medium::new(cfg)
+        .unwrap()
+        .rssi_dbm("n1", "n2", wifi(6))
+        .unwrap();
+    // Free space at 1 m plus 30 dB per decade.
+    let expected = 10.0 + 2.0 + 3.0 - friis_db(1.0, 2.437e9) - 30.0;
+    assert!((rssi - expected).abs() < 1e-9, "{rssi} {expected}");
+}
+
+#[test]
+fn node_sensitivity_overrides_the_default() {
+    let mut cfg = config(&[("n1", [0.0; 3]), ("n2", [10.0, 0.0, 0.0])]);
+    cfg.nodes[1].sensitivity_dbm = Some(-30.0);
+    let (mut medium, sink) = medium(cfg);
+    let seq = medium.send("n1", wifi(6), 0, &FRAME, RATE).unwrap();
+    assert_eq!(advance_all(&mut medium, MS), []);
+    assert_eq!(result_of(&sink, seq, "n2"), "lost");
+}
+
+#[test]
+fn channel_centre_frequencies() {
+    let cases = [
+        (Channel::wifi(1), 2412.0, 20.0),
+        (Channel::wifi(13), 2472.0, 20.0),
+        (Channel::ble(0), 2404.0, 2.0),
+        (Channel::ble(10), 2424.0, 2.0),
+        (Channel::ble(11), 2428.0, 2.0),
+        (Channel::ble(36), 2478.0, 2.0),
+        (Channel::ble(37), 2402.0, 2.0),
+        (Channel::ble(38), 2426.0, 2.0),
+        (Channel::ble(39), 2480.0, 2.0),
+    ];
+    for (channel, centre, width) in cases {
+        let channel = channel.unwrap();
+        assert_eq!(
+            (channel.centre_mhz(), channel.bandwidth_mhz()),
+            (centre, width),
+            "{channel}"
+        );
+    }
+    assert_eq!(Channel::ble(5).unwrap().kind(), ChannelKind::Ble);
+}
+
+// ---------------------------------------------------------------- R3
+
+/// n1 and n2 5 m left and right of the receiver n3.
+fn three_nodes() -> RadioConfig {
+    config(&[
+        ("n1", [-5.0, 0.0, 0.0]),
+        ("n2", [5.0, 0.0, 0.0]),
+        ("n3", [0.0, 0.0, 0.0]),
+    ])
+}
+
+#[test]
+fn c4_overlapping_frames_same_channel_collide() {
+    let (mut medium, sink) = medium(three_nodes());
+    let a = medium.send("n1", wifi(6), 0, &FRAME, RATE).unwrap();
+    let b = medium
+        .send("n2", wifi(6), 50_000_000, &FRAME, RATE)
+        .unwrap();
+    assert_eq!(advance_all(&mut medium, MS), []);
+    assert_eq!(result_of(&sink, a, "n3"), "collision");
+    assert_eq!(result_of(&sink, b, "n3"), "collision");
+    // Each sender was sending itself (half duplex).
+    assert_eq!(result_of(&sink, a, "n2"), "collision");
+}
+
+#[test]
+fn c5_frames_on_channels_1_and_11_both_arrive() {
+    let (mut medium, sink) = medium(three_nodes());
+    medium.tune("n1", Some(wifi(1))).unwrap();
+    medium.tune("n2", Some(wifi(11))).unwrap();
+    let a = medium.send("n1", wifi(1), 0, &FRAME, RATE).unwrap();
+    let b = medium.send("n2", wifi(11), 0, &FRAME, RATE).unwrap();
+    let got = advance_all(&mut medium, MS);
+    assert_eq!(result_of(&sink, a, "n3"), "ok");
+    assert_eq!(result_of(&sink, b, "n3"), "ok");
+    assert_eq!(
+        got.iter()
+            .map(|d| (d.seq, d.dst.as_str()))
+            .collect::<Vec<_>>(),
+        [(a, "n3"), (b, "n3")]
+    );
+    // Tuned nodes do not hear the other channel: no trace line.
+    assert_eq!(sink.lines().len(), 2, "{}", sink.text());
+}
+
+#[test]
+fn adjacent_channel_frames_collide() {
+    let (mut medium, sink) = medium(three_nodes());
+    let a = medium.send("n1", wifi(6), 0, &FRAME, RATE).unwrap();
+    let b = medium.send("n2", wifi(7), 0, &FRAME, RATE).unwrap();
+    advance_all(&mut medium, MS);
+    assert_eq!(result_of(&sink, a, "n3"), "collision");
+    assert_eq!(result_of(&sink, b, "n3"), "collision");
+}
+
+#[test]
+fn stronger_frame_survives_a_weak_overlap() {
+    let mut cfg = three_nodes();
+    cfg.nodes[1].position = [100.0, 0.0, 0.0];
+    let (mut medium, sink) = medium(cfg);
+    let a = medium.send("n1", wifi(6), 0, &FRAME, RATE).unwrap();
+    let b = medium.send("n2", wifi(6), 0, &FRAME, RATE).unwrap();
+    advance_all(&mut medium, MS);
+    // 26 dB stronger: above the 10 dB SINR threshold.
+    assert_eq!(result_of(&sink, a, "n3"), "ok");
+    assert_eq!(result_of(&sink, b, "n3"), "collision");
+}
+
+fn router(channel: i64, duty: f64) -> Interferer {
+    Interferer {
+        position: [10.0, 1.0, 0.0],
+        power_dbm: 20.0,
+        kind: InterfererKind::Router {
+            channel: wifi(channel),
+            duty,
+            period_ps: MS,
+        },
+    }
+}
+
+fn interfered(interferer: Interferer, channel: i64, t: u64) -> String {
+    let mut cfg = config(&[("n1", [0.0; 3]), ("n2", [10.0, 0.0, 0.0])]);
+    cfg.interferers.push(interferer);
+    let (mut medium, sink) = medium(cfg);
+    let seq = medium.send("n1", wifi(channel), t, &FRAME, RATE).unwrap();
+    advance_all(&mut medium, t + MS);
+    result_of(&sink, seq, "n2")
+}
+
+#[test]
+fn c6_router_at_full_duty_disturbs_its_channel() {
+    assert_eq!(interfered(router(6, 1.0), 6, 0), "interference");
+    assert_eq!(interfered(router(6, 1.0), 6, 7 * MS), "interference");
+}
+
+#[test]
+fn router_on_another_channel_or_off_does_not_disturb() {
+    assert_eq!(interfered(router(1, 1.0), 11, 0), "ok");
+    assert_eq!(interfered(router(6, 0.0), 6, 0), "ok");
+}
+
+#[test]
+fn router_duty_cycle_follows_time() {
+    // On for the first 0.5 ms of every 1 ms.
+    assert_eq!(interfered(router(6, 0.5), 6, 0), "interference");
+    assert_eq!(interfered(router(6, 0.5), 6, MS / 2), "ok");
+    assert_eq!(interfered(router(6, 0.5), 6, 3 * MS + 600_000_000), "ok");
+    // Starts in the off time, ends in the next on time.
+    assert_eq!(
+        interfered(router(6, 0.5), 6, MS - 100_000_000),
+        "interference"
+    );
+}
+
+fn microwave() -> Interferer {
+    Interferer {
+        position: [10.0, 1.0, 0.0],
+        power_dbm: 20.0,
+        kind: InterfererKind::Microwave {
+            mains_hz: 50,
+            sweep_mhz: (2440.0, 2480.0),
+        },
+    }
+}
+
+#[test]
+fn microwave_disturbs_while_its_sweep_is_in_the_band() {
+    // 20 ms mains period, on for 10 ms, 4 MHz per ms. Channel 11
+    // (2452..2472 MHz) is hit from 3 ms to 8 ms.
+    assert_eq!(interfered(microwave(), 11, 5 * MS), "interference");
+    assert_eq!(interfered(microwave(), 11, 25 * MS), "interference");
+}
+
+#[test]
+fn microwave_off_or_out_of_band_does_not_disturb() {
+    // Off half of the mains period.
+    assert_eq!(interfered(microwave(), 11, 15 * MS), "ok");
+    // Sweep still below channel 11.
+    assert_eq!(interfered(microwave(), 11, MS), "ok");
+    // Channel 1 (2402..2422 MHz) is never hit.
+    assert_eq!(interfered(microwave(), 1, 5 * MS), "ok");
+}
+
+#[test]
+fn loss_rate_one_loses_every_frame() {
+    let mut cfg = config(&[("n1", [0.0; 3]), ("n2", [10.0, 0.0, 0.0])]);
+    cfg.loss_rate = 1.0;
+    let (mut medium, sink) = medium(cfg);
+    let seq = medium.send("n1", wifi(6), 0, &FRAME, RATE).unwrap();
+    assert_eq!(advance_all(&mut medium, MS), []);
+    assert_eq!(result_of(&sink, seq, "n2"), "lost");
+}
+
+// ---------------------------------------------------------------- R4
+
+/// 200 frames from three nodes with 30 % random loss.
+fn busy_run(seed: u64) -> String {
+    let mut cfg = three_nodes();
+    cfg.seed = seed;
+    cfg.loss_rate = 0.3;
+    cfg.interferers.push(router(6, 0.3));
+    let (mut medium, sink) = medium(cfg);
+    for step in 0..100u64 {
+        let t = step * MS;
+        medium.send("n1", wifi(6), t, &FRAME, RATE).unwrap();
+        if step % 3 == 0 {
+            medium
+                .send("n2", wifi(6), t + 100_000_000, &FRAME, RATE)
+                .unwrap();
+        } else {
+            medium
+                .send("n2", wifi(1), t + 300_000_000, &FRAME, RATE)
+                .unwrap();
+        }
+        advance_all(&mut medium, t + MS);
+    }
+    sink.text()
+}
+
+#[test]
+fn c7_same_seed_gives_identical_traces() {
+    let first = busy_run(7);
+    assert_eq!(first, busy_run(7));
+    assert_eq!(first.lines().count(), 400);
+    for result in ["ok", "lost", "collision", "interference"] {
+        assert!(
+            first.contains(&format!("\"result\":\"{result}\"")),
+            "{result}"
+        );
+    }
+}
+
+#[test]
+fn other_seed_gives_other_losses() {
+    assert_ne!(busy_run(7), busy_run(8));
+}
+
+#[test]
+fn c8_frame_waits_for_the_receivers_next_advance() {
+    let (mut medium, _sink) = medium(config(&[("n1", [0.0; 3]), ("n2", [10.0, 0.0, 0.0])]));
+    let received = Arc::new(Mutex::new(Vec::new()));
+    let log = received.clone();
+    medium
+        .set_receive(
+            "n2",
+            Box::new(move |d: &Delivery| log.lock().unwrap().push(d.seq)),
+        )
+        .unwrap();
+    // n2 has run to 0 ps; the frame lies beyond its horizon.
+    let seq = medium.send("n1", wifi(6), 5 * MS, &FRAME, RATE).unwrap();
+    assert_eq!(medium.advance("n1", 10 * MS).unwrap(), []);
+    // n2 up to the middle of the frame: not yet.
+    assert_eq!(medium.advance("n2", 5 * MS + 1).unwrap(), []);
+    assert!(received.lock().unwrap().is_empty());
+    // Frame end passed by both: delivered now, not before.
+    let got = medium.advance("n2", 6 * MS).unwrap();
+    assert_eq!(got.iter().map(|d| d.seq).collect::<Vec<_>>(), [seq]);
+    assert_eq!(*received.lock().unwrap(), [seq]);
+    assert_eq!(medium.horizon("n2").unwrap(), 6 * MS);
+}
+
+#[test]
+fn lagging_node_holds_back_every_result() {
+    let (mut medium, sink) = medium(three_nodes());
+    medium.send("n1", wifi(6), 0, &FRAME, RATE).unwrap();
+    medium.advance("n1", MS).unwrap();
+    // n2 could still send an overlapping frame.
+    assert_eq!(medium.advance("n3", MS).unwrap(), []);
+    assert_eq!(sink.text(), "");
+    // n2 closes: results are final.
+    assert_eq!(medium.close("n2").unwrap().len(), 1);
+    assert_eq!(medium.advance("n3", MS).unwrap().len(), 1);
+}
+
+// ---------------------------------------------------------------- R5
+
+#[test]
+fn c9_trace_has_one_line_per_frame_with_all_fields() {
+    let (mut medium, sink) = medium(config(&[("n1", [0.0; 3]), ("n2", [10.0, 0.0, 0.0])]));
+    medium.send("n1", wifi(6), 0, &FRAME, RATE).unwrap();
+    medium
+        .send(
+            "n2",
+            Channel::ble(37).unwrap(),
+            2 * MS,
+            &[1, 2, 3],
+            2_000_000,
+        )
+        .unwrap();
+    advance_all(&mut medium, 3 * MS);
+    assert_eq!(
+        sink.lines(),
+        [
+            "{\"seq\":1,\"t\":0,\"t_end\":160000000,\"src\":\"n1\",\"dst\":\"n2\",\"kind\":\"wifi\",\"channel\":6,\"len\":20,\"rssi\":-40.18,\"result\":\"ok\"}",
+            "{\"seq\":2,\"t\":2000000000,\"t_end\":2012000000,\"src\":\"n2\",\"dst\":\"n1\",\"kind\":\"ble\",\"channel\":37,\"len\":3,\"rssi\":-40.06,\"result\":\"ok\"}",
+        ]
+    );
+}
+
+#[test]
+fn trace_write_error_is_reported() {
+    struct Broken;
+    impl Write for Broken {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(io::Error::other("disk full"))
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut medium = Medium::new(config(&[("n1", [0.0; 3]), ("n2", [1.0, 0.0, 0.0])])).unwrap();
+    medium.set_trace(Box::new(Broken));
+    medium.send("n1", wifi(6), 0, &FRAME, RATE).unwrap();
+    medium.advance("n1", MS).unwrap();
+    let error = medium.advance("n2", MS).unwrap_err();
+    assert_eq!(
+        (error.code(), error.to_string().as_str()),
+        ("EMU068", "cannot write radio trace: disk full")
+    );
+}
+
+// ---------------------------------------------------------------- errors
+
+fn assert_radio_error(error: RadioError, code: &str, text: &str) {
+    assert_eq!((error.code(), error.to_string().as_str()), (code, text));
+}
+
+#[test]
+fn c10_duplicate_node_id() {
+    let error = Medium::new(config(&[("n1", [0.0; 3]), ("n1", [1.0, 0.0, 0.0])]))
+        .err()
+        .unwrap();
+    assert_radio_error(error, "EMU060", "duplicate radio node 'n1'");
+}
+
+#[test]
+fn c11_invalid_channels() {
+    assert_radio_error(
+        Channel::wifi(14).unwrap_err(),
+        "EMU061",
+        "invalid channel 14 for wifi",
+    );
+    assert_radio_error(
+        Channel::wifi(0).unwrap_err(),
+        "EMU061",
+        "invalid channel 0 for wifi",
+    );
+    assert_radio_error(
+        Channel::ble(40).unwrap_err(),
+        "EMU061",
+        "invalid channel 40 for ble",
+    );
+    assert_radio_error(
+        Channel::ble(-1).unwrap_err(),
+        "EMU061",
+        "invalid channel -1 for ble",
+    );
+}
+
+#[test]
+fn c12_tx_power_out_of_range() {
+    let mut cfg = config(&[("n1", [0.0; 3])]);
+    cfg.nodes[0].tx_power_dbm = 40.0;
+    assert_radio_error(
+        Medium::new(cfg.clone()).err().unwrap(),
+        "EMU063",
+        "tx power 40 dBm out of range -10..30 dBm",
+    );
+    cfg.nodes[0].tx_power_dbm = -10.5;
+    assert_radio_error(
+        Medium::new(cfg).err().unwrap(),
+        "EMU063",
+        "tx power -10.5 dBm out of range -10..30 dBm",
+    );
+}
+
+#[test]
+fn tx_power_limits_are_accepted() {
+    for power in [-10.0, 30.0] {
+        let mut cfg = config(&[("n1", [0.0; 3])]);
+        cfg.nodes[0].tx_power_dbm = power;
+        assert!(Medium::new(cfg).is_ok(), "{power}");
+    }
+}
+
+#[test]
+fn unknown_node() {
+    let (mut medium, _) = medium(config(&[("n1", [0.0; 3])]));
+    assert_radio_error(
+        medium.send("n9", wifi(6), 0, &FRAME, RATE).unwrap_err(),
+        "EMU065",
+        "unknown radio node 'n9'",
+    );
+    assert_radio_error(
+        medium.advance("n9", 0).unwrap_err(),
+        "EMU065",
+        "unknown radio node 'n9'",
+    );
+}
+
+#[test]
+fn frames_and_advance_before_the_horizon_are_rejected() {
+    let (mut medium, sink) = medium(config(&[("n1", [0.0; 3]), ("n2", [1.0, 0.0, 0.0])]));
+    medium.advance("n1", 10).unwrap();
+    assert_radio_error(
+        medium.send("n1", wifi(6), 9, &FRAME, RATE).unwrap_err(),
+        "EMU066",
+        "frame from 'n1' at 9 ps lies before its horizon 10 ps",
+    );
+    assert_radio_error(
+        medium.advance("n1", 9).unwrap_err(),
+        "EMU066",
+        "advance of 'n1' to 9 ps goes back from 10 ps",
+    );
+    // Nothing changed.
+    assert_eq!(medium.horizon("n1").unwrap(), 10);
+    advance_all(&mut medium, MS);
+    assert_eq!(sink.text(), "");
+}
+
+#[test]
+fn invalid_frames_are_rejected() {
+    let (mut medium, _) = medium(config(&[("n1", [0.0; 3]), ("n2", [1.0, 0.0, 0.0])]));
+    assert_radio_error(
+        medium.send("n1", wifi(6), 0, &[], RATE).unwrap_err(),
+        "EMU067",
+        "frame from 'n1' at 0 ps: no bytes",
+    );
+    assert_radio_error(
+        medium.send("n1", wifi(6), 0, &FRAME, 0).unwrap_err(),
+        "EMU067",
+        "frame from 'n1' at 0 ps: rate 0 bit/s",
+    );
+    medium.send("n1", wifi(6), 0, &FRAME, RATE).unwrap();
+    assert_radio_error(
+        medium.send("n1", wifi(6), 1000, &FRAME, RATE).unwrap_err(),
+        "EMU067",
+        "frame from 'n1' at 1000 ps: starts before its previous frame ends at 160000000 ps",
+    );
+    assert_radio_error(
+        medium
+            .send("n2", wifi(6), u64::MAX - 1, &FRAME, RATE)
+            .unwrap_err(),
+        "EMU067",
+        "frame from 'n2' at 18446744073709551614 ps: ends after the largest time",
+    );
+    // Back to back is fine.
+    medium
+        .send("n1", wifi(6), 160_000_000, &FRAME, RATE)
+        .unwrap();
+}
+
+// ---------------------------------------------------------------- R6 config
+
+const FULL: &str = r#"
+# Co-simulation file: other tables are skipped.
+[[endpoint]]
+name = "esp1"
+address = "tcp:127.0.0.1:5000"
+pins = [
+  [1, 2],
+]
+
+[radio]
+seed = 42
+path_loss_exponent = 2.5
+sensitivity_dbm = -92.5
+sinr_threshold_db = 8
+noise_figure_db = 5
+loss_rate = 0.01
+
+[[radio.node]]
+id = "esp1"   # endpoint name
+position = [0, 0, 1.5]
+tx_power_dbm = 19.5
+antenna_gain_dbi = 2
+
+[[radio.node]]
+id = "esp2"
+position = [12.0, 3.0, 1_000.5]
+sensitivity_dbm = -85
+
+[[radio.wall]]
+from = [6, -5]
+to = [6, 5]
+loss_db = 12
+
+[[radio.interferer]]
+kind = "router"
+position = [3, 3, 2]
+power_dbm = 20
+channel = 6
+duty = 0.4
+period_us = 2000
+
+[[radio.interferer]]
+kind = "microwave"
+position = [10, 0, 1]
+power_dbm = 15
+
+[other]
+radio = "not ours"
+"#;
+
+#[test]
+fn parses_a_full_radio_config() {
+    let cfg = RadioConfig::parse(FULL).unwrap().unwrap();
+    let expected = RadioConfig {
+        seed: 42,
+        path_loss_exponent: 2.5,
+        sensitivity_dbm: -92.5,
+        sinr_threshold_db: 8.0,
+        noise_figure_db: 5.0,
+        loss_rate: 0.01,
+        nodes: vec![
+            Node {
+                id: "esp1".to_string(),
+                position: [0.0, 0.0, 1.5],
+                tx_power_dbm: 19.5,
+                antenna_gain_dbi: 2.0,
+                sensitivity_dbm: None,
+            },
+            Node {
+                id: "esp2".to_string(),
+                position: [12.0, 3.0, 1000.5],
+                tx_power_dbm: 20.0,
+                antenna_gain_dbi: 0.0,
+                sensitivity_dbm: Some(-85.0),
+            },
+        ],
+        walls: vec![Wall {
+            from: [6.0, -5.0],
+            to: [6.0, 5.0],
+            loss_db: 12.0,
+        }],
+        interferers: vec![
+            Interferer {
+                position: [3.0, 3.0, 2.0],
+                power_dbm: 20.0,
+                kind: InterfererKind::Router {
+                    channel: wifi(6),
+                    duty: 0.4,
+                    period_ps: 2 * MS,
+                },
+            },
+            Interferer {
+                position: [10.0, 0.0, 1.0],
+                power_dbm: 15.0,
+                kind: InterfererKind::Microwave {
+                    mains_hz: 50,
+                    sweep_mhz: (2440.0, 2480.0),
+                },
+            },
+        ],
+    };
+    assert_eq!(cfg, expected);
+}
+
+#[test]
+fn file_without_radio_gives_none() {
+    assert_eq!(
+        RadioConfig::parse("[[endpoint]]\nname = \"a\"\n").unwrap(),
+        None
+    );
+    assert_eq!(RadioConfig::parse("").unwrap(), None);
+    // `[radio]` alone: defaults, no nodes.
+    assert_eq!(
+        RadioConfig::parse("[radio]\n").unwrap(),
+        Some(RadioConfig::default())
+    );
+}
+
+#[test]
+fn config_errors_name_line_and_reason() {
+    let antenna = "[[radio.node]]\nid = \"n1\"\nposition = [0, 0, 0]\nantenna_gain_dbi = 21\n";
+    let cases = [
+        (
+            "[radio]\nseed = 1.5\n",
+            "radio config line 2: 'seed' must be an integer",
+        ),
+        (
+            "[radio]\nspeed = 1\n",
+            "radio config line 2: unknown key 'speed' in [radio]",
+        ),
+        (
+            "[radio]\nseed = 1\nseed = 2\n",
+            "radio config line 3: duplicate key 'seed'",
+        ),
+        (
+            "[radio]\nloss_rate = fast\n",
+            "radio config line 2: 'fast' is not a number",
+        ),
+        (
+            "[radio]\nloss_rate = nan\n",
+            "radio config line 2: 'nan' is not a number",
+        ),
+        (
+            "[radio]\nloss_rate = 1__0\n",
+            "radio config line 2: '1__0' is not a number",
+        ),
+        (
+            "[radio]\nloss_rate = true\n",
+            "radio config line 2: 'loss_rate' must be a number",
+        ),
+        (
+            "[radio]\nseed\n",
+            "radio config line 2: expected 'key = value', found 'seed'",
+        ),
+        (
+            "[radio]\n[radio]\n",
+            "radio config line 2: table [radio] defined twice",
+        ),
+        (
+            "[radio.node]\n",
+            "radio config line 1: use [[radio.node]] (array of tables)",
+        ),
+        (
+            "[[radio.ap]]\n",
+            "radio config line 1: unknown table [[radio.ap]]",
+        ),
+        (
+            "[[radio.node]]\nposition = [0, 0, 0]\n",
+            "radio config line 1: [[radio.node]] needs 'id'",
+        ),
+        (
+            "[[radio.node]]\nid = \"n1\n",
+            "radio config line 2: string without closing '\"'",
+        ),
+        (
+            "[[radio.node]]\nid = \"n\\x\"\n",
+            "radio config line 2: unsupported escape '\\x'",
+        ),
+        (
+            "[[radio.node]]\nid = n1\n",
+            "radio config line 2: 'n1' is not a number",
+        ),
+        (
+            "[[radio.node]]\nid = \"n1\"\nposition = [0, 0]\n",
+            "radio config line 3: 'position' must be an array of 3 numbers",
+        ),
+        (
+            "[[radio.node]]\nid = \"n1\"\nposition = [0, 0,\n",
+            "radio config line 3: array must end on the same line: '[0, 0,'",
+        ),
+        (
+            "[[radio.wall]]\nfrom = [0, 0]\nto = [1, 0]\n",
+            "radio config line 1: [[radio.wall]] needs 'loss_db'",
+        ),
+        (
+            "[[radio.interferer]]\nkind = \"tv\"\nposition = [0, 0, 0]\npower_dbm = 0\n",
+            "radio config line 1: unknown interferer kind 'tv' (router or microwave)",
+        ),
+        (
+            "[[radio.interferer]]\nkind = \"microwave\"\nposition = [0, 0, 0]\npower_dbm = 0\nchannel = 6\n",
+            "radio config line 5: unknown key 'channel' in [[radio.interferer]]",
+        ),
+        (
+            "[radio]\nloss_rate = 1.5\n",
+            "radio config: loss_rate 1.5 out of range 0..1",
+        ),
+        (
+            "[radio]\npath_loss_exponent = 0\n",
+            "radio config: path_loss_exponent 0 out of range 1..6",
+        ),
+        (
+            "[radio]\nseed = -1\n",
+            "radio config: seed -1 out of range 0..9223372036854775807",
+        ),
+        (
+            "[[radio.node]]\nid = \"\"\nposition = [0, 0, 0]\n",
+            "radio config: node id must not be empty",
+        ),
+        (
+            antenna,
+            "radio config: antenna_gain_dbi 21 out of range -20..20",
+        ),
+        (
+            "[[radio.interferer]]\nkind = \"router\"\nposition = [0, 0, 0]\npower_dbm = 0\nchannel = 6\nduty = 2\n",
+            "radio config: duty 2 out of range 0..1",
+        ),
+        (
+            "[[radio.interferer]]\nkind = \"router\"\nposition = [0, 0, 0]\npower_dbm = 0\nchannel = 6\nperiod_us = 0\n",
+            "radio config: period_us must be at least 1",
+        ),
+        (
+            "[[radio.interferer]]\nkind = \"microwave\"\nposition = [0, 0, 0]\npower_dbm = 0\nmains_hz = 0\n",
+            "radio config: mains_hz 0 out of range 1..1000",
+        ),
+        (
+            "[[radio.interferer]]\nkind = \"microwave\"\nposition = [0, 0, 0]\npower_dbm = 0\nsweep_mhz = [2480, 2440]\n",
+            "radio config: sweep_mhz 2480 is above 2440",
+        ),
+    ];
+    for (text, message) in cases {
+        let error = RadioConfig::parse(text).unwrap_err();
+        assert_eq!(
+            (error.code(), error.to_string().as_str()),
+            ("EMU064", message),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn config_errors_with_own_codes() {
+    let node = |id: &str, extra: &str| {
+        format!("[[radio.node]]\nid = \"{id}\"\nposition = [0, 0, 0]\n{extra}")
+    };
+    let cases = [
+        (
+            format!("{}{}", node("n1", ""), node("n1", "")),
+            "EMU060",
+            "duplicate radio node 'n1'",
+        ),
+        (
+            "[[radio.interferer]]\nkind = \"router\"\nposition = [0, 0, 0]\npower_dbm = 20\nchannel = 14\n"
+                .to_string(),
+            "EMU061",
+            "invalid channel 14 for wifi",
+        ),
+        (
+            "[[radio.wall]]\nfrom = [0, 0]\nto = [1, 0]\nloss_db = 3\n[[radio.wall]]\nfrom = [2, 2]\nto = [2, 2]\nloss_db = 3\n"
+                .to_string(),
+            "EMU062",
+            "wall 2 has zero length",
+        ),
+        (
+            node("n1", "tx_power_dbm = 40\n"),
+            "EMU063",
+            "tx power 40 dBm out of range -10..30 dBm",
+        ),
+        (
+            "[[radio.interferer]]\nkind = \"microwave\"\nposition = [0, 0, 0]\npower_dbm = 31\n"
+                .to_string(),
+            "EMU063",
+            "tx power 31 dBm out of range -10..30 dBm",
+        ),
+    ];
+    for (text, code, message) in cases {
+        let error = RadioConfig::parse(&text).unwrap_err();
+        assert_eq!(
+            (error.code(), error.to_string().as_str()),
+            (code, message),
+            "{text}"
+        );
+    }
+}

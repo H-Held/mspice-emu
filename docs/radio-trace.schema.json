@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mspice-emu radio trace line (emu#024, docs/radio.md)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["seq", "t", "t_end", "src", "dst", "kind", "channel", "len", "rssi", "result"],
+  "properties": {
+    "seq": {"type": "integer", "minimum": 1, "description": "frame number, from 1 in send order"},
+    "t": {"type": "integer", "minimum": 0, "description": "start on the air, ps"},
+    "t_end": {"type": "integer", "minimum": 0, "description": "end on the air, ps"},
+    "src": {"type": "string", "description": "sending node"},
+    "dst": {"type": "string", "description": "receiving node"},
+    "kind": {"type": "string", "enum": ["wifi", "ble"]},
+    "channel": {"type": "integer", "minimum": 0, "maximum": 39},
+    "len": {"type": "integer", "minimum": 1, "description": "bytes"},
+    "rssi": {"type": "number", "description": "dBm, 2 decimals"},
+    "result": {"type": "string", "enum": ["ok", "lost", "collision", "interference"]}
+  }
+}

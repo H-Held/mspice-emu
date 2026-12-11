@@ -1,0 +1,595 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 The MSpice Authors
+
+//! The shared medium: frames, time, results, trace.
+//!
+//! Time rule (R4): every node has a horizon, the time up to which it has
+//! run. A node sends frames only at or after its horizon. A frame's result
+//! is final when every horizon has reached its end: then no node can still
+//! send an overlapping frame. A receiver gets a final frame at its next
+//! `advance`, never before its own horizon has reached the frame end.
+
+use std::collections::VecDeque;
+use std::fmt::Write as _;
+use std::io::Write;
+
+use super::RadioError;
+use super::config::{Interferer, InterfererKind, RadioConfig};
+use super::physics::{
+    Channel, band_fraction, crosses, dbm_to_mw, distance_m, mw_to_db, noise_dbm, path_loss_db,
+};
+
+/// Result of one frame at one receiver.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameResult {
+    Ok,
+    /// Below sensitivity, or random loss.
+    Lost,
+    /// SINR too low because of other frames, or the receiver was sending.
+    Collision,
+    /// SINR too low because of external interferers.
+    Interference,
+}
+
+impl FrameResult {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Lost => "lost",
+            Self::Collision => "collision",
+            Self::Interference => "interference",
+        }
+    }
+}
+
+/// A frame received without error.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Delivery {
+    /// Frame number, from 1 in `send` order.
+    pub seq: u64,
+    pub src: String,
+    pub dst: String,
+    pub channel: Channel,
+    /// Start of the frame on the air.
+    pub start_ps: u64,
+    /// End of the frame; the receiver has it from this time on.
+    pub end_ps: u64,
+    pub bytes: Vec<u8>,
+    pub rssi_dbm: f64,
+}
+
+type Receive = Box<dyn FnMut(&Delivery) + Send>;
+
+struct NodeState {
+    horizon: u64,
+    /// `None`: hears every channel.
+    tuned: Option<Channel>,
+    /// End of the last frame sent.
+    busy_until: u64,
+    queue: VecDeque<Delivery>,
+    receive: Option<Receive>,
+}
+
+struct Frame {
+    seq: u64,
+    src: usize,
+    channel: Channel,
+    start: u64,
+    end: u64,
+    bytes: Vec<u8>,
+    done: bool,
+}
+
+/// Simulated 2.4 GHz medium for the nodes of one `RadioConfig`.
+pub struct Medium {
+    config: RadioConfig,
+    nodes: Vec<NodeState>,
+    /// Sent frames still needed: not final, or overlapping a frame that is
+    /// not final. Ordered by `seq`.
+    frames: Vec<Frame>,
+    next_seq: u64,
+    trace: Option<Box<dyn Write + Send>>,
+}
+
+impl Medium {
+    /// Checks the config (`RadioConfig::validate`). All horizons start at 0.
+    pub fn new(config: RadioConfig) -> Result<Self, RadioError> {
+        config.validate()?;
+        let nodes = config
+            .nodes
+            .iter()
+            .map(|_| NodeState {
+                horizon: 0,
+                tuned: None,
+                busy_until: 0,
+                queue: VecDeque::new(),
+                receive: None,
+            })
+            .collect();
+        Ok(Self {
+            config,
+            nodes,
+            frames: Vec::new(),
+            next_seq: 1,
+            trace: None,
+        })
+    }
+
+    pub const fn config(&self) -> &RadioConfig {
+        &self.config
+    }
+
+    /// Writes one JSON line per frame and receiver (format: `docs/radio.md`).
+    pub fn set_trace(&mut self, writer: Box<dyn Write + Send>) {
+        self.trace = Some(writer);
+    }
+
+    /// Called for every delivery to `node`, in `advance` order.
+    pub fn set_receive(&mut self, node: &str, receive: Receive) -> Result<(), RadioError> {
+        let index = self.index(node)?;
+        if let Some(state) = self.nodes.get_mut(index) {
+            state.receive = Some(receive);
+        }
+        Ok(())
+    }
+
+    /// Receive only on `channel`; `None`: every channel (default).
+    pub fn tune(&mut self, node: &str, channel: Option<Channel>) -> Result<(), RadioError> {
+        let index = self.index(node)?;
+        if let Some(state) = self.nodes.get_mut(index) {
+            state.tuned = channel;
+        }
+        Ok(())
+    }
+
+    pub fn horizon(&self, node: &str) -> Result<u64, RadioError> {
+        let index = self.index(node)?;
+        Ok(self.nodes.get(index).map_or(0, |state| state.horizon))
+    }
+
+    /// RSSI in dBm of a frame from `src` at `dst` on `channel`: TX power,
+    /// both antenna gains, path loss, walls. No noise or interference.
+    pub fn rssi_dbm(&self, src: &str, dst: &str, channel: Channel) -> Result<f64, RadioError> {
+        let src = self.index(src)?;
+        let dst = self.index(dst)?;
+        Ok(self.link_dbm(src, dst, channel))
+    }
+
+    /// Puts a frame on the air at `t_ps`. Airtime: `8 * len / rate_bps`,
+    /// rounded up to whole ps. Returns the frame's `seq`.
+    pub fn send(
+        &mut self,
+        node: &str,
+        channel: Channel,
+        t_ps: u64,
+        bytes: &[u8],
+        rate_bps: u64,
+    ) -> Result<u64, RadioError> {
+        let src = self.index(node)?;
+        let (horizon, busy_until) = self
+            .nodes
+            .get(src)
+            .map_or((0, 0), |state| (state.horizon, state.busy_until));
+        let frame_error = |reason: String| RadioError::Frame {
+            text: format!("frame from '{node}' at {t_ps} ps: {reason}"),
+        };
+        if t_ps < horizon {
+            return Err(RadioError::Time {
+                text: format!(
+                    "frame from '{node}' at {t_ps} ps lies before its horizon {horizon} ps"
+                ),
+            });
+        }
+        if bytes.is_empty() {
+            return Err(frame_error("no bytes".to_string()));
+        }
+        if rate_bps == 0 {
+            return Err(frame_error("rate 0 bit/s".to_string()));
+        }
+        if t_ps < busy_until {
+            return Err(frame_error(format!(
+                "starts before its previous frame ends at {busy_until} ps"
+            )));
+        }
+        let bits = (bytes.len() as u128) * 8 * 1_000_000_000_000;
+        let airtime = bits.div_ceil(u128::from(rate_bps));
+        let end = u64::try_from(u128::from(t_ps) + airtime)
+            .map_err(|_| frame_error("ends after the largest time".to_string()))?;
+        if let Some(state) = self.nodes.get_mut(src) {
+            state.busy_until = end;
+        }
+        let seq = self.next_seq;
+        self.next_seq += 1;
+        self.frames.push(Frame {
+            seq,
+            src,
+            channel,
+            start: t_ps,
+            end,
+            bytes: bytes.to_vec(),
+            done: false,
+        });
+        Ok(seq)
+    }
+
+    /// `node` has run up to `until_ps`. Settles every frame that all nodes
+    /// have passed and returns the frames `node` received, oldest first.
+    pub fn advance(&mut self, node: &str, until_ps: u64) -> Result<Vec<Delivery>, RadioError> {
+        let index = self.index(node)?;
+        let horizon = self.nodes.get(index).map_or(0, |state| state.horizon);
+        if until_ps < horizon {
+            return Err(RadioError::Time {
+                text: format!("advance of '{node}' to {until_ps} ps goes back from {horizon} ps"),
+            });
+        }
+        if let Some(state) = self.nodes.get_mut(index) {
+            state.horizon = until_ps;
+        }
+        self.settle()?;
+        Ok(self.drain(index))
+    }
+
+    /// `node` sends nothing more (its horizon becomes the largest time).
+    /// Returns the frames it still received.
+    pub fn close(&mut self, node: &str) -> Result<Vec<Delivery>, RadioError> {
+        self.advance(node, u64::MAX)
+    }
+
+    fn index(&self, node: &str) -> Result<usize, RadioError> {
+        self.config
+            .nodes
+            .iter()
+            .position(|n| n.id == node)
+            .ok_or_else(|| RadioError::UnknownNode {
+                id: node.to_string(),
+            })
+    }
+
+    fn drain(&mut self, index: usize) -> Vec<Delivery> {
+        let Some(state) = self.nodes.get_mut(index) else {
+            return Vec::new();
+        };
+        let deliveries: Vec<Delivery> = state.queue.drain(..).collect();
+        if let Some(receive) = state.receive.as_mut() {
+            for delivery in &deliveries {
+                receive(delivery);
+            }
+        }
+        deliveries
+    }
+
+    /// Final results for every frame that ends at or before the lowest
+    /// horizon, in (end, seq) order; trace lines; queues.
+    fn settle(&mut self) -> Result<(), RadioError> {
+        let safe = self
+            .nodes
+            .iter()
+            .map(|s| s.horizon)
+            .min()
+            .unwrap_or(u64::MAX);
+        let mut ready: Vec<usize> = (0..self.frames.len())
+            .filter(|&i| self.frames.get(i).is_some_and(|f| !f.done && f.end <= safe))
+            .collect();
+        ready.sort_by_key(|&i| self.frames.get(i).map(|f| (f.end, f.seq)));
+        let mut trace = String::new();
+        let mut received = Vec::new();
+        for &i in &ready {
+            for dst in 0..self.nodes.len() {
+                let Some(result) = self.result(i, dst) else {
+                    continue;
+                };
+                if let Some(frame) = self.frames.get(i)
+                    && let Some(delivery) = self.record(frame, dst, result, &mut trace)
+                {
+                    received.push((dst, delivery));
+                }
+            }
+            if let Some(frame) = self.frames.get_mut(i) {
+                frame.done = true;
+            }
+        }
+        for (dst, delivery) in received {
+            if let Some(state) = self.nodes.get_mut(dst) {
+                state.queue.push_back(delivery);
+            }
+        }
+        // Frames sent later start at or after `safe`.
+        let bound = self
+            .frames
+            .iter()
+            .filter(|f| !f.done)
+            .map(|f| f.start)
+            .min()
+            .unwrap_or(safe)
+            .min(safe);
+        self.frames.retain(|f| !f.done || f.end > bound);
+        if let Some(writer) = self.trace.as_mut()
+            && !trace.is_empty()
+        {
+            writer
+                .write_all(trace.as_bytes())
+                .and_then(|()| writer.flush())
+                .map_err(|error| RadioError::Trace {
+                    reason: error.to_string(),
+                })?;
+        }
+        Ok(())
+    }
+
+    /// Trace line and, if ok, delivery of frame `frame` at node `dst`.
+    fn record(
+        &self,
+        frame: &Frame,
+        dst: usize,
+        result: (FrameResult, f64),
+        trace: &mut String,
+    ) -> Option<Delivery> {
+        let (result, rssi) = result;
+        let src_id = self
+            .config
+            .nodes
+            .get(frame.src)
+            .map_or("", |n| n.id.as_str());
+        let dst_id = self.config.nodes.get(dst).map_or("", |n| n.id.as_str());
+        if self.trace.is_some() {
+            let _ = writeln!(
+                trace,
+                "{{\"seq\":{},\"t\":{},\"t_end\":{},\"src\":{},\"dst\":{},\"kind\":\"{}\",\"channel\":{},\"len\":{},\"rssi\":{:.2},\"result\":\"{}\"}}",
+                frame.seq,
+                frame.start,
+                frame.end,
+                json_string(src_id),
+                json_string(dst_id),
+                frame.channel.kind(),
+                frame.channel.number(),
+                frame.bytes.len(),
+                rssi,
+                result.as_str()
+            );
+        }
+        (result == FrameResult::Ok).then(|| Delivery {
+            seq: frame.seq,
+            src: src_id.to_string(),
+            dst: dst_id.to_string(),
+            channel: frame.channel,
+            start_ps: frame.start,
+            end_ps: frame.end,
+            bytes: frame.bytes.clone(),
+            rssi_dbm: rssi,
+        })
+    }
+
+    /// `None`: `dst` does not hear the frame (sender, or tuned elsewhere).
+    fn result(&self, i: usize, dst: usize) -> Option<(FrameResult, f64)> {
+        let frame = self.frames.get(i)?;
+        if frame.src == dst {
+            return None;
+        }
+        let state = self.nodes.get(dst)?;
+        if state.tuned.is_some_and(|tuned| tuned != frame.channel) {
+            return None;
+        }
+        let rssi = self.link_dbm(frame.src, dst, frame.channel);
+        let overlapping = || {
+            self.frames
+                .iter()
+                .filter(move |g| g.seq != frame.seq && g.start < frame.end && g.end > frame.start)
+        };
+        if overlapping().any(|g| g.src == dst) {
+            return Some((FrameResult::Collision, rssi));
+        }
+        let sensitivity = self
+            .config
+            .nodes
+            .get(dst)
+            .and_then(|n| n.sensitivity_dbm)
+            .unwrap_or(self.config.sensitivity_dbm);
+        if rssi < sensitivity {
+            return Some((FrameResult::Lost, rssi));
+        }
+        let (centre, width) = (frame.channel.centre_mhz(), frame.channel.bandwidth_mhz());
+        let signal = dbm_to_mw(rssi);
+        let noise = dbm_to_mw(noise_dbm(width, self.config.noise_figure_db));
+        let frames_mw: f64 = overlapping()
+            .map(|g| {
+                let fraction = band_fraction(
+                    g.channel.centre_mhz(),
+                    g.channel.bandwidth_mhz(),
+                    centre,
+                    width,
+                );
+                dbm_to_mw(self.link_dbm(g.src, dst, g.channel)) * fraction
+            })
+            .sum();
+        let external_mw: f64 = self
+            .config
+            .interferers
+            .iter()
+            .map(|x| self.interferer_mw(x, dst, frame, centre, width))
+            .sum();
+        let threshold = self.config.sinr_threshold_db;
+        if mw_to_db(signal / (noise + frames_mw + external_mw)) < threshold {
+            let result = if mw_to_db(signal / (noise + frames_mw)) < threshold {
+                FrameResult::Collision
+            } else {
+                FrameResult::Interference
+            };
+            return Some((result, rssi));
+        }
+        if self.config.loss_rate > 0.0
+            && unit_random(self.config.seed, frame.seq, dst) < self.config.loss_rate
+        {
+            return Some((FrameResult::Lost, rssi));
+        }
+        Some((FrameResult::Ok, rssi))
+    }
+
+    fn walls_db(&self, a: [f64; 3], b: [f64; 3]) -> f64 {
+        self.config
+            .walls
+            .iter()
+            .filter(|w| crosses([a[0], a[1]], [b[0], b[1]], w.from, w.to))
+            .map(|w| w.loss_db)
+            .sum()
+    }
+
+    fn link_dbm(&self, src: usize, dst: usize, channel: Channel) -> f64 {
+        let (Some(s), Some(d)) = (self.config.nodes.get(src), self.config.nodes.get(dst)) else {
+            return f64::NEG_INFINITY;
+        };
+        let distance = distance_m(s.position, d.position);
+        s.tx_power_dbm + s.antenna_gain_dbi + d.antenna_gain_dbi
+            - path_loss_db(
+                distance,
+                channel.centre_mhz(),
+                self.config.path_loss_exponent,
+            )
+            - self.walls_db(s.position, d.position)
+    }
+
+    /// Power of an interferer in the receiver band during the frame, mW;
+    /// 0 if it is off during the whole frame.
+    fn interferer_mw(
+        &self,
+        x: &Interferer,
+        dst: usize,
+        frame: &Frame,
+        centre: f64,
+        width: f64,
+    ) -> f64 {
+        let Some(d) = self.config.nodes.get(dst) else {
+            return 0.0;
+        };
+        let (freq, fraction) = match &x.kind {
+            InterfererKind::Router {
+                channel,
+                duty,
+                period_ps,
+            } => {
+                let on = duty_on_ps(*duty, *period_ps);
+                if !active(frame.start, frame.end, *period_ps, on) {
+                    return 0.0;
+                }
+                let fraction =
+                    band_fraction(channel.centre_mhz(), channel.bandwidth_mhz(), centre, width);
+                (channel.centre_mhz(), fraction)
+            }
+            InterfererKind::Microwave {
+                mains_hz,
+                sweep_mhz,
+            } => {
+                let Some(freq) =
+                    microwave_hit(frame.start, frame.end, *mains_hz, *sweep_mhz, centre, width)
+                else {
+                    return 0.0;
+                };
+                (freq, 1.0)
+            }
+        };
+        if fraction <= 0.0 {
+            return 0.0;
+        }
+        let distance = distance_m(x.position, d.position);
+        let dbm = x.power_dbm + d.antenna_gain_dbi
+            - path_loss_db(distance, freq, self.config.path_loss_exponent)
+            - self.walls_db(x.position, d.position);
+        dbm_to_mw(dbm) * fraction
+    }
+}
+
+fn duty_on_ps(duty: f64, period_ps: u64) -> u64 {
+    // Rounded to whole ps; duty is 0..=1, so the result is 0..=period.
+    let on = (duty * period_ps as f64).round();
+    if on <= 0.0 {
+        0
+    } else if on >= period_ps as f64 {
+        period_ps
+    } else {
+        on as u64
+    }
+}
+
+/// Whether `[start, end)` meets an on time `[k P, k P + on)`.
+fn active(start: u64, end: u64, period: u64, on: u64) -> bool {
+    if on == 0 || period == 0 {
+        return false;
+    }
+    if on >= period || end - start >= period {
+        return true;
+    }
+    let k = start / period;
+    [k, k + 1].iter().any(|&k| {
+        let a = u128::from(k) * u128::from(period);
+        a.max(u128::from(start)) < (a + u128::from(on)).min(u128::from(end))
+    })
+}
+
+/// Frequency of the microwave carrier while it is in the band
+/// `centre +- width / 2` during `[start, end)`; `None` if it never is.
+fn microwave_hit(
+    start: u64,
+    end: u64,
+    mains_hz: u64,
+    (lo, hi): (f64, f64),
+    centre: f64,
+    width: f64,
+) -> Option<f64> {
+    let (band_lo, band_hi) = (centre - width / 2.0, centre + width / 2.0);
+    let period = 1_000_000_000_000u64.checked_div(mains_hz)?;
+    let on = period / 2;
+    let sweep = |tau: u64| lo + (hi - lo) * (tau as f64) / (on as f64);
+    let overlap = |a: f64, b: f64| {
+        let (f_lo, f_hi) = (a.min(b).max(band_lo), a.max(b).min(band_hi));
+        (f_lo <= f_hi).then_some(f_lo)
+    };
+    if on == 0 {
+        return None;
+    }
+    if end - start >= period {
+        return overlap(lo, hi);
+    }
+    let k = start / period;
+    [k, k + 1].iter().find_map(|&k| {
+        let base = u128::from(k) * u128::from(period);
+        let a = base.max(u128::from(start));
+        let b = (base + u128::from(on)).min(u128::from(end));
+        if a >= b {
+            return None;
+        }
+        let tau_a = u64::try_from(a - base).ok()?;
+        let tau_b = u64::try_from(b - base).ok()?;
+        overlap(sweep(tau_a), sweep(tau_b))
+    })
+}
+
+/// Uniform in [0, 1), from seed, frame and receiver only: the same run
+/// gives the same losses, whatever the call order (SplitMix64).
+fn unit_random(seed: u64, seq: u64, dst: usize) -> f64 {
+    let mut x = seed
+        ^ seq.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (dst as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
+    for _ in 0..2 {
+        x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = x;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        x = z ^ (z >> 31);
+    }
+    (x >> 11) as f64 / (1u64 << 53) as f64
+}
+
+fn json_string(text: &str) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if u32::from(c) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
