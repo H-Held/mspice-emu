@@ -154,3 +154,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   run also when the old firmware ran from the flash before; the cache's
   flash mirror is refreshed so QEMU drops the old translated code (patch
   `0009`; before: panic loop, `EMU010`) (emu#039). (Z)
+- ESP32: a write to the missing GPIO24, GPIO28 to GPIO31 (`GPIO_OUT`,
+  `GPIO_ENABLE`, W1TS/W1TC) no longer ends the session; only real pins
+  report (QEMU patch 0011, example `missing_pins`, emu#044). (Z)

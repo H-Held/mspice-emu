@@ -16,7 +16,6 @@ counts.
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
 | 028 | [Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR](028-power-state-events/rd.md) | in-progress | hard | DennisPockrandt | dev | none |
 | 043 | [ESP32 (classic) in the prebuilt package: ROM lookup like ESP32-S3](043-esp32-rom-in-package/rd.md) | blocked | medium | none | dev | 018 (package on `dev`) |
-| 044 | [ESP32: a write to a GPIO the chip does not have ends the session](044-esp32-missing-pin-write/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
 
 ## Releases
 

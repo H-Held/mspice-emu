@@ -57,6 +57,8 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     it translated from the page's old content. Without it the firmware
     booted after an `upload` ran the old firmware's code in the same run
     (panic loop, `EMU010`).
+  - `0011`: the pin mask of `0007` for the ESP32 (emu#044): the missing
+    GPIO24, GPIO28 to GPIO31 are never reported.
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/mspice_emu.h`

@@ -716,3 +716,9 @@ mod bank1;
 #[cfg(target_os = "linux")]
 #[path = "esp32/route.rs"]
 mod route;
+
+// emu#044: writes to GPIOs the ESP32 does not have (`speed_medium` tests, CI
+// job `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/missing_pins.rs"]
+mod missing_pins;

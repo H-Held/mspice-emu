@@ -146,7 +146,7 @@ Same QEMU and scripts as `esp32s3`; `scripts/fetch-esp32.sh` also runs
 `downloads/esp32/rom/`; never committed or shipped).
 
 ```sh
-sh scripts/build-examples-esp32.sh   # also blink, ledc, uart_echo, idle into downloads/examples/esp32/
+sh scripts/build-examples-esp32.sh   # also blink, ledc, uart_echo, idle, missing_pins into downloads/examples/esp32/
 cargo run --release --locked -p mspice-emu -- serve --target esp32 \
     --firmware downloads/examples/esp32/blink.bin --encoding json
 ```
@@ -157,7 +157,8 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32 \
 - Pins `GPIO0`-`GPIO23`, `GPIO25`-`GPIO27`, `GPIO32`-`GPIO39` (ESP-IDF's
   valid GPIOs); modes `out` on all but `GPIO34`-`GPIO39` (input-only: `out`
   there is `P0010` `invalid value for 'pin' in 'pinmap': GPIO34 is
-  input-only on esp32`), `in` on the UART RX pins.
+  input-only on esp32`), `in` on the UART RX pins. A write to the missing
+  `GPIO24`, `GPIO28`-`GPIO31` is never reported (emu#044).
 - Capabilities `pwm` (LEDC: high speed `ledc_hs0`-`ledc_hs7`, low speed
   `ledc_ls0`-`ledc_ls7`) and `uart` (UART0: TX `GPIO1`, RX `GPIO3`; UART1:
   TX `GPIO10`, RX `GPIO9`; UART2: TX `GPIO17`, RX `GPIO16`; bit time from

@@ -22,7 +22,9 @@ into `downloads/rtl-cache/`.
 GPIO matrix, UART0 TX on GPIO5, an echo with commands that move the pins.
 
 `esp32/` (emu#021): ESP-IDF blink (GPIO2 and GPIO33), ledc (high and low
-speed channel), uart_echo and idle for the ESP32 (classic), settings in
+speed channel), uart_echo, idle and missing_pins (emu#044: writes to the
+missing GPIO24, GPIO28 to GPIO31, then GPIO4 toggles) for the ESP32
+(classic), settings in
 `esp32/sdkconfig.defaults`. Built by `scripts/build-examples-esp32.sh`
 (with `esp32s3/`) into `downloads/examples/esp32/`.
 

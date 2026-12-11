@@ -6,7 +6,7 @@
 #
 # Builds the ESP-IDF projects of examples/esp32s3/ (blink, ledc, uart_echo,
 # idle, panic, gpio_bank1, uart_route, mem) and examples/esp32/ (blink, ledc,
-# uart_echo, idle; emu#021; mem, emu#022)
+# uart_echo, idle; emu#021; mem, emu#022; missing_pins, emu#044)
 # with the fetched ESP-IDF v6.1.1 and xtensa-esp-elf into
 #   downloads/examples/esp32s3/<name>.bin   (4 MB flash image for QEMU)
 #   downloads/examples/esp32/<name>.bin
@@ -75,4 +75,4 @@ build() {
     printf 'build-examples-esp32: downloads/examples/%s/{%s}.bin\n' "$chip" "$(echo "$@" | tr ' ' ',')"
 }
 build esp32s3 blink ledc uart_echo idle panic gpio_bank1 uart_route mem
-build esp32 blink ledc uart_echo idle mem
+build esp32 blink ledc uart_echo idle mem missing_pins
