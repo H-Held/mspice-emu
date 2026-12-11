@@ -68,7 +68,7 @@ cargo run --release --locked -p mspice-emu -- serve --target atmega328p \
 ```sh
 sh scripts/fetch-esp32.sh            # QEMU esp-develop-9.2.2-20261109 source, ESP-IDF v6.1.1,
                                      # xtensa-esp-elf; builds QEMU with qemu/patches (about 3 min)
-sh scripts/build-examples-esp32.sh   # blink, ledc, uart_echo, idle, panic, gpio_bank1 into downloads/examples/esp32s3/
+sh scripts/build-examples-esp32.sh   # blink, ledc, uart_echo, idle, panic, gpio_bank1, uart_route into downloads/examples/esp32s3/
 cargo run --release --locked -p mspice-emu -- serve --target esp32s3 \
     --firmware downloads/examples/esp32s3/blink.bin --encoding json
 ```
@@ -85,10 +85,17 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32s3 \
   `GPIO_ENABLE1` (emu#038); a write to the missing `GPIO22`-`GPIO25` is
   never reported.
 - Capabilities `pwm` (LEDC, 8 channels: `ledc0`-`ledc7`; without agreed
-  `pwm` the endpoint sends the PWM as `edge` events) and `uart` (UART0: TX
-  `GPIO43`, RX `GPIO44`; UART1: TX `GPIO17`, RX `GPIO18`; `baud` is
-  `1e12 / bit time` rounded, bit time from the clock divider: 115201 for
-  115200 at APB 80 MHz).
+  `pwm` the endpoint sends the PWM as `edge` events) and `uart` (default
+  pins UART0: TX `GPIO43`, RX `GPIO44`; UART1: TX `GPIO17`, RX `GPIO18`;
+  `baud` is `1e12 / bit time` rounded, bit time from the clock divider:
+  115201 for 115200 at APB 80 MHz).
+- UART pins follow the GPIO matrix (emu#040): a `uart` output carries every
+  pin whose `GPIO_FUNCn_OUT_SEL_CFG` routes the UART's TXD (output enabled),
+  else the default TX pin; a `uart` input on a pin (mapped `in`) reaches the
+  UART whose RXD `GPIO_FUNCn_IN_SEL_CFG` takes from that pin at the byte's
+  time, else the UART with that default RX pin. A rerouting applies from the
+  next byte. A byte on a pin no UART listens on is dropped: `EMU013` once
+  per pin. UART2 is not routed.
 - Not modelled: RMT, MCPWM, PCNT, ADC, Wi-Fi, Bluetooth (EMU-01 to EMU-04).
   A write to RMT gives `EMU017` once per register.
 - A guest reset (panic, watchdog, `esp_restart`) ends QEMU (`-no-reboot`):
@@ -238,7 +245,7 @@ cargo run --release --locked -p mspice-emu -- serve --target rtl_verilator \
 | `EMU010` | Emulator program exited before the handshake or during the run | 1 |
 | `EMU011` | Firmware missing, not a valid AVR image, or for another chip | 1 |
 | `EMU012` | ADC channel without mapped node, every target (run stops, connection closed without `bye`) | 1 |
-| `EMU013` | Warning: UART byte dropped, receiver disabled | - |
+| `EMU013` | Warning: UART byte dropped, receiver disabled; or bytes on a pin no UART listens on (esp32s3, once per pin) | - |
 | `EMU014` | Warning: firmware changed an unmapped pin (once per pin) | - |
 | `EMU015` | Emulator program reported an internal error | 1 |
 | `EMU016` | Device model of another hook ABI version (QEMU patches) | 1 |

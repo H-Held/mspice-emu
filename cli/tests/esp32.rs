@@ -706,3 +706,9 @@ mod upload;
 #[cfg(target_os = "linux")]
 #[path = "esp32/bank1.rs"]
 mod bank1;
+
+// emu#040: UART pins through the GPIO matrix (`speed_medium` tests, CI job
+// `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/route.rs"]
+mod route;
