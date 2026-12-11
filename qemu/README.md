@@ -1,7 +1,7 @@
 # qemu
 
-Device hooks and patches for the Espressif QEMU fork (ESP32-S3), stage E2,
-emu#006. QEMU itself is not in this repository and not a submodule:
+Device hooks and patches for the Espressif QEMU fork (ESP32-S3, stage E2,
+emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submodule:
 `scripts/fetch-esp32.sh` downloads the pinned source release and
 `scripts/build-qemu.sh` builds it with the files here into
 `downloads/esp32/qemu/`.
@@ -15,6 +15,11 @@ emu#006. QEMU itself is not in this repository and not a submodule:
     `-icount`.
   - `esp32s3_ledc.c`/`.h`: LEDC model (8 channels, 4 timers) that reports
     PWM through the GPIO matrix.
+  - `mspice_esp32_ledc.c`/`.h`: ESP32 LEDC model (high and low speed, 8
+    channels and 4 timers each), same way; replaces `misc.esp32.ledc` in
+    the `esp32` machine (emu#021).
+  - `mspice_esp32_uart.c`/`.h`: ESP32 UART subclass with the hooks (TX bit
+    time from `UART_CLKDIV` and the APB or REF_TICK clock, RX) (emu#021).
 - `patches/` (applied in order with `patch -p1`):
   - `0001`: hooks in GPIO (edges, output matrix), UART (TX bit time, RX,
     receiver off), unimplemented devices (`EMU017`), machine (LEDC), build
@@ -23,6 +28,11 @@ emu#006. QEMU itself is not in this repository and not a submodule:
   - `0003`: RMT unimplemented device above the catch-all I/O region.
   - `0004`: fixed turns of the two cores under `-icount` (events do not
     depend on the `advance` step size).
+  - `0005`: `esp32` machine (emu#021): ESP32 GPIO offsets, pins 32 to 39
+    (`GPIO_OUT1`, `GPIO_ENABLE1`, `GPIO_IN1`), IO_MUX registers mapped by
+    pin, the two hooks above, APB clock to the UART.
+- ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
+  (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/mspice_emu.h`
   (`MSPICE_EMU_ABI` 1).
 
