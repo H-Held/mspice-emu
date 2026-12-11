@@ -54,3 +54,5 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 - `scripts/fetch.sh`: a destination ending in `/` gives `FETCH003` as in
   `fetch.ps1` (emu#013). (Z)
+- simavr bridge: the ELF device name is read only inside its section; no NUL
+  gives `EMU011` (emu#014). (Z)

@@ -1,10 +1,10 @@
 # 014 - simavr bridge reads the ELF device name only inside its section
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (bounded copy, test firmware)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 011)
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/014-simavr-deviceinfo-bound
 - Merge into: dev

@@ -357,12 +357,14 @@ static void adc_trigger(struct avr_irq_t *irq, uint32_t value, void *param)
 
 // Device name of an avr-gcc ELF from the note `.note.gnu.avr.deviceinfo`.
 // Empty when the note is missing.
-static void elf_device(const char *path, char *name, size_t size)
+// Returns 0, or -1 if the device name runs to the section end without NUL.
+static int elf_device(const char *path, char *name, size_t size)
 {
+	int bad = 0;
 	name[0] = 0;
 	int fd = open(path, O_RDONLY);
 	if (fd < 0)
-		return;
+		return 0;
 	elf_version(EV_CURRENT);
 	Elf *elf = elf_begin(fd, ELF_C_READ, NULL);
 	size_t shstrndx;
@@ -389,9 +391,16 @@ static void elf_device(const char *path, char *name, size_t size)
 				break;
 			uint32_t offset;
 			memcpy(&offset, b + desc + 28, 4);
-			size_t strings = desc + 32;
-			if (strings + offset < data->d_size) {
-				snprintf(name, size, "%s", (const char *)b + strings + offset);
+			size_t start = desc + 32 + (size_t)offset;
+			if (start < data->d_size) {
+				// Bounded by the section end: no read past d_buf.
+				const char *text = (const char *)b + start;
+				const char *end = memchr(text, 0, data->d_size - start);
+				if (!end) {
+					bad = -1;
+					break;
+				}
+				snprintf(name, size, "%.*s", (int)(end - text), text);
 				for (char *c = name; *c; c++)
 					*c = (char)tolower((unsigned char)*c);
 			}
@@ -401,6 +410,7 @@ static void elf_device(const char *path, char *name, size_t size)
 	if (elf)
 		elf_end(elf);
 	close(fd);
+	return bad;
 }
 
 static void not_valid(void)
@@ -418,7 +428,8 @@ static void load_firmware(void)
 	fclose(f);
 	if (got == 4 && !memcmp(magic, "\x7f" "ELF", 4)) {
 		char device[64];
-		elf_device(firmware_path, device, sizeof device);
+		if (elf_device(firmware_path, device, sizeof device))
+			not_valid();
 		if (device[0] && strcmp(device, MCU))
 			fatal("EMU011", "firmware '%s' is not for " MCU, firmware_path);
 		elf_firmware_t fw;

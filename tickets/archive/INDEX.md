@@ -12,3 +12,4 @@
 | 008 | E7 FPGA / RTL target with Verilator | done | 2026-12-09 | dev | [008](008-fpga-rtl/SUMMARY.md) |
 | 011 | Cleanup after 001 to 005 | done | 2026-12-08 | dev | [011](011-cleanup/SUMMARY.md) |
 | 013 | fetch.sh rejects a destination that ends in a slash | done | 2026-12-11 | dev | [013](013-fetch-trailing-slash/SUMMARY.md) |
+| 014 | simavr bridge reads the ELF device name only inside its section | done | 2026-12-11 | dev | [014](014-simavr-deviceinfo-bound/SUMMARY.md) |

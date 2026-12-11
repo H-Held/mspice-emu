@@ -536,6 +536,70 @@ mod speed_medium {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// Byte range of the ELF32 section `name` in `elf` (little endian).
+    fn elf32_section(elf: &[u8], name: &str) -> Option<std::ops::Range<usize>> {
+        let u16_at = |o: usize| usize::from(u16::from_le_bytes([elf[o], elf[o + 1]]));
+        let u32_at = |o: usize| u32::from_le_bytes(elf[o..o + 4].try_into().unwrap()) as usize;
+        let (shoff, shentsize, shnum, shstrndx) =
+            (u32_at(0x20), u16_at(0x2e), u16_at(0x30), u16_at(0x32));
+        let header = |i: usize| shoff + i * shentsize;
+        let names = u32_at(header(shstrndx) + 16);
+        (0..shnum).find_map(|i| {
+            let h = header(i);
+            let start = names + u32_at(h);
+            let end = start + elf[start..].iter().position(|&b| b == 0)?;
+            (&elf[start..end] == name.as_bytes()).then(|| {
+                let offset = u32_at(h + 16);
+                offset..offset + u32_at(h + 20)
+            })
+        })
+    }
+
+    #[test]
+    fn elf_device_name_without_nul_is_emu011() {
+        // emu#014: device name in `.note.gnu.avr.deviceinfo` runs to the
+        // section end without NUL: bad firmware, no read past the section.
+        let dir = std::env::temp_dir().join(format!("mspice-emu-nonul-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let elf = dir.join("blink.elf");
+        let built = Command::new(root().join("downloads/avr/avr-gcc-15.2.0-x64-linux/bin/avr-gcc"))
+            .args(["-mmcu=atmega328p", "-Os", "-o"])
+            .arg(&elf)
+            .arg(root().join("examples/avr/blink.c"))
+            .status();
+        assert!(
+            built.unwrap().success(),
+            "atmega328p fixture does not build"
+        );
+        let mut bytes = std::fs::read(&elf).unwrap();
+        let section = elf32_section(&bytes, ".note.gnu.avr.deviceinfo").expect("deviceinfo");
+        let name = section.start
+            + bytes[section.clone()]
+                .windows(10)
+                .position(|w| w == b"atmega328p")
+                .expect("device name");
+        bytes[name..section.end].fill(b'x');
+        let bad = dir.join("no_nul.elf");
+        std::fs::write(&bad, &bytes).unwrap();
+        let path = bad.display().to_string();
+        let child = spawn_in(
+            &root(),
+            &["serve", "--target", "atmega328p", "--firmware", &path],
+        );
+        let (code, stdout, stderr) = finish(child);
+        assert_eq!((code, stdout.as_str()), (Some(1), ""));
+        assert_eq!(
+            stderr,
+            format!("error EMU011: firmware '{path}' not found or not a valid AVR image\n")
+        );
+        // The unchanged ELF still runs: same events as the HEX file.
+        assert_eq!(
+            event_list(&elf.display().to_string(), &[("PB1", "out")], 1_100 * MS),
+            event_list(&firmware("blink.hex"), &[("PB1", "out")], 1_100 * MS)
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn two_runs_give_identical_event_lists() {
         // C13
