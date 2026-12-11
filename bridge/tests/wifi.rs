@@ -1217,3 +1217,38 @@ fn radio_start_options_are_checked_before_qemu_starts() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn docs_and_example_configs_parse() {
+    // docs/wifi.md: the `[[radio.ap]]` block; the example's cosim.toml.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let docs = std::fs::read_to_string(root.join("docs/wifi.md")).unwrap();
+    let block = docs
+        .split("```toml\n")
+        .nth(1)
+        .and_then(|rest| rest.split("```").next())
+        .unwrap();
+    let aps = AccessPoint::parse(block).unwrap();
+    assert_eq!(aps.len(), 1);
+    assert_eq!(
+        (aps[0].id.as_str(), aps[0].ssid.as_str(), aps[0].address),
+        ("ap1", "mspice-lab", [192, 168, 4, 1])
+    );
+    let example =
+        std::fs::read_to_string(root.join("examples/esp32s3-wifi-http/cosim.toml")).unwrap();
+    let aps = AccessPoint::parse(&example).unwrap();
+    assert_eq!(
+        (aps[0].ssid.as_str(), aps[0].psk.as_str()),
+        ("mspice-lab", "emulated-psk")
+    );
+    let config = RadioConfig::parse(&example).unwrap().unwrap();
+    assert_eq!(config.nodes[0].id, "board");
+    // The negative: a link in docs/wifi.md that does not exist.
+    for link in docs.split("](").skip(1) {
+        let target = link.split(')').next().unwrap();
+        if !target.starts_with("http") && !target.starts_with('#') {
+            let path = root.join("docs").join(target.split('#').next().unwrap());
+            assert!(path.exists(), "docs/wifi.md: broken link {target}");
+        }
+    }
+}

@@ -69,6 +69,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   (ESP ROM bootloader protocol in simulated time, MD5 check, hard reset);
   example `examples/esp32s3-upload/`; `EMU050` to `EMU055`. Power-on boot
   mode is now `0x8` (GPIO0 pull-up), flash writes stay in the run. (Y)
+- Wi-Fi for `esp32` and `esp32s3` on the radio medium (emu#025):
+  `serve --radio <cosim.toml> [--radio-node <id>]`, simulated access points
+  `[[radio.ap]]` (open or WPA2-PSK, DHCP, ARP, ping, user-mode NAT for TCP
+  and UDP), 802.11 MAC in the bridge (scan, join, 4-way handshake, ACK and
+  retries, rate by RSSI, beacon timeout, ESP-IDF disconnect reasons);
+  `esp_wifi` shim component `examples/components/esp_wifi/` over the QEMU
+  device `mspice-wifi` (patch 0012, line `wifi <ps> <hex>`, hook ABI
+  `mspice_emu_wifi_tx`); example `examples/esp32s3-wifi-http/`;
+  `Medium::set_position`; `docs/wifi.md`; `EMU070` to `EMU072`. (Y)
 
 ### Changed
 

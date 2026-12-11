@@ -4,15 +4,17 @@ Simulated air between radio nodes (emu#024). Frame level: no PHY bits, no
 modulation. Enough for connection, loss and timing tests. Wi-Fi (emu#025),
 ESP-NOW (emu#026) and BLE (emu#027) plug into it.
 
-State: library `mspice_emu_bridge::radio` (`bridge/src/radio/`). No process,
-no CLI command and no protocol message yet; the first user (emu#025) connects
-emulators to it.
+State: library `mspice_emu_bridge::radio` (`bridge/src/radio/`). Wi-Fi of
+`esp32` and `esp32s3` uses it through `serve --radio` (emu#025,
+[wifi.md](wifi.md)); no protocol message of its own.
 
 ## Config: `[radio]` in the co-simulation file
 
 The co-simulation file is the TOML file of MSpice `--cosim` (MSpice#057).
 `RadioConfig::parse(text)` (or `RadioConfig::load(path)`) reads only `[radio]`, `[[radio.node]]`,
-`[[radio.wall]]` and `[[radio.interferer]]`. All other tables are skipped.
+`[[radio.wall]]` and `[[radio.interferer]]`. All other tables are skipped;
+`[[radio.ap]]` (simulated access points, emu#025) is read by
+`AccessPoint::parse`, see [wifi.md](wifi.md).
 `Ok(None)` if the file has none of `[radio]`, `[[radio.node]]`,
 `[[radio.wall]]`, `[[radio.interferer]]`; any one of them gives
 `Ok(Some(..))` with defaults for the rest (emu#035).
@@ -163,6 +165,8 @@ Every node has a horizon: the time up to which its emulator has run.
   the frame's channel during the whole frame: a change inside a frame
   hides it unless both the old and the new tuning include its channel
   (emu#032).
+- `set_position(node, position)` (emu#025): moves the node; applies to
+  every frame not final yet. Same limits as the config (`EMU064`).
 - `close(node)`: the node sends nothing more (horizon = largest time).
   Returns the frames it still received. Close time = its horizon before
   the call. It hears no frame that starts after the close time: no trace
