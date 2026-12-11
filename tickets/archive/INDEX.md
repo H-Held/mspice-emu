@@ -16,3 +16,4 @@
 | 015 | Endpoint keeps a sample that follows an output event | done | 2026-12-11 | dev | [015](015-sample-after-output-event/SUMMARY.md) |
 | 017 | Reply timeout also runs while a frame is partial | done | 2026-12-11 | dev | [017](017-reply-timeout-partial-frame/SUMMARY.md) |
 | 024 | Simulated 2.4 GHz radio medium between endpoints | done | 2026-12-11 | dev | [024](024-radio-medium/SUMMARY.md) |
+| 016 | Checkpoint and restore when the capability is offered | done | 2026-12-11 | dev | [016](016-checkpoint-capability-state/SUMMARY.md) |

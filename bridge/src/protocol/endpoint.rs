@@ -182,10 +182,31 @@ impl std::fmt::Debug for Endpoint {
     }
 }
 
+/// Capabilities the endpoint does not implement yet. `Endpoint::new` rejects
+/// them with `EMU029` (decision 2026-12-11-016, variant A): a clear rejection
+/// instead of a half implementation.
+pub const NOT_IMPLEMENTED: [&str; 1] = ["checkpoint"];
+
 impl Endpoint {
     /// `capabilities`: what this endpoint offers in its `hello`.
-    pub fn new(target: TargetInfo, adapter: Box<dyn Adapter>, capabilities: Vec<String>) -> Self {
-        Self {
+    ///
+    /// # Errors
+    ///
+    /// `EMU029` if `capabilities` names one of [`NOT_IMPLEMENTED`].
+    pub fn new(
+        target: TargetInfo,
+        adapter: Box<dyn Adapter>,
+        capabilities: Vec<String>,
+    ) -> Result<Self, Error> {
+        if let Some(capability) = capabilities
+            .iter()
+            .find(|cap| NOT_IMPLEMENTED.contains(&cap.as_str()))
+        {
+            return Err(Error::CapabilityNotImplemented {
+                capability: capability.clone(),
+            });
+        }
+        Ok(Self {
             target,
             adapter,
             offered: capabilities,
@@ -201,7 +222,7 @@ impl Endpoint {
             event_time: None,
             ignored: Vec::new(),
             pwm_edges: Vec::new(),
-        }
+        })
     }
 
     /// Endpoint for a target of the target list, without start options.
@@ -239,7 +260,7 @@ impl Endpoint {
                 .collect(),
         };
         let capabilities = adapter.capabilities();
-        Ok(Self::new(info, adapter, capabilities))
+        Self::new(info, adapter, capabilities)
     }
 
     pub const fn state(&self) -> State {
@@ -374,7 +395,8 @@ impl Endpoint {
                     },
                 ))
             }
-            // Checkpoint, restore: capability never offered, P0009 above.
+            // Checkpoint, restore: `Endpoint::new` never offers the capability,
+            // so P0009 above.
             other => Err(ProtocolError::unexpected(other.type_name(), self.state.as_str()).into()),
         }
     }

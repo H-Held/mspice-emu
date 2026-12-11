@@ -94,6 +94,11 @@ pub enum Error {
         code: &'static str,
         text: String,
     },
+    /// An adapter offers a capability the endpoint does not implement
+    /// (emu#016, decision 2026-12-11-016: `checkpoint`).
+    CapabilityNotImplemented {
+        capability: String,
+    },
 }
 
 impl Error {
@@ -119,6 +124,7 @@ impl Error {
             Self::RenodeVersion { .. } => "EMU020",
             Self::RtlOptions { .. } => "EMU006",
             Self::Rtl { code, .. } => code,
+            Self::CapabilityNotImplemented { .. } => "EMU029",
         }
     }
 }
@@ -188,6 +194,10 @@ impl fmt::Display for Error {
             Self::AdcUnmapped { channel } => {
                 write!(f, "ADC channel {channel} has no mapped node")
             }
+            Self::CapabilityNotImplemented { capability } => write!(
+                f,
+                "capability '{capability}' is offered but the endpoint does not implement it"
+            ),
         }
     }
 }

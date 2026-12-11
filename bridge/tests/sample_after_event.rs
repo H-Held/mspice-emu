@@ -147,7 +147,7 @@ fn endpoint(script: &[Step]) -> (Endpoint, Arc<Mutex<Seen>>) {
         ],
     };
     let capabilities = adapter.capabilities();
-    let mut endpoint = Endpoint::new(info, Box::new(adapter), capabilities);
+    let mut endpoint = Endpoint::new(info, Box::new(adapter), capabilities).unwrap();
     endpoint
         .handle(Client::engine_hello((0, 0), &["sample", "uart"]))
         .unwrap();

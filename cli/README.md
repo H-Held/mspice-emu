@@ -185,6 +185,7 @@ cargo run --release --locked -p mspice-emu -- serve --target rtl_verilator \
 | `EMU025` | RTL design build failed (first Verilator error line) | 1 |
 | `EMU026` | RTL design called `$finish` (run stops, connection closed without `bye`) | 1 |
 | `EMU027` | Client closed the connection without `bye` | 1 |
+| `EMU029` | An adapter offers a capability the endpoint does not implement (`checkpoint`; library error of `Endpoint::new`, no target offers it) | 1 |
 | `P0001` to `P0013` | Protocol error (texts: MSpice `docs/protocol/DRAFT.md`) | 1 |
 
 `EMU006` also covers listen addresses: `listen address '<addr>' is not a

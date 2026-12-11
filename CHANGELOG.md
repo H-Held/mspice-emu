@@ -66,3 +66,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   sent after them; the run goes on after the `value` (emu#015). (Z)
 - Session: `T_REPLY` also runs while a frame is partial; a reply completed
   after it gives `P0006` (DRAFT.md 3.3, emu#017). (Z)
+- Endpoint: `Endpoint::new` returns a `Result` and rejects the capability
+  `checkpoint` with `EMU029` until an adapter implements it (emu#016,
+  decision 2026-12-11-016). (Z)
