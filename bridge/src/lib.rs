@@ -26,6 +26,7 @@ pub mod transport;
 mod types;
 pub mod upload;
 mod version;
+pub mod wifi;
 
 pub use adapter::{Adapter, Stop, Stopper};
 pub use error::Error;

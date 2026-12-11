@@ -190,6 +190,21 @@ impl Medium {
         Ok(self.link_dbm(src, dst, channel))
     }
 
+    /// Moves `node` to `position` (emu#025). Applies to every frame not
+    /// final yet: call it when all horizons have passed the frames that
+    /// shall keep the old position. Position limit as in the config
+    /// (`EMU064`).
+    pub fn set_position(&mut self, node: &str, position: [f64; 3]) -> Result<(), RadioError> {
+        let index = self.index(node)?;
+        let mut moved = self.config.clone();
+        if let Some(n) = moved.nodes.get_mut(index) {
+            n.position = position;
+        }
+        moved.validate()?;
+        self.config = moved;
+        Ok(())
+    }
+
     /// Puts a frame on the air at `t_ps`. Airtime: `8 * len / rate_bps`,
     /// rounded up to whole ps. Returns the frame's `seq`.
     pub fn send(

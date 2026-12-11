@@ -789,9 +789,10 @@ fn config_errors_name_line_and_reason() {
             "[radio.node]\n",
             "radio config line 1: use [[radio.node]] (array of tables)",
         ),
+        // TC-025-1: was `[[radio.ap]]`, a known table since emu#025 R2.
         (
-            "[[radio.ap]]\n",
-            "radio config line 1: unknown table [[radio.ap]]",
+            "[[radio.sta]]\n",
+            "radio config line 1: unknown table [[radio.sta]]",
         ),
         (
             "[[radio.node]]\nposition = [0, 0, 0]\n",
