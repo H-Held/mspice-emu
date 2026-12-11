@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright 2026 The MSpice Authors
 
-use crate::{Error, Level, PinCaps, PinEvent, PwmEvent, SampleRequest, SimTime, UartEvent};
+use crate::{
+    Error, Level, PinCaps, PinEvent, PowerEvent, PwmEvent, SampleRequest, SimTime, UartEvent,
+};
 
 /// Ends a running emulator from another thread (see [`Adapter::stopper`]).
 pub type Stopper = Box<dyn Fn() + Send + Sync>;
@@ -17,6 +19,9 @@ pub enum Stop {
     Uart(UartEvent),
     /// A PWM started or changed (output event like [`Stop::Event`]).
     Pwm(PwmEvent),
+    /// The firmware changed a power state (output event like
+    /// [`Stop::Event`], sent only when the engine agreed `power`).
+    Power(PowerEvent),
     /// The firmware samples an analog input. Not an output event: the
     /// adapter waits for [`Adapter::value`], then `advance` goes on.
     Sample(SampleRequest),

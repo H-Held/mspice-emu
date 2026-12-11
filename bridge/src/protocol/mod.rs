@@ -15,5 +15,5 @@ pub use error::{Code, MAX_FRAME, ProtocolError};
 pub use frame::{Encoding, FrameBuffer, decode, encode};
 pub use message::{
     ByeReason, Hello, MAX_TIME, MESSAGE_TYPES, Message, Mode, PinInfo, PinMapping, Pinmap,
-    Polarity, Pwm, Role, StopReason, TargetInfo, Uart,
+    Polarity, Power, Pwm, Role, StopReason, TargetInfo, Uart,
 };

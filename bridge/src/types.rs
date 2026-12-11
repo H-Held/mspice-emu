@@ -62,7 +62,6 @@ pub struct UartEvent {
     pub data: Vec<u8>,
 }
 
-/// An analog-to-digital conversion that needs the node voltage.
 /// PWM on a pin from `time` on, until the next event on the pin.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PwmEvent {
@@ -78,10 +77,27 @@ pub struct PwmEvent {
     pub active_high: bool,
 }
 
+/// An analog-to-digital conversion that needs the node voltage.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SampleRequest {
     pub time: SimTime,
     pub pin: String,
+}
+
+/// The firmware changed the power state of one part of the
+/// microcontroller (protocol message `power`, emu#028).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PowerEvent {
+    /// Time of the instruction that caused the change.
+    pub time: SimTime,
+    /// Part of the microcontroller: `cpu`, `radio`, ...
+    pub domain: String,
+    /// New state of `domain`: `active`, `light_sleep`, `run`, `stop`, ...
+    pub state: String,
+    /// Clock of `domain` from `time` on, if it runs.
+    pub clock_hz: Option<u64>,
+    /// Extra data for the current lookup (`tx_power_dbm=20`).
+    pub detail: Option<String>,
 }
 
 /// What a pin can be mapped as (`modes` in the protocol `hello`).

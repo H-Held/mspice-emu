@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright 2026 The MSpice Authors
 
-//! The 13 messages of DRAFT.md section 9 and their checks without context.
+//! The 14 messages of DRAFT.md section 9 and their checks without context.
 //!
 //! Order of checks inside one message: unknown fields (wire order), missing
 //! fields, wrong types (table order), then value limits (`P0010`). Nested
@@ -138,6 +138,16 @@ pub struct Uart {
     pub data: Vec<u8>,
 }
 
+/// `power` (DRAFT.md 9.14, emu#028).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Power {
+    pub t: u64,
+    pub domain: String,
+    pub state: String,
+    pub clock_hz: Option<u64>,
+    pub detail: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ByeReason {
     Done,
@@ -191,9 +201,10 @@ pub enum Message {
         at: Option<u64>,
     },
     Bye(ByeReason),
+    Power(Power),
 }
 
-pub const MESSAGE_TYPES: [&str; 13] = [
+pub const MESSAGE_TYPES: [&str; 14] = [
     "hello",
     "pinmap",
     "advance",
@@ -207,6 +218,7 @@ pub const MESSAGE_TYPES: [&str; 13] = [
     "checkpoint",
     "restore",
     "bye",
+    "power",
 ];
 
 impl Message {
@@ -225,6 +237,7 @@ impl Message {
             Self::Checkpoint { .. } => "checkpoint",
             Self::Restore { .. } => "restore",
             Self::Bye(_) => "bye",
+            Self::Power(_) => "power",
         }
     }
 
@@ -236,6 +249,7 @@ impl Message {
             Self::Sample { .. } | Self::Value { .. } => Some("sample"),
             Self::Uart(_) => Some("uart"),
             Self::Checkpoint { .. } | Self::Restore { .. } => Some("checkpoint"),
+            Self::Power(_) => Some("power"),
             _ => None,
         }
     }
@@ -333,6 +347,7 @@ impl Message {
                 Ok(Self::Value { id, t, pin, volts })
             }
             "uart" => decode_uart(&obj),
+            "power" => decode_power(&obj),
             "checkpoint" | "restore" => {
                 // `at`: required in the reply (endpoint), not allowed in the
                 // request (engine).
@@ -496,6 +511,17 @@ impl Message {
                 map.uint("id", *id);
                 if let Some(at) = at {
                     map.uint("at", *at);
+                }
+            }
+            Self::Power(power) => {
+                map.uint("t", power.t);
+                map.text("domain", &power.domain);
+                map.text("state", &power.state);
+                if let Some(clock) = power.clock_hz {
+                    map.uint("clock_hz", clock);
+                }
+                if let Some(detail) = &power.detail {
+                    map.text("detail", detail);
                 }
             }
             Self::Bye(reason) => match reason {
@@ -1221,6 +1247,44 @@ fn decode_uart(obj: &Obj<'_>) -> Result<Message, ProtocolError> {
         baud,
         format,
         data: bytes,
+    }))
+}
+
+fn decode_power(obj: &Obj<'_>) -> Result<Message, ProtocolError> {
+    obj.keys(
+        &["t", "domain", "state", "clock_hz", "detail"],
+        &["t", "domain", "state"],
+    )?;
+    let t = obj.uint("t")?;
+    let domain = obj.text("domain")?;
+    let state = obj.text("state")?;
+    let clock_hz = obj
+        .get("clock_hz")
+        .map(|_| obj.uint("clock_hz"))
+        .transpose()?;
+    let detail = obj.get("detail").map(|_| obj.text("detail")).transpose()?;
+
+    obj.time("t", t)?;
+    for (key, text) in [("domain", &domain), ("state", &state)] {
+        if text.is_empty() {
+            return Err(obj.invalid(key, "must not be empty"));
+        }
+        if text.len() > 32 {
+            return Err(obj.invalid(key, "must be at most 32 bytes"));
+        }
+    }
+    if clock_hz == Some(0) {
+        return Err(obj.invalid("clock_hz", "must be greater than 0"));
+    }
+    if let Some(detail) = &detail {
+        obj.text_len("detail", detail, 0, 64)?;
+    }
+    Ok(Message::Power(Power {
+        t,
+        domain,
+        state,
+        clock_hz,
+        detail,
     }))
 }
 

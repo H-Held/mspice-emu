@@ -47,6 +47,8 @@ pub struct Client {
     t_acc: u64,
     out_pins: Vec<String>,
     adc_pins: Vec<String>,
+    /// Capabilities agreed in the last handshake.
+    agreed: Vec<String>,
 }
 
 impl Client {
@@ -86,6 +88,7 @@ impl Client {
             t_acc: 0,
             out_pins: Vec::new(),
             adc_pins: Vec::new(),
+            agreed: Vec::new(),
         }
     }
 
@@ -122,6 +125,12 @@ impl Client {
         panic!("unsupported address {spec}");
     }
 
+    /// No 100 ms check for messages after `stopped` (a scripted reader
+    /// that holds the following frames already).
+    pub const fn no_drain(&mut self) {
+        self.drain = false;
+    }
+
     pub const fn accepted_time(&self) -> u64 {
         self.t_acc
     }
@@ -146,7 +155,7 @@ impl Client {
                 Ok(Some(payload)) => {
                     return match decode(&payload, self.encoding, Role::Endpoint) {
                         Ok(message) => Got::Message(message),
-                        Err(error) => Got::Bad(error.text),
+                        Err(error) => Got::Bad(self.not_agreed(&payload).unwrap_or(error.text)),
                     };
                 }
                 Ok(None) => {}
@@ -176,6 +185,30 @@ impl Client {
                 Err(RecvTimeoutError::Timeout) => return Got::Timeout,
             }
         }
+    }
+
+    /// Draft order of checks (DRAFT.md 9.14): capability before fields. For
+    /// an undecodable frame whose type needs a capability that was not
+    /// agreed: the rule text.
+    fn not_agreed(&self, payload: &[u8]) -> Option<String> {
+        use mspice_emu_bridge::protocol::item::{Item, from_cbor, from_json};
+        let item = match self.encoding {
+            Encoding::Json => from_json(payload).ok()?,
+            Encoding::Cbor => from_cbor(payload).ok()?,
+        };
+        let Item::Map(map) = item else { return None };
+        let kind = map.iter().find_map(|(key, value)| match value {
+            Item::Text(text) if key == "type" => Some(text.clone()),
+            _ => None,
+        })?;
+        let capability = match kind.as_str() {
+            "pwm" | "pulses" | "sample" | "uart" | "power" => kind.as_str(),
+            "checkpoint" | "restore" => "checkpoint",
+            _ => return None,
+        };
+        (!self.agreed.iter().any(|cap| cap == capability)).then(|| {
+            format!("rule P0009: '{kind}' needs capability '{capability}', which was not agreed")
+        })
     }
 
     /// Expects `bye` `error` and then the close. Returns `(code, text)`.
@@ -219,6 +252,7 @@ impl Client {
                     hello.protocol.0 <= selected && selected <= hello.protocol.1 && selected == 0,
                     "rule: selected {selected} must be the highest common version 0"
                 );
+                self.agreed = Vec::new();
                 assert!(
                     hello
                         .targets
@@ -238,6 +272,12 @@ impl Client {
         match self.recv(STEP) {
             Got::Message(Message::Hello(hello)) => {
                 assert_eq!(hello.role, Role::Endpoint, "rule: endpoint hello role");
+                self.agreed = hello
+                    .capabilities
+                    .iter()
+                    .filter(|cap| capabilities.contains(&cap.as_str()))
+                    .cloned()
+                    .collect();
                 hello
             }
             other => panic!("expected endpoint hello, got {other:?}"),
@@ -313,6 +353,7 @@ impl Client {
         loop {
             let message = match self.recv(STEP) {
                 Got::Message(message) => message,
+                Got::Bad(rule) if rule.starts_with("rule ") => return Err(rule),
                 other => return Err(format!("rule: no 'stopped' after 'advance', got {other:?}")),
             };
             match &message {
@@ -366,6 +407,41 @@ impl Client {
                     {
                         return Err(format!(
                             "rule: early stop: '{kind}' at {t} ps after first event time {t_e} ps"
+                        ));
+                    }
+                    first.get_or_insert(*t);
+                    last = *t;
+                    events.push(message);
+                }
+                Message::Power(mspice_emu_bridge::protocol::Power { t, .. }) => {
+                    // DRAFT.md 9.14: an output event without a pin.
+                    if !self.agreed.iter().any(|cap| cap == "power") {
+                        return Err(
+                            "rule P0009: 'power' needs capability 'power', which was not agreed"
+                                .to_string(),
+                        );
+                    }
+                    if *t < self.t_acc {
+                        return Err(format!(
+                            "rule P0003: 'power' at {t} ps before t_acc {} ps",
+                            self.t_acc
+                        ));
+                    }
+                    if *t > until {
+                        return Err(format!(
+                            "rule P0007: 'power' at {t} ps after until {until} ps"
+                        ));
+                    }
+                    if *t < last {
+                        return Err(format!(
+                            "rule: 'power' at {t} ps before previous event {last} ps"
+                        ));
+                    }
+                    if let Some(t_e) = first
+                        && *t > t_e
+                    {
+                        return Err(format!(
+                            "rule: early stop: 'power' at {t} ps after first event time {t_e} ps"
                         ));
                     }
                     first.get_or_insert(*t);

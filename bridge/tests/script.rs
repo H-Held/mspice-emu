@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright 2026 The MSpice Authors
 
-use mspice_emu_bridge::{Level, PinEvent, Script, SimTime};
+use mspice_emu_bridge::{Level, PinEvent, PowerEvent, Script, SimTime};
 
 fn event(ps: u64, pin: &str, level: Level) -> PinEvent {
     PinEvent {
@@ -67,6 +67,83 @@ fn rejects_invalid_scripts_with_line_and_reason() {
     ];
     for (text, line, reason) in cases {
         let error = Script::parse(text).expect_err(text);
+        assert_eq!(error.code(), "EMU005", "{text}");
+        assert_eq!(
+            error.to_string(),
+            format!("invalid script, line {line}: {reason}"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn accepts_power_statements() {
+    // emu#028: power changes with optional clock and detail.
+    let script = Script::parse(
+        "pin LED\npower 0 cpu active clock_hz=16000000\nat 5 LED high\n\
+         power 5 radio tx detail=tx_power_dbm=20 clock_hz=1\npower 9 cpu idle\n",
+    )
+    .unwrap();
+    let powers: Vec<_> = script.powers().cloned().collect();
+    let power = |ps, domain: &str, state: &str, clock_hz, detail: Option<&str>| PowerEvent {
+        time: SimTime::from_ps(ps),
+        domain: domain.to_string(),
+        state: state.to_string(),
+        clock_hz,
+        detail: detail.map(str::to_string),
+    };
+    assert_eq!(
+        powers,
+        [
+            power(0, "cpu", "active", Some(16_000_000), None),
+            power(5, "radio", "tx", Some(1), Some("tx_power_dbm=20")),
+            power(9, "cpu", "idle", None, None),
+        ]
+    );
+    assert_eq!(script.events(), [event(5, "LED", Level::High)]);
+}
+
+#[test]
+fn rejects_invalid_power_statements() {
+    let usage = "expected 'power <time in ps> <domain> <state> [clock_hz=<n>] [detail=<text>]'";
+    let cases = [
+        ("power 5 cpu", usage.to_string()),
+        ("power 5 cpu a clock_hz=1 detail=x y", usage.to_string()),
+        ("power x cpu a", "invalid time 'x'".to_string()),
+        ("power 5 cpu a clock_hz=0", "invalid clock '0'".to_string()),
+        (
+            "power 5 cpu a clock_hz=-1",
+            "invalid clock '-1'".to_string(),
+        ),
+        ("power 5 cpu a fast", "invalid option 'fast'".to_string()),
+        (
+            "power 5 cpu a clock_hz=1 clock_hz=2",
+            "invalid option 'clock_hz=2'".to_string(),
+        ),
+        (
+            &format!("power 5 cpu a detail={}", "d".repeat(65)),
+            format!("invalid option 'detail={}'", "d".repeat(65)),
+        ),
+        (
+            &format!("power 5 {} a", "a".repeat(33)),
+            format!("domain '{}' is longer than 32 bytes", "a".repeat(33)),
+        ),
+        (
+            &format!("power 5 cpu {}", "s".repeat(33)),
+            format!("state '{}' is longer than 32 bytes", "s".repeat(33)),
+        ),
+        (
+            "pin A\nat 5 A high\npower 4 cpu idle",
+            "time goes backwards: 4 ps after 5 ps".to_string(),
+        ),
+        (
+            "pin A\npower 5 cpu idle\nat 4 A high",
+            "time goes backwards: 4 ps after 5 ps".to_string(),
+        ),
+    ];
+    for (text, reason) in cases {
+        let error = Script::parse(text).expect_err(text);
+        let line = text.lines().count();
         assert_eq!(error.code(), "EMU005", "{text}");
         assert_eq!(
             error.to_string(),

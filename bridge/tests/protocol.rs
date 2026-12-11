@@ -76,6 +76,11 @@ const EXAMPLES: &[(Role, &str)] = &[
         P,
         r#"{"type": "bye", "reason": "error", "code": "P0002", "text": "unknown pin 'PB9' for target 'scripted'"}"#,
     ),
+    // 9.14 (emu#028).
+    (
+        P,
+        r#"{"type": "power", "t": 1000, "domain": "cpu", "state": "light_sleep", "clock_hz": 80000000}"#,
+    ),
     // 10.1: every complete valid line.
     (
         E,
@@ -189,7 +194,8 @@ fn roundtrip_all_messages_and_draft_examples() {
     for name in MESSAGE_TYPES {
         assert!(seen.contains(&name), "no example for '{name}'");
     }
-    assert_eq!(MESSAGE_TYPES.len(), 13);
+    // Test-Change TC-028-1: 13 -> 14, `power` added by MSpice#097 (emu#028).
+    assert_eq!(MESSAGE_TYPES.len(), 14);
 }
 
 #[test]
@@ -652,7 +658,8 @@ fn demo_sequence_early_stops_and_horizon() {
         let mut client = Client::connect(&spec, encoding);
         let hello = client.hello();
         assert_eq!(hello.software.0, "mspice-emu");
-        assert_eq!(hello.capabilities, Vec::<String>::new());
+        // Test-Change TC-028-1: the scripted target offers `power` (emu#028 R1).
+        assert_eq!(hello.capabilities, ["power"]);
         client.pinmap("scripted", &["LED", "TX"]);
         assert_eq!(
             client.advance(3_000_000).unwrap(),

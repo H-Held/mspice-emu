@@ -10,6 +10,8 @@ pub struct ScriptedMcu {
     now: SimTime,
     /// Number of events already reported.
     reported: usize,
+    /// Number of power changes already reported.
+    powered: usize,
 }
 
 impl ScriptedMcu {
@@ -18,6 +20,7 @@ impl ScriptedMcu {
             script,
             now: SimTime::default(),
             reported: 0,
+            powered: 0,
         }
     }
 }
@@ -44,12 +47,30 @@ impl Adapter for ScriptedMcu {
             .map_or(Level::Low, |event| event.level))
     }
 
+    fn capabilities(&self) -> Vec<String> {
+        vec!["power".to_string()]
+    }
+
     fn advance(&mut self, until: SimTime) -> Result<Stop, Error> {
         if until < self.now {
             return Err(Error::TimeBackwards {
                 requested: until,
                 now: self.now,
             });
+        }
+        // A power change comes first if it stands before the next pin event.
+        if let Some((before, power)) = self.script.power(self.powered)
+            && power.time <= until
+            && (before <= self.reported
+                || self
+                    .script
+                    .events()
+                    .get(self.reported)
+                    .is_none_or(|event| power.time < event.time))
+        {
+            self.now = power.time;
+            self.powered += 1;
+            return Ok(Stop::Power(power.clone()));
         }
         match self.script.events().get(self.reported) {
             Some(event) if event.time <= until => {

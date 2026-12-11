@@ -6,11 +6,13 @@
 
 use super::error::ProtocolError;
 use super::message::{
-    ByeReason, Hello, Message, Mode, PinInfo, Polarity, Pwm, Role, StopReason, TargetInfo, Uart,
+    ByeReason, Hello, Message, Mode, PinInfo, Polarity, Power, Pwm, Role, StopReason, TargetInfo,
+    Uart,
 };
 use crate::version::{EMU_VERSION, PROTOCOL_MAX, PROTOCOL_MIN};
 use crate::{
-    Adapter, Error, Level, PwmEvent, SampleRequest, SimTime, StartOptions, Stop, UartEvent,
+    Adapter, Error, Level, PowerEvent, PwmEvent, SampleRequest, SimTime, StartOptions, Stop,
+    UartEvent,
 };
 
 /// Default reply timeout `T_REPLY` in ms when the engine `hello` sets none.
@@ -170,6 +172,9 @@ pub struct Endpoint {
     ignored: Vec<String>,
     /// Running PWMs sent as edges (no agreed `pwm`).
     pwm_edges: Vec<PwmEdges>,
+    /// `power` changes after the horizon they were reported in (emu#028
+    /// R4), sorted by time: sent in a later horizon with `t` unchanged.
+    held_power: Vec<PowerEvent>,
 }
 
 impl std::fmt::Debug for Endpoint {
@@ -222,6 +227,7 @@ impl Endpoint {
             event_time: None,
             ignored: Vec::new(),
             pwm_edges: Vec::new(),
+            held_power: Vec::new(),
         })
     }
 
@@ -524,11 +530,18 @@ impl Endpoint {
             t_e.as_ps()
         } else {
             loop {
-                // The adapter must not run past the next PWM edge it does not see.
-                let synthetic = self.pwm_edges.iter().map(|pwm| pwm.next).min();
+                // The adapter must not run past the next PWM edge or held
+                // power change it does not see.
+                let synthetic = self
+                    .pwm_edges
+                    .iter()
+                    .map(|pwm| pwm.next)
+                    .chain(self.held_power.first().map(|power| power.time.as_ps()))
+                    .min();
                 let limit = synthetic.map_or(until, |t| t.min(until));
                 let first = match self.adapter.advance(SimTime::from_ps(limit))? {
                     Stop::Reached(_) if synthetic == Some(limit) => {
+                        events.extend(self.held_power_at(limit));
                         events.extend(self.pwm_edges_at(limit));
                         break limit;
                     }
@@ -542,6 +555,8 @@ impl Endpoint {
                     // Pin not mapped as `out`: not reported, no early stop.
                     continue;
                 };
+                // Held changes at `t_e` were reported first (emu#028).
+                events.extend(self.held_power_at(t_e.as_ps()));
                 events.push(message);
                 if let Some(sample) = self.rest_at(t_e, &mut events)? {
                     // Events first, then the sample of the same time (R2).
@@ -597,7 +612,7 @@ impl Endpoint {
                     self.event_time = Some(t_e);
                     return Ok(Some(self.open_sample(request)));
                 }
-                next @ (Stop::Event(_) | Stop::Uart(_) | Stop::Pwm(_)) => {
+                next @ (Stop::Event(_) | Stop::Uart(_) | Stop::Pwm(_) | Stop::Power(_)) => {
                     if let Some((_, message)) = self.output(next) {
                         events.push(message);
                     }
@@ -605,6 +620,35 @@ impl Endpoint {
                 _ => return Ok(None),
             }
         }
+    }
+
+    /// `power` messages of the held changes at `t`.
+    fn held_power_at(&mut self, t: u64) -> Vec<Message> {
+        let count = self
+            .held_power
+            .iter()
+            .take_while(|power| power.time.as_ps() == t)
+            .count();
+        self.held_power.drain(..count).map(power).collect()
+    }
+
+    /// A `power` change from the adapter: `None` when the engine did not
+    /// agree `power` (dropped, no early stop) or when it lies after the
+    /// granted horizon (held for a later horizon, `t` unchanged).
+    fn power_output(&mut self, event: PowerEvent) -> Option<(SimTime, Message)> {
+        if !self.agreed.iter().any(|cap| cap == "power") {
+            return None;
+        }
+        if self.until.is_some_and(|until| event.time.as_ps() > until) {
+            let at = self
+                .held_power
+                .iter()
+                .position(|held| held.time > event.time)
+                .unwrap_or(self.held_power.len());
+            self.held_power.insert(at, event);
+            return None;
+        }
+        Some((event.time, power(event)))
     }
 
     /// `edge` messages of the PWMs sent as edges that are due at `t`.
@@ -624,6 +668,10 @@ impl Endpoint {
     /// Output event as a message, if its pin is mapped as `out`. A pin
     /// without mapping is logged once (`EMU014`).
     fn output(&mut self, stop: Stop) -> Option<(SimTime, Message)> {
+        let stop = match stop {
+            Stop::Power(event) => return self.power_output(event),
+            other => other,
+        };
         let pin = match &stop {
             Stop::Event(event) => event.pin.as_str(),
             Stop::Uart(uart) => uart.pin.as_str(),
@@ -681,6 +729,16 @@ impl Endpoint {
             _ => None,
         }
     }
+}
+
+fn power(event: PowerEvent) -> Message {
+    Message::Power(Power {
+        t: event.time.as_ps(),
+        domain: event.domain,
+        state: event.state,
+        clock_hz: event.clock_hz,
+        detail: event.detail,
+    })
 }
 
 fn edge(t: u64, pin: String, level: Level) -> Message {

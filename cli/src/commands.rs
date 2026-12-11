@@ -424,6 +424,8 @@ fn demo(id: &str, out: &mut impl Write) -> Result<(), CliError> {
                     ),
                 }));
             }
+            // The demo lists pin activity only; `serve` reports power states.
+            Stop::Power(_) => {}
             Stop::Reached(time) => return Ok(writeln!(out, "{time}  end")?),
         }
     }

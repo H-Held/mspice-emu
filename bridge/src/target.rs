@@ -139,6 +139,8 @@ at 1000000 LED high
 at 1500000 TX high
 at 2000000 LED low
 at 2000000 TX low
+power 2000000 cpu idle
+power 2500000 cpu active clock_hz=16000000
 ";
 
 // Planned targets exist on Windows and macOS only (rtl_verilator, emu#008 R8).
