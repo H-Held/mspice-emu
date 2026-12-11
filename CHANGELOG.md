@@ -55,13 +55,6 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   log-distance path loss with walls, SINR collisions and interference,
   seeded random loss, delivery by node horizon, JSON-lines trace with schema;
   `docs/radio.md`; `EMU060` to `EMU069`. (X)
-
-### Changed
-
-- Cleanup after emu#013 to 024 (emu#029): simavr bridge decodes `UCSR0C`
-  once, test helpers in the AVR and fetch tests; no behaviour change. Review
-  report `docs/reviews/2026-12-11-029-cleanup.md`, bug tickets 030 to 036.
-  (Z)
 - `esp32s3` upload simulation (emu#023): pin `EN` and strapping inputs
   (`GPIO0`, `GPIO3`, `GPIO45`, `GPIO46`; ROM download mode), QEMU patch
   0005, line command `input`; `serve --serial` (USB-UART bridge with pins
@@ -69,6 +62,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   (ESP ROM bootloader protocol in simulated time, MD5 check, hard reset);
   example `examples/esp32s3-upload/`; `EMU050` to `EMU055`. Power-on boot
   mode is now `0x8` (GPIO0 pull-up), flash writes stay in the run. (Y)
+
+### Changed
+
+- Cleanup after emu#013 to 024 (emu#029): simavr bridge decodes `UCSR0C`
+  once, test helpers in the AVR and fetch tests; no behaviour change. Review
+  report `docs/reviews/2026-12-11-029-cleanup.md`, bug tickets 030 to 036.
+  (Z)
 
 ### Fixed
 

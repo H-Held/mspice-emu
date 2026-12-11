@@ -13,7 +13,6 @@ counts.
 | 020 | ESP32-S3 demo firmware for the product example | ready | easy | none | dev | none (emu#006 done) |
 | 021 | [ESP32 (classic) target with QEMU: base, GPIO, LEDC, UART](021-esp32-target/rd.md) | in-progress | hard | DennisPockrandt | dev | none (emu#006 done) |
 | 022 | [ESP32 and ESP32-S3 memory: RAM, SRAM, PSRAM, flash sizes and usage report](022-esp32-memory-model/rd.md) | blocked | hard | - | dev | 021 |
-| 023 | [Firmware upload simulation: serial bootloader, auto-reset, flash and boot](023-esp32-upload-simulation/rd.md) | in-progress | expert | DennisPockrandt | dev | none (emu#006 done) |
 | 025 | [Wi-Fi on ESP32 and ESP32-S3: station and access point on the simulated medium](025-esp32-wifi/rd.md) | ready | expert | none | dev | 024 (done) |
 | 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
@@ -86,5 +85,5 @@ None. Closed on 2026-12-09:
 - TC-008-2 (emu#008, archived): rtl_verilator available except on Windows; `EMU002`
   checks Windows-only.
 - TC-008-3 (emu#008, archived): help names the rtl_verilator options.
-- TC-023-1 (emu#023): help names `serve --serial` and `upload`.
+- TC-023-1 (emu#023, archived): help names `serve --serial` and `upload`.
   Entries stay after archiving.
