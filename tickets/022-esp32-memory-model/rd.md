@@ -1,6 +1,6 @@
 # 022 - ESP32 and ESP32-S3 memory: RAM, SRAM, PSRAM, flash sizes and usage report
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (module variants, memory regions in QEMU, heap high-water from the running firmware)
 - Task: none
 - Requested by: Henry
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/022-esp32-memory-model
 - Merge into: dev
-- Needs: 021 (`esp32` target on `dev`)
+- Needs: none (021 merged 2026-12-11)
 - Related: 023 (upload writes flash), emu#006
 - Decision: none
 - Version impact: Y
