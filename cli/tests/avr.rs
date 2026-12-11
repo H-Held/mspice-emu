@@ -240,6 +240,51 @@ fn package_layout_is_found_from_any_directory() {
     assert!(after.ends_with(" available"), "{after}");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn list_targets_names_missing_rtl_programs() {
+    // emu#018 R9: with Verilator in the package but no perl, make or g++ in
+    // PATH, rtl_verilator is not available and the line names them; other
+    // targets keep their status.
+    let dir = std::env::temp_dir().join(format!("mspice-emu-rtltools-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let exe = package_copy(&dir);
+    let verilator = dir.join("pkg/emulators/verilator/install/bin/verilator");
+    std::fs::create_dir_all(verilator.parent().unwrap()).unwrap();
+    std::fs::write(&verilator, b"").unwrap();
+    let tools = dir.join("tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    let line = |id: &str| {
+        let output = Command::new(&exe)
+            .current_dir(&dir)
+            .env("PATH", &tools)
+            .arg("list-targets")
+            .output()
+            .unwrap();
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .find(|line| line.starts_with(id))
+            .unwrap()
+            .to_string()
+    };
+    assert!(
+        line("rtl_verilator").ends_with(" needs perl, make, g++"),
+        "{}",
+        line("rtl_verilator")
+    );
+    assert!(line("scripted").ends_with(" available"));
+    for tool in ["perl", "make", "g++"] {
+        std::fs::write(tools.join(tool), b"").unwrap();
+    }
+    assert!(
+        line("rtl_verilator").ends_with(" available"),
+        "{}",
+        line("rtl_verilator")
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 // ---------------------------------------------------------------- simavr
 
 // TC-005-2: tests that need simavr compile only on Linux (decision

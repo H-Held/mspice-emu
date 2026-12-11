@@ -141,3 +141,32 @@ fn target_ids_follow_the_draft_rule() {
     assert!(!draft_id("RTL"));
     assert!(!draft_id(""));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn rtl_names_missing_system_programs() {
+    // emu#018 R9: perl, make and g++ must be in PATH for rtl_verilator.
+    let rtl = mspice_emu_bridge::TARGETS
+        .iter()
+        .find(|target| target.id == "rtl_verilator")
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!("mspice-emu-tools-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = std::ffi::OsString::from(&dir);
+    assert_eq!(rtl.missing_tools_in(Some(&path)), ["perl", "make", "g++"]);
+    std::fs::write(dir.join("perl"), "").unwrap();
+    std::fs::write(dir.join("g++"), "").unwrap();
+    assert_eq!(rtl.missing_tools_in(Some(&path)), ["make"]);
+    std::fs::write(dir.join("make"), "").unwrap();
+    assert!(rtl.missing_tools_in(Some(&path)).is_empty());
+    assert_eq!(rtl.missing_tools_in(None), ["perl", "make", "g++"]);
+    // Other targets need no system program.
+    for target in mspice_emu_bridge::TARGETS
+        .iter()
+        .filter(|t| t.id != "rtl_verilator")
+    {
+        assert!(target.missing_tools_in(None).is_empty(), "{}", target.id);
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

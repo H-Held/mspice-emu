@@ -37,6 +37,8 @@ pub struct Target {
     pub needs: &'static [&'static str],
     /// Script that provides `needs`: `scripts/fetch-<fetch>.sh`.
     pub fetch: &'static str,
+    /// System programs the target needs in `PATH` (emu#018 R9).
+    pub tools: &'static [&'static str],
 }
 
 impl Target {
@@ -52,12 +54,46 @@ impl Target {
             .all(|file| crate::paths::resolve(file).is_file())
     }
 
-    /// Status word of `list-targets`: `available`, `not built` or `planned`.
-    pub fn status(&self) -> &'static str {
+    /// Programs of `tools` not found in the folders of `path_var` (`PATH`).
+    pub fn missing_tools_in(&self, path_var: Option<&std::ffi::OsStr>) -> Vec<&'static str> {
+        let dirs: Vec<PathBuf> = path_var
+            .map(std::env::split_paths)
+            .into_iter()
+            .flatten()
+            .collect();
+        self.tools
+            .iter()
+            .copied()
+            .filter(|tool| {
+                let name = if cfg!(windows) {
+                    format!("{tool}.exe")
+                } else {
+                    (*tool).to_string()
+                };
+                !dirs.iter().any(|dir| dir.join(&name).is_file())
+            })
+            .collect()
+    }
+
+    /// Programs of `tools` not found in `PATH`.
+    pub fn missing_tools(&self) -> Vec<&'static str> {
+        self.missing_tools_in(std::env::var_os("PATH").as_deref())
+    }
+
+    /// Status of `list-targets`: `available`, `not built`, `planned`, or
+    /// `needs <programs>` when system programs are missing (emu#018 R9).
+    pub fn status(&self) -> String {
         match (self.is_available(), self.is_built()) {
-            (false, _) => "planned",
-            (true, true) => "available",
-            (true, false) => "not built",
+            (false, _) => "planned".to_string(),
+            (true, false) => "not built".to_string(),
+            (true, true) => {
+                let missing = self.missing_tools();
+                if missing.is_empty() {
+                    "available".to_string()
+                } else {
+                    format!("needs {}", missing.join(", "))
+                }
+            }
         }
     }
 }
@@ -71,6 +107,7 @@ pub static TARGETS: &[Target] = &[
         start: Some(start_scripted),
         needs: &[],
         fetch: "",
+        tools: &[],
     },
     Target {
         id: "esp32s3",
@@ -79,6 +116,7 @@ pub static TARGETS: &[Target] = &[
         start: Some(start_esp32s3),
         needs: &[crate::qemu::PROGRAM],
         fetch: "esp32",
+        tools: &[],
     },
     Target {
         id: "atmega328p",
@@ -87,6 +125,7 @@ pub static TARGETS: &[Target] = &[
         start: Some(start_atmega328p),
         needs: &[crate::simavr::PROGRAM],
         fetch: "avr",
+        tools: &[],
     },
     Target {
         id: "stm32f4",
@@ -95,6 +134,7 @@ pub static TARGETS: &[Target] = &[
         start: Some(start_stm32f4),
         needs: &[crate::renode::PROGRAM],
         fetch: "stm32",
+        tools: &[],
     },
     Target {
         id: "stm32g0",
@@ -103,6 +143,7 @@ pub static TARGETS: &[Target] = &[
         start: Some(start_stm32g0),
         needs: &[crate::renode::PROGRAM],
         fetch: "stm32",
+        tools: &[],
     },
     // emu#008 (E7). Available on Linux only; Windows and macOS: planned
     // (R8, decision 2026-12-09-008 point 3: only Linux is tested in CI).
@@ -114,6 +155,9 @@ pub static TARGETS: &[Target] = &[
         start: Some(start_rtl),
         needs: &[crate::rtl::PROGRAM],
         fetch: "verilator",
+        // Verilator's `bin/verilator` is a Perl script; it builds
+        // `mspice-rtl` with make and the C++ compiler it was built with.
+        tools: &["perl", "make", "g++"],
     },
     #[cfg(not(target_os = "linux"))]
     planned("rtl_verilator", "RTL design", "Verilator"),
@@ -138,6 +182,7 @@ const fn planned(id: &'static str, name: &'static str, emulator: &'static str) -
         start: None,
         needs: &[],
         fetch: "",
+        tools: &[],
     }
 }
 
@@ -177,6 +222,14 @@ fn start_stm32(chip: Chip, options: &StartOptions) -> Result<Box<dyn Adapter>, E
 
 #[cfg(target_os = "linux")]
 fn start_rtl(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
+    let rtl = TARGETS.iter().find(|target| target.id == "rtl_verilator");
+    if let Some(tool) = rtl.and_then(|target| target.missing_tools().first().copied()) {
+        return Err(Error::CannotStart {
+            program: tool.to_string(),
+            reason: "not found in PATH; target 'rtl_verilator' needs perl, make and g++"
+                .to_string(),
+        });
+    }
     let needs = |option: &str| Error::RtlOptions {
         text: format!("target 'rtl_verilator' needs '{option}'"),
     };

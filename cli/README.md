@@ -43,7 +43,9 @@ version 0), then exits.
 `scripted` (built in), `atmega328p` (simavr, after `sh scripts/fetch-avr.sh`),
 `esp32s3` (QEMU, after `sh scripts/fetch-esp32.sh`), `stm32f4` and `stm32g0`
 (Renode, after `sh scripts/fetch-stm32.sh`) can be started. `list-targets`
-status: `available`, `not built` (fetch script not run) or `planned`.
+status: `available`, `not built` (fetch script not run), `planned`, or
+`needs <programs>` (system programs missing in `PATH`; `rtl_verilator` needs
+`perl`, `make` and `g++`, emu#018).
 `rtl_verilator` (emu#008) is planned.
 
 ### atmega328p (emu#005)

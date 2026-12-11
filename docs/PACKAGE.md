@@ -53,3 +53,13 @@ set ESP32S3_ROM_PATH`. The run stops.
 
 The download goes away once the licence question is settled and the ROM is
 shipped in the package.
+
+## System requirement of `rtl_verilator` (R9)
+
+On Linux, `rtl_verilator` needs `perl`, `make` and `g++` in `PATH`:
+Verilator's `bin/verilator` is a Perl script and builds the model program
+`mspice-rtl` with make and the C++ compiler it was built with. Without one
+of them `list-targets` shows `needs <programs>` (for example
+`needs perl, make, g++`) and a start stops with `EMU009 cannot start
+'<program>': not found in PATH; target 'rtl_verilator' needs perl, make and
+g++`. Other targets work.

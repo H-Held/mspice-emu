@@ -10,7 +10,7 @@ Large ticket, done in steps on this branch.
 | 2 | R10 ESP32-S3 ROM: download, SHA-256, cache, `ESP32S3_ROM_PATH` | done |
 | 3 | R1, R3, R5, R6 Linux package script, licences, source archive, `manifest.json` | open |
 | 4 | R8 Linux binaries for Ubuntu 22.04 (QEMU features, bundled `lib/`) | open |
-| 5 | R9 RTL system requirement in `list-targets` and docs | open |
+| 5 | R9 RTL system requirement in `list-targets` and docs | done |
 | 6 | R1 Windows package (`package.ps1`, QEMU MinGW cross build) | open, needs Windows CI |
 | 7 | R4 `THIRD_PARTY.md` column "Used as"; CI YAML for Henry | open |
 
@@ -51,3 +51,14 @@ Large ticket, done in steps on this branch.
 | 2026-12-11 | own SHA-256 in `rom.rs` | same reason; checked with the FIPS 180-4 vectors |
 | 2026-12-11 | new error code `EMU028` | R10 asks for one clear error line; no existing code fits |
 | 2026-12-11 | ROM source = raw file of the pinned QEMU tag | same version as `scripts/build-qemu.sh`; hash checked against the build in CI |
+
+## Step 5 (2026-12-11)
+
+- `Target::tools` (system programs in `PATH`), `missing_tools_in`,
+  `missing_tools`; `status()` returns `needs <programs>` when a built target
+  misses one (`String` instead of `&'static str`). `rtl_verilator`: `perl`,
+  `make`, `g++`; its start stops with `EMU009` naming the first missing one.
+- Tests: `bridge/tests/target.rs` `rtl_names_missing_system_programs`,
+  `cli/tests/avr.rs` `list_targets_names_missing_rtl_programs` (package copy,
+  `PATH` with and without the three programs).
+- `cli/README.md`, `docs/PACKAGE.md`.
