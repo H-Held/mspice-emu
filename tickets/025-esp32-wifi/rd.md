@@ -1,10 +1,10 @@
 # 025 - Wi-Fi on ESP32 and ESP32-S3: station and access point on the simulated medium
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (the Wi-Fi MAC is a closed blob; an API-level shim or MAC emulation must be chosen and kept compatible with ESP-IDF)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/025-esp32-wifi
 - Merge into: dev
