@@ -132,7 +132,8 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32s3 \
   115200), `SPI_ATTACH`, `SPI_SET_PARAMS`, `FLASH_DEFL_*`, `SPI_FLASH_MD5`,
   hard reset (RTS low for 100 ms). Stdout: `connected to <address>, <n>
   bytes`, one line `<t> ms <step>` per step, last `<t> ms done`; exit 0.
-  The new firmware boots in the same run. Example:
+  The new firmware boots in the same run, also when the old one ran from
+  the flash cache before (emu#039, patch `0009`). Example:
   `examples/esp32s3-upload/`.
 - One upload per connection; the request is taken at the next `advance`
   (start time = its start). `esptool.py --port socket://` is not supported

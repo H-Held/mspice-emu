@@ -52,6 +52,11 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     and UART1 to the bridge (`mspice_emu_uart_route`) at reset and after
     each change; the core then names the pins in its `uart` lines and
     takes RX bytes by pin (`rx` line).
+  - `0009`: ESP32-S3 flash cache (emu#039): a page mapped into the cache's
+    flash mirror is written with `address_space_write`, so QEMU drops code
+    it translated from the page's old content. Without it the firmware
+    booted after an `upload` ran the old firmware's code in the same run
+    (panic loop, `EMU010`).
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/mspice_emu.h`

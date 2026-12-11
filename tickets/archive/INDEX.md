@@ -32,3 +32,4 @@
 | 042 | simavr 1.7 UART counts a parity bit for every frame | done | 2026-12-11 | dev | [042](042-simavr-uart-parity-bit/SUMMARY.md) |
 | 038 | ESP32-S3: GPIO32 to GPIO48 as plain outputs are reported | done | 2026-12-11 | dev | [038](038-esp32s3-gpio-bank1-outputs/SUMMARY.md) |
 | 040 | ESP32-S3: UART1 messages carry the pins of the GPIO matrix routing | done | 2026-12-11 | dev | [040](040-uart1-pin-routing/SUMMARY.md) |
+| 039 | After mspice-emu upload QEMU ends with EMU010 instead of booting the new firmware | done | 2026-12-11 | dev | [039](039-upload-hard-reset-boots/SUMMARY.md) |

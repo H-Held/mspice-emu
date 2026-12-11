@@ -141,3 +141,7 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   byte, bytes on a pin no UART listens on give `EMU013` once per pin (hook
   `mspice_emu_uart_route`, QEMU patch 0008, example `uart_route`,
   emu#040). (Z)
+- `esp32s3`: after `mspice-emu upload` the new firmware boots in the same
+  run also when the old firmware ran from the flash before; the cache's
+  flash mirror is refreshed so QEMU drops the old translated code (patch
+  `0009`; before: panic loop, `EMU010`) (emu#039). (Z)
