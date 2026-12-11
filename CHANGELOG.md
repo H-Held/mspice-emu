@@ -72,6 +72,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- simavr bridge: pending UART bytes and input levels wait in one queue per
+  kind with one simavr timer each; up to 4096 of each reach the firmware
+  (before: inputs beyond the 64 simavr timers were lost and the firmware's
+  peripherals stalled) (emu#030). (Z)
 - `scripts/fetch.sh`: a destination ending in `/` gives `FETCH003` as in
   `fetch.ps1` (emu#013). (Z)
 - simavr bridge: the ELF device name is read only inside its section; no NUL
