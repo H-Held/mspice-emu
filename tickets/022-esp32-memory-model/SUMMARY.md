@@ -32,8 +32,17 @@ Last complete PROGRESS.md: commit c41218b.
 
 | Command | Result |
 |---|---|
-| `cargo test --release -p mspice-emu-bridge --lib` | see final run below |
-| `cargo test --release -p mspice-emu --test esp32 mem::` | 13 passed (needs downloads; C5 needs ESP-IDF's Python env) |
+| `cargo fmt --all --check` | ok |
+| clippy, Rust 1.100 in Docker, `-D warnings` | `CLIPPY 0` |
+| `cargo test --workspace --release --locked --no-fail-fast -- --skip speed_medium --skip speed_slow` (after merging origin/dev) | 273 passed, 0 failed |
+| `cargo test --release --locked -p mspice-emu --test esp32 -- speed_medium --test-threads 4` | 43 passed, 0 failed (523.99 s) |
+| avr, stm32, rtl `speed_medium` | not run locally (no simavr, Renode, Verilator downloads in this worktree); untouched code, CI runs them |
+
+Time class: mem live tests `speed_medium` (150 ms virtual run). Measured
+`module_flash_and_psram_on_esp32s3` alone: 66.45 s at load average 53 on
+12 cores (shared machine, other agents); unloaded estimate well under 60 s
+(blink-sized runs of the existing medium tests behave alike). Re-measure on
+an idle machine if CI shows otherwise.
 
 New: unit tests in `bridge/src/module.rs`, `bridge/src/mem/*`, `bridge/src/qemu.rs`;
 `cli/tests/esp32/mem.rs` (fast: C1, C2, C9, EMU042, EMU043, arguments;
