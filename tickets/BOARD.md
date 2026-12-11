@@ -18,7 +18,6 @@ counts.
 | 028 | [Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR](028-power-state-events/rd.md) | blocked | hard | - | dev | MSpice#097 |
 | 030 | [simavr bridge keeps every pending input beyond the simavr timer pool](030-simavr-input-timer-pool/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 031 | [AVR UART: reserved parity mode gives the same format and frame length](031-avr-uart-reserved-parity/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
-| 033 | [Radio: a closed node receives nothing more](033-radio-closed-node/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
 | 034 | [Radio trace: always valid JSON, lines not lost, frames without receiver documented](034-radio-trace-valid/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 035 | [Radio config reader: BOM, strict TOML numbers, inline `radio` table, line numbers](035-radio-config-reader/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 036 | [Radio: a microwave carrier on the band edge counts like a frame on the edge](036-radio-band-edge/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
@@ -88,4 +87,6 @@ None. Closed on 2026-12-09:
   checks Windows-only.
 - TC-008-3 (emu#008, archived): help names the rtl_verilator options.
 - TC-023-1 (emu#023, archived): help names `serve --serial` and `upload`.
+- TC-033-1 (emu#033): radio docs sample trace advances `esp2` before
+  `close`; same 3 lines expected.
   Entries stay after archiving.

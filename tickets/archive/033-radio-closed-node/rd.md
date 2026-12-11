@@ -1,10 +1,10 @@
 # 033 - Radio: a closed node receives nothing more
 
-- Status: in-progress
+- Status: done
 - Difficulty: easy (state flag, two errors)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 029)
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/033-radio-closed-node
 - Merge into: dev

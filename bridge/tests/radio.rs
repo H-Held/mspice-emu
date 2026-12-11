@@ -1079,3 +1079,76 @@ fn call_order_between_nodes_changes_only_the_seq_numbers() {
         assert!(lines_a[0].contains("\"src\":\"n1\""), "{lines_a:?}");
     }
 }
+
+// ---------------------------------------------------------------- emu#033 closed node
+
+#[test]
+fn closed_node_gets_no_frames_that_start_after_its_close() {
+    let (mut medium, sink) = medium(config(&[("a", [0.0; 3]), ("b", [10.0, 0.0, 0.0])]));
+    medium.advance("b", MS).unwrap();
+    assert_eq!(medium.close("b").unwrap(), []);
+    // After the close time (1 ms). A frame that starts exactly at it is
+    // still heard: `lagging_node_holds_back_every_result`.
+    for k in 2..=4 {
+        medium.send("a", wifi(6), k * MS, &FRAME, RATE).unwrap();
+    }
+    assert_eq!(medium.advance("a", 10 * MS).unwrap(), []);
+    assert_eq!(sink.text(), "");
+    // Second close: nothing queued, no error.
+    assert_eq!(medium.close("b").unwrap(), []);
+}
+
+#[test]
+fn close_returns_a_frame_that_ended_before_the_close() {
+    let (mut medium, sink) = medium(config(&[("a", [0.0; 3]), ("b", [10.0, 0.0, 0.0])]));
+    let seq = medium.send("a", wifi(6), 0, &FRAME, RATE).unwrap();
+    // b runs past the frame end; a lags, so the frame is not final yet.
+    assert_eq!(medium.advance("b", MS).unwrap(), []);
+    medium.advance("a", MS).unwrap();
+    let got = medium.close("b").unwrap();
+    assert_eq!(got.iter().map(|d| d.seq).collect::<Vec<_>>(), [seq]);
+    assert_eq!(result_of(&sink, seq, "b"), "ok");
+}
+
+#[test]
+fn frame_final_after_the_close_is_traced_but_not_queued() {
+    let (mut medium, sink) = medium(three_nodes());
+    // n1 sends at 0; n3 closes at 1 ms while n2 still lags at 0.
+    let seq = medium.send("n1", wifi(6), 0, &FRAME, RATE).unwrap();
+    medium.advance("n1", MS).unwrap();
+    medium.advance("n3", MS).unwrap();
+    assert_eq!(medium.close("n3").unwrap(), []);
+    medium.advance("n2", MS).unwrap();
+    assert_eq!(result_of(&sink, seq, "n3"), "ok");
+    // Dropped, not kept for a later close.
+    assert_eq!(medium.close("n3").unwrap(), []);
+}
+
+#[test]
+fn calls_of_a_closed_node_are_emu066() {
+    let (mut medium, _) = medium(config(&[("a", [0.0; 3]), ("b", [10.0, 0.0, 0.0])]));
+    medium.close("b").unwrap();
+    assert_radio_error(
+        medium.send("b", wifi(6), 0, &FRAME, RATE).unwrap_err(),
+        "EMU066",
+        "radio node 'b' is closed",
+    );
+    assert_radio_error(
+        medium.advance("b", MS).unwrap_err(),
+        "EMU066",
+        "radio node 'b' is closed",
+    );
+    assert_radio_error(
+        medium.tune("b", Some(wifi(6))).unwrap_err(),
+        "EMU066",
+        "radio node 'b' is closed",
+    );
+    // Unknown names stay EMU065; the open node is not affected.
+    assert_radio_error(
+        medium.close("x").unwrap_err(),
+        "EMU065",
+        "unknown radio node 'x'",
+    );
+    medium.send("a", wifi(6), 0, &FRAME, RATE).unwrap();
+    assert_eq!(medium.advance("a", MS).unwrap(), []);
+}
