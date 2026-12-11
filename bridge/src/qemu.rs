@@ -12,11 +12,13 @@
 //! runs give the same events. Idle time (WAITI) jumps to the next timer.
 
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
 
 use crate::child::require_files;
 use crate::line_child::{LineChild, Wire};
+use crate::mem::{RunReport, Watch};
+use crate::module::{Module, PsramMode};
 use crate::{Adapter, Error, Level, PinCaps, SimTime, Stop, UartEvent};
 
 /// QEMU built by `scripts/build-qemu.sh`, relative to the repository root.
@@ -158,25 +160,112 @@ pub fn check_flash_image(chip: &Chip, path: &Path) -> Result<(), Error> {
     Ok(())
 }
 
+/// Flash image padded with `0xFF` to the module's flash size; removed
+/// when dropped (after QEMU ended: field order in [`Qemu`]).
+#[derive(Debug)]
+struct FlashCopy(PathBuf);
+
+impl Drop for FlashCopy {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// Flash file for QEMU: `firmware` itself, or a copy padded to the flash
+/// size of `module` (emu#022 R2). `EMU043` if the image is larger.
+fn module_flash(
+    firmware: &Path,
+    module: Option<&Module>,
+) -> Result<(PathBuf, Option<FlashCopy>), Error> {
+    let Some(module) = module else {
+        return Ok((firmware.to_path_buf(), None));
+    };
+    let mut data = std::fs::read(firmware).map_err(|error| Error::CannotStart {
+        program: PROGRAM.to_string(),
+        reason: format!("cannot read '{}': {error}", firmware.display()),
+    })?;
+    let flash = module.flash_bytes();
+    let size = data.len() as u64;
+    if size > flash {
+        return Err(Error::FlashTooLarge {
+            path: firmware.display().to_string(),
+            size,
+            module: module.name.clone(),
+            flash,
+        });
+    }
+    if size == flash {
+        return Ok((firmware.to_path_buf(), None));
+    }
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!(
+        "mspice-emu-flash-{}-{n}.bin",
+        std::process::id()
+    ));
+    data.resize(flash as usize, 0xFF);
+    let copy = FlashCopy(path.clone());
+    File::create(&path)
+        .and_then(|mut file| file.write_all(&data))
+        .map_err(|error| Error::CannotStart {
+            program: PROGRAM.to_string(),
+            reason: format!("cannot write '{}': {error}", path.display()),
+        })?;
+    Ok((path, Some(copy)))
+}
+
+/// QEMU arguments for the PSRAM of `module` (emu#022 R2): `-m` with the
+/// size (none: no PSRAM, as without a module), octal PSRAM on the SPI bus
+/// with `is_octal`.
+fn psram_args(module: Option<&Module>) -> Vec<String> {
+    let Some(module) = module else {
+        return Vec::new();
+    };
+    match (module.emulated_psram_mib(), module.psram_mode) {
+        (0, _) | (_, PsramMode::None) => Vec::new(),
+        (mib, mode) => {
+            let mut args = vec!["-m".to_string(), format!("{mib}M")];
+            if mode == PsramMode::Octal {
+                args.extend(["-global".to_string(), "ssi_psram.is_octal=true".to_string()]);
+            }
+            args
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Qemu {
     chip: &'static Chip,
     child: LineChild,
+    /// Dropped after `child`: QEMU has ended then.
+    _flash: Option<FlashCopy>,
+    module: Option<&'static Module>,
+    watch: Watch,
 }
 
 impl Qemu {
     /// Starts QEMU for `chip` with the flash image `firmware` and waits for
-    /// `ready`.
-    pub fn start(chip: &'static Chip, firmware: &Path) -> Result<Self, Error> {
+    /// `ready`. `module`: flash and PSRAM size (emu#022); `None`: flash of
+    /// the image size, no PSRAM.
+    pub fn start(
+        chip: &'static Chip,
+        firmware: &Path,
+        module: Option<&'static Module>,
+    ) -> Result<Self, Error> {
         let files: Vec<&Path> = std::iter::once(PROGRAM)
             .chain(chip.roms.iter().copied())
             .map(Path::new)
             .collect();
         require_files(chip.id, "esp32", &files)?;
         check_flash_image(chip, firmware)?;
+        if let Some(module) = module {
+            crate::module::check_module_target(module, chip.id)?;
+        }
+        let (flash, flash_copy) = module_flash(firmware, module)?;
         // snapshot=on: flash writes of the guest (ROM download, NVS) stay in
         // QEMU and never change the firmware file (emu#023).
-        let drive = format!("file={},if=mtd,format=raw,snapshot=on", firmware.display());
+        let drive = format!("file={},if=mtd,format=raw,snapshot=on", flash.display());
+        let psram = psram_args(module);
         let icount = format!("shift={ICOUNT_SHIFT},sleep=off,align=off");
         let mut args = vec![
             "-M",
@@ -207,6 +296,7 @@ impl Qemu {
             "-object",
             "mspice-emu,id=mspice",
         ]);
+        args.extend(psram.iter().map(String::as_str));
         let wire = Wire {
             program: PROGRAM,
             unit_ps: 1,
@@ -216,6 +306,9 @@ impl Qemu {
         Ok(Self {
             chip,
             child: LineChild::start(wire, args, chip.pins)?,
+            _flash: flash_copy,
+            module,
+            watch: Watch::default(),
         })
     }
 }
@@ -238,11 +331,22 @@ impl Adapter for Qemu {
     }
 
     fn advance(&mut self, until: SimTime) -> Result<Stop, Error> {
-        self.child.advance(until)
+        let stop = self.child.advance(until)?;
+        // UART0 TX: `mspice_mem` report lines (emu#022 R4).
+        if let Stop::Uart(uart) = &stop
+            && self.chip.uart_pins.first().is_some_and(|(tx, _)| *tx == uart.pin)
+        {
+            self.watch.feed(&uart.data);
+        }
+        Ok(stop)
     }
 
     fn caps(&self, pin: &str) -> PinCaps {
         pin_caps(self.chip, pin)
+    }
+
+    fn run_report(&self) -> Option<RunReport> {
+        Some(self.watch.report(self.module))
     }
 
     fn input_edge(&mut self, time: SimTime, pin: &str, level: Level) -> Result<(), Error> {
