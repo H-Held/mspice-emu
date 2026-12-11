@@ -87,3 +87,7 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   for its whole time on the air. Results, trace order, losses and
   deliveries no longer depend on the call order between nodes; only `seq`
   follows the `send` call order (emu#032). (Z)
+- Radio: a closed node hears no frame that starts after its close time and
+  its queue no longer grows; `send`, `advance` and `tune` of a closed node
+  give `EMU066` `radio node '<id>' is closed`; a second `close` returns an
+  empty list (emu#033). (Z)

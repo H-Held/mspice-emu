@@ -34,7 +34,8 @@ pub enum RadioError {
     Config { line: Option<usize>, reason: String },
     /// `EMU065`
     UnknownNode { id: String },
-    /// `EMU066`: a frame or an `advance` before the node's horizon.
+    /// `EMU066`: a frame or an `advance` before the node's horizon, or a
+    /// call of a closed node.
     Time { text: String },
     /// `EMU067`: a frame that cannot be sent.
     Frame { text: String },

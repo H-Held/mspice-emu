@@ -73,6 +73,10 @@ struct NodeState {
     busy_until: u64,
     /// Frames sent so far.
     sent: u64,
+    /// Horizon at `close`: frames that start later are not heard.
+    closed_at: Option<u64>,
+    /// `close` has returned: later results are traced, not queued.
+    drained: bool,
     queue: VecDeque<Delivery>,
     receive: Option<Receive>,
 }
@@ -113,6 +117,8 @@ impl Medium {
                 tuning: vec![(0, None)],
                 busy_until: 0,
                 sent: 0,
+                closed_at: None,
+                drained: false,
                 queue: VecDeque::new(),
                 receive: None,
             })
@@ -148,7 +154,7 @@ impl Medium {
     /// from the node's horizon on; a frame needs the channel for its whole
     /// time on the air.
     pub fn tune(&mut self, node: &str, channel: Option<Channel>) -> Result<(), RadioError> {
-        let index = self.index(node)?;
+        let index = self.open_index(node)?;
         if let Some(state) = self.nodes.get_mut(index) {
             let horizon = state.horizon;
             match state.tuning.last_mut() {
@@ -183,7 +189,7 @@ impl Medium {
         bytes: &[u8],
         rate_bps: u64,
     ) -> Result<u64, RadioError> {
-        let src = self.index(node)?;
+        let src = self.open_index(node)?;
         let (horizon, busy_until) = self
             .nodes
             .get(src)
@@ -237,7 +243,16 @@ impl Medium {
     /// `node` has run up to `until_ps`. Settles every frame that all nodes
     /// have passed and returns the frames `node` received, oldest first.
     pub fn advance(&mut self, node: &str, until_ps: u64) -> Result<Vec<Delivery>, RadioError> {
-        let index = self.index(node)?;
+        let index = self.open_index(node)?;
+        self.advance_index(index, node, until_ps)
+    }
+
+    fn advance_index(
+        &mut self,
+        index: usize,
+        node: &str,
+        until_ps: u64,
+    ) -> Result<Vec<Delivery>, RadioError> {
         let horizon = self.nodes.get(index).map_or(0, |state| state.horizon);
         if until_ps < horizon {
             return Err(RadioError::Time {
@@ -252,9 +267,39 @@ impl Medium {
     }
 
     /// `node` sends nothing more (its horizon becomes the largest time).
-    /// Returns the frames it still received.
+    /// Returns the frames it still received. It hears no frame that starts
+    /// after its horizon at the close; results final after the close are
+    /// traced but dropped. A second `close` returns an empty list.
+    /// `send`, `advance` and `tune` of a closed node: `EMU066`.
     pub fn close(&mut self, node: &str) -> Result<Vec<Delivery>, RadioError> {
-        self.advance(node, u64::MAX)
+        let index = self.index(node)?;
+        let Some(state) = self.nodes.get_mut(index) else {
+            return Ok(Vec::new());
+        };
+        if state.closed_at.is_some() {
+            return Ok(Vec::new());
+        }
+        state.closed_at = Some(state.horizon);
+        let deliveries = self.advance_index(index, node, u64::MAX)?;
+        if let Some(state) = self.nodes.get_mut(index) {
+            state.drained = true;
+        }
+        Ok(deliveries)
+    }
+
+    /// Index of a node that is not closed.
+    fn open_index(&self, node: &str) -> Result<usize, RadioError> {
+        let index = self.index(node)?;
+        if self
+            .nodes
+            .get(index)
+            .is_some_and(|state| state.closed_at.is_some())
+        {
+            return Err(RadioError::Time {
+                text: format!("radio node '{node}' is closed"),
+            });
+        }
+        Ok(index)
     }
 
     fn index(&self, node: &str) -> Result<usize, RadioError> {
@@ -313,7 +358,9 @@ impl Medium {
             }
         }
         for (dst, delivery) in received {
-            if let Some(state) = self.nodes.get_mut(dst) {
+            if let Some(state) = self.nodes.get_mut(dst)
+                && !state.drained
+            {
                 state.queue.push_back(delivery);
             }
         }
@@ -399,7 +446,7 @@ impl Medium {
             return None;
         }
         let state = self.nodes.get(dst)?;
-        if !hears(&state.tuning, frame) {
+        if !hears(&state.tuning, frame) || state.closed_at.is_some_and(|t| frame.start > t) {
             return None;
         }
         let rssi = self.link_dbm(frame.src, dst, frame.channel);

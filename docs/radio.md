@@ -142,6 +142,12 @@ Every node has a horizon: the time up to which its emulator has run.
   hides it unless both the old and the new tuning include its channel
   (emu#032).
 - `close(node)`: the node sends nothing more (horizon = largest time).
+  Returns the frames it still received. Close time = its horizon before
+  the call. It hears no frame that starts after the close time: no trace
+  line, no delivery. A frame that starts at or before it gets its trace
+  line; if it is final only after the close, its delivery is dropped (the
+  queue never grows). A second `close` returns an empty list. `send`,
+  `advance` and `tune` of a closed node: `EMU066` (emu#033).
 - Same config, same seed, same calls: byte-identical trace and deliveries.
 - Call order between nodes: each node's own calls with the same times give
   the same results, trace order, losses and deliveries, whatever the order
@@ -186,7 +192,7 @@ side by time.
 | `EMU063` | `tx power <p> dBm out of range -10..30 dBm` (nodes and interferers) |
 | `EMU064` | `radio config line <n>: <reason>` or `radio config: <reason>` |
 | `EMU065` | `unknown radio node '<id>'` |
-| `EMU066` | `frame from '<id>' at <t> ps lies before its horizon <h> ps`; `advance of '<id>' to <t> ps goes back from <h> ps` |
+| `EMU066` | `frame from '<id>' at <t> ps lies before its horizon <h> ps`; `advance of '<id>' to <t> ps goes back from <h> ps`; `radio node '<id>' is closed` (`send`, `advance`, `tune` after `close`) |
 | `EMU067` | `frame from '<id>' at <t> ps: <reason>` (no bytes, rate 0, overlaps its previous frame, ends after the largest time) |
 | `EMU068` | `cannot write radio trace: <reason>` |
 | `EMU069` | `cannot read '<path>': <reason>` (`RadioConfig::load`) |
