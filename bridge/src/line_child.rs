@@ -531,29 +531,20 @@ mod tests {
         );
     }
 
-    /// UART events of one `advance` to 100 ps of a child that prints `lines`.
-    fn uart_events(lines: &str) -> Vec<(u64, String, u64, Vec<u8>)> {
-        let mut child = start(&format!("echo ready; read cmd; {lines} read cmd")).unwrap();
-        let mut events = Vec::new();
-        loop {
-            match child.advance(SimTime::from_ps(100)).unwrap() {
-                Stop::Uart(uart) => {
-                    events.push((uart.time.as_ps(), uart.pin, uart.baud, uart.data));
-                }
-                Stop::Reached(_) => return events,
-                other => panic!("{other:?}"),
-            }
-        }
-    }
-
     #[test]
     fn routed_uart_line_gives_one_event_per_pin() {
         // emu#040: pins after the byte; without them the UART number.
-        let events = uart_events(
-            "echo 'uart 5 1 8 8N1 65 3,46'; echo 'stopped 5 event'; read cmd; \
+        let mut child = start(
+            "echo ready; read cmd; \
+             echo 'uart 5 1 8 8N1 65 3,46'; echo 'stopped 5 event'; read cmd; \
              echo 'uart 7 1 8 8N1 66'; echo 'stopped 7 event'; read cmd; \
-             echo 'stopped 100 horizon';",
-        );
+             echo 'stopped 100 horizon'; read cmd",
+        )
+        .unwrap();
+        let mut events = Vec::new();
+        while let Stop::Uart(uart) = child.advance(SimTime::from_ps(100)).unwrap() {
+            events.push((uart.time.as_ps(), uart.pin, uart.baud, uart.data));
+        }
         let baud = 125_000_000_000;
         assert_eq!(
             events,
