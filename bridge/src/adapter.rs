@@ -54,6 +54,13 @@ pub trait Adapter: Send {
         }
     }
 
+    /// Reason why `pin` cannot be mapped as `out` (`P0010` in `pinmap`),
+    /// for pins the target lists without an output driver. Default: none.
+    fn output_refused(&self, pin: &str) -> Option<String> {
+        let _ = pin;
+        None
+    }
+
     /// Protocol capabilities this adapter supports (`sample`, `uart`, ...).
     fn capabilities(&self) -> Vec<String> {
         Vec::new()

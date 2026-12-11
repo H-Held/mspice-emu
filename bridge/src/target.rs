@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::qemu::Qemu;
+use crate::qemu::{Chip as QemuChip, Qemu};
 use crate::renode::{Chip, Renode};
 use crate::simavr::Simavr;
 use crate::{Adapter, Error, Script, ScriptedMcu};
@@ -13,8 +13,8 @@ type StartFn = fn(&StartOptions) -> Result<Box<dyn Adapter>, Error>;
 /// Options for starting a target.
 #[derive(Clone, Debug, Default)]
 pub struct StartOptions {
-    /// Firmware image (Intel HEX or ELF; ESP32-S3: flash image; STM32:
-    /// ELF). Needed by
+    /// Firmware image (Intel HEX or ELF; ESP32, ESP32-S3: flash image;
+    /// STM32: ELF). Needed by
     /// emulated targets, ignored by `scripted`.
     pub firmware: Option<PathBuf>,
     /// `rtl_verilator`: Verilog design (top module file).
@@ -69,6 +69,18 @@ pub static TARGETS: &[Target] = &[
         start: Some(start_scripted),
         needs: &[],
         fetch: "",
+    },
+    Target {
+        id: "esp32",
+        name: "ESP32",
+        emulator: "QEMU",
+        start: Some(start_esp32),
+        needs: &[
+            crate::qemu::PROGRAM,
+            crate::qemu::ESP32_ROMS[0],
+            crate::qemu::ESP32_ROMS[1],
+        ],
+        fetch: "esp32",
     },
     Target {
         id: "esp32s3",
@@ -153,14 +165,22 @@ fn start_atmega328p(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
     Ok(Box::new(Simavr::start(firmware)?))
 }
 
-fn start_esp32s3(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
+fn start_qemu(chip: &'static QemuChip, options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
     let firmware = options
         .firmware
         .as_ref()
         .ok_or_else(|| Error::NeedsFirmware {
-            target: "esp32s3".to_string(),
+            target: chip.id.to_string(),
         })?;
-    Ok(Box::new(Qemu::start(firmware)?))
+    Ok(Box::new(Qemu::start(chip, firmware)?))
+}
+
+fn start_esp32(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
+    start_qemu(&crate::qemu::ESP32, options)
+}
+
+fn start_esp32s3(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
+    start_qemu(&crate::qemu::ESP32S3, options)
 }
 
 fn start_stm32(chip: Chip, options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
