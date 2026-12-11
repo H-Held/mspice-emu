@@ -157,7 +157,10 @@ fn fake() -> (Endpoint, Arc<Mutex<Seen>>) {
             .collect(),
     };
     let capabilities = adapter.capabilities();
-    (Endpoint::new(info, Box::new(adapter), capabilities), seen)
+    (
+        Endpoint::new(info, Box::new(adapter), capabilities).unwrap(),
+        seen,
+    )
 }
 
 fn pinmap() -> Message {

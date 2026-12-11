@@ -11,6 +11,57 @@ Binding for every AI tool. Read before changing anything:
 The protocol is specified in the MSpice repository (`docs/protocol/`, task
 SIL-00); never change the message set here without changing it there first.
 
+## Henry's orders of 2026-12-11
+
+Same text in all four repositories (MSpice, mspice-studio, mspice-emu,
+mspice-eda) on their `dev` and `main` branches. Where this section differs
+from WORKFLOW.md, this section wins.
+
+### For everyone
+
+- **Parallel work is mandatory.** Work tickets in parallel wherever `Needs`
+  allow, in all four repositories at the same time: one agent per ready
+  ticket, each in its own worktree, teams for large tickets. Never wait for
+  an unrelated ticket. Locks still decide who works on a ticket.
+- **Review and optimisation every 5 to 10 merged tickets.** The cleanup ticket
+  (WORKFLOW.md, "Cleanup ticket") runs fully automatic: review, refactor,
+  performance optimisation without behaviour change (benchmark as in the Rust
+  rules), clean up tests. Due after 5 merged tickets. It must be started at the
+  latest after 10. It writes a report `docs/reviews/YYYY-MM-DD-NNN-cleanup.md`:
+  findings, changes, benchmarks before and after, skipped files, new bug
+  tickets. All cleanup limits of WORKFLOW.md stay (no behaviour change, no test
+  manipulation).
+- **Tests per commit.** On a ticket branch run only the affected and
+  sensible tests per commit: changed crates or modules, their dependents, and
+  the tests named in the ticket. A full run (all time classes) every 5th
+  commit on the branch and always before a merge into `dev` (WORKFLOW.md,
+  "Before a merge", stays). CI runs the full set anyway.
+- **Questions to Henry in short form.** One question per file or message. At
+  most 6 lines: the question, 2 to 4 options with their consequence (one line
+  each), the recommendation. Background goes into the ticket or decision file,
+  only linked. Place: `decisions/open/` as before.
+
+### Only for Dennis's AI
+
+This subsection applies only to the AI agents that Dennis Pockrandt runs. All
+other people and their AIs follow the normal rules.
+
+- **Autonomous.** Work without waiting, with the latest Opus model. Goal: the
+  best result for the project. Do not get stuck: when blocked, make a reasoned
+  assumption, record it, and continue or take another ticket.
+- **Decide critical questions yourself** (architecture, order, cost, approach),
+  with a reason recorded under "Decisions" in the ticket's `SUMMARY.md`.
+- **Still ask Henry only for:** licence changes and new licence exceptions;
+  real breaking changes of a public API, protocol or file format; security or
+  privacy risks and possible data loss; loosened tolerances, acceptance limits
+  or changed golden data; changes to protected files.
+- **Small deviations from a ticket** (texts, names, order, another way to the
+  same result): no question. Record them in `SUMMARY.md`.
+- **Releases on `main`.** Dennis and his AI may merge `dev` into `main` and set
+  the release tag for a release, following `docs/RELEASING.md` in MSpice, only
+  after all tests pass. Version 1.0.0 stays Henry's decision. Never force-push,
+  never delete a permanent branch.
+
 ## Most important rules
 
 Details and exceptions: WORKFLOW.md.

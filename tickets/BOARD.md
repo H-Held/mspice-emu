@@ -1,6 +1,6 @@
 # Ticket board
 
-Last updated: 2026-12-09. Rules: [README.md](README.md). Only the state on `dev`
+Last updated: 2026-12-11. Rules: [README.md](README.md). Only the state on `dev`
 counts.
 
 | # | Title | Status | Difficulty | Locked by | Target | Needs |
@@ -8,10 +8,20 @@ counts.
 | 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | ready | hard | none | dev | emu#005 (done) |
 | 010 | Emulator errors as `bye` with the new draft code | blocked | medium | none | dev | MSpice#043, emu#007 (done), emu#008 (done) |
 | 012 | Protocol trace: record every message, replay as test | ready | medium | none | dev | none |
-| 016 | Checkpoint and restore when the capability is offered | ready | medium | none | dev | none |
-| 018 | Prebuilt emulator package for the installer | ready | hard | none | dev | emu#006, emu#007, emu#008 (all done) |
+| 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 020 | ESP32-S3 demo firmware for the product example | ready | easy | none | dev | none (emu#006 done) |
+| 022 | [ESP32 and ESP32-S3 memory: RAM, SRAM, PSRAM, flash sizes and usage report](022-esp32-memory-model/rd.md) | blocked | hard | - | dev | 021 |
+| 025 | [Wi-Fi on ESP32 and ESP32-S3: station and access point on the simulated medium](025-esp32-wifi/rd.md) | ready | expert | none | dev | 024 (done) |
+| 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |
+| 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
+| 028 | [Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR](028-power-state-events/rd.md) | blocked | hard | - | dev | MSpice#097 |
+| 030 | [simavr bridge keeps every pending input beyond the simavr timer pool](030-simavr-input-timer-pool/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
+| 031 | [AVR UART: reserved parity mode gives the same format and frame length](031-avr-uart-reserved-parity/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
+| 037 | [Test value_split_but_completed_in_time_is_accepted fails on slow runners](037-flaky-split-value-test/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
+| 038 | [ESP32-S3: GPIO32 to GPIO48 as plain outputs are reported](038-esp32s3-gpio-bank1-outputs/rd.md) | ready | medium | none | dev | none |
+| 039 | [After `mspice-emu upload` QEMU ends with EMU010 instead of booting the new firmware](039-upload-hard-reset-boots/rd.md) | ready | medium | none | dev | none |
+| 040 | [ESP32-S3: UART1 messages carry the pins of the GPIO matrix routing](040-uart1-pin-routing/rd.md) | ready | medium | none | dev | none |
 
 ## Releases
 
@@ -24,6 +34,11 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/R
 
 ## Can start now
 
+- 038 to 040: bugs found by the ultrasonic board co-simulation (Lucas, 2026-12-11). All `Needs: none`, can run in parallel; 038 and 040 share the QEMU GPIO patch (merge early).
+- 030 to 036: bugs found by cleanup 029 (2026-12-11); 032 to 036 radio
+  (before 025, 027 build on it).
+- 025, 027: radio medium (024) on `dev` since 2026-12-11.
+- 021, 023: Henry's request of 2026-12-11 (ESP32 target, upload).
 - 012: protocol trace (Henry, 2026-12-08: early). Cleanup 011 merged
   2026-12-08.
 - 013 to 017: bugs found by cleanup 011 (fetch destination, ELF device name,
@@ -39,6 +54,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/R
 
 ## Waiting (and why)
 
+- 022: needs 021. 026: needs 025 (024 done 2026-12-11). 028: needs
+  MSpice#097 (`power` in the draft on MSpice `dev`) (all Henry, 2026-12-11).
 - 010: needs MSpice#043 (draft code for emulator errors) on MSpice `dev`
   (007 and 008 merged 2026-12-09).
 
@@ -67,4 +84,8 @@ None. Closed on 2026-12-09:
   checks Windows-only.
 - TC-008-3 (emu#008, archived): help names the rtl_verilator options.
 - TC-018-1 (emu#018): esp32s3 `available` without ROM; missing ROM is `EMU028`.
+- TC-023-1 (emu#023, archived): help names `serve --serial` and `upload`.
+- TC-033-1 (emu#033): radio docs sample trace advances `esp2` before
+  `close`; same 3 lines expected.
+- TC-035-1 (emu#035): 9 radio config value errors name their line.
   Entries stay after archiving.

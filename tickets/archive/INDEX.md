@@ -15,3 +15,13 @@
 | 014 | simavr bridge reads the ELF device name only inside its section | done | 2026-12-11 | dev | [014](014-simavr-deviceinfo-bound/SUMMARY.md) |
 | 015 | Endpoint keeps a sample that follows an output event | done | 2026-12-11 | dev | [015](015-sample-after-output-event/SUMMARY.md) |
 | 017 | Reply timeout also runs while a frame is partial | done | 2026-12-11 | dev | [017](017-reply-timeout-partial-frame/SUMMARY.md) |
+| 024 | Simulated 2.4 GHz radio medium between endpoints | done | 2026-12-11 | dev | [024](024-radio-medium/SUMMARY.md) |
+| 016 | Checkpoint and restore when the capability is offered | done | 2026-12-11 | dev | [016](016-checkpoint-capability-state/SUMMARY.md) |
+| 029 | Cleanup after 013 to 024 | done | 2026-12-11 | dev | [029](029-cleanup/SUMMARY.md) |
+| 023 | Firmware upload simulation: serial bootloader, auto-reset, flash and boot | done | 2026-12-11 | dev | [023](023-esp32-upload-simulation/SUMMARY.md) |
+| 021 | ESP32 classic target | done | 2026-12-11 | dev | [021](021-esp32-target/SUMMARY.md) |
+| 032 | Radio: tune applies at the node's time | done | 2026-12-11 | dev | [032](032-radio-tune-at-time/SUMMARY.md) |
+| 033 | Radio: a closed node hears no later frames | done | 2026-12-11 | dev | [033](033-radio-closed-node/SUMMARY.md) |
+| 034 | Radio: positions in range, trace lines kept after a write error | done | 2026-12-11 | dev | [034](034-radio-trace-valid/SUMMARY.md) |
+| 035 | Radio config reader: BOM, TOML numbers, line in every value error | done | 2026-12-11 | dev | [035](035-radio-config-reader/SUMMARY.md) |
+| 036 | Radio: a carrier touching the band edge does not interfere | done | 2026-12-11 | dev | [036](036-radio-band-edge/SUMMARY.md) |

@@ -30,6 +30,9 @@ fn fetch(cwd: &Path, args: &[&str]) -> (Option<i32>, String, String) {
 /// SHA-256 of "hello".
 const HELLO_SHA: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
+/// Text of every rejected destination.
+const FETCH003: &str = "FETCH003: destination must be inside downloads/";
+
 fn source(dir: &TempDir) -> String {
     let file = dir.file("src/src.txt", "hello");
     format!("file://{}", file.display())
@@ -106,22 +109,22 @@ fn rejects_wrong_hash_url_destination_and_usage() {
         (
             vec![url.as_str(), HELLO_SHA, "../x.txt"],
             1,
-            "FETCH003: destination must be inside downloads/".to_string(),
+            FETCH003.to_string(),
         ),
         (
             vec![url.as_str(), HELLO_SHA, "downloads/../x.txt"],
             1,
-            "FETCH003: destination must be inside downloads/".to_string(),
+            FETCH003.to_string(),
         ),
         (
             vec![url.as_str(), HELLO_SHA, "/tmp/downloads/x.txt"],
             1,
-            "FETCH003: destination must be inside downloads/".to_string(),
+            FETCH003.to_string(),
         ),
         (
             vec![url.as_str(), HELLO_SHA, "downloads/"],
             1,
-            "FETCH003: destination must be inside downloads/".to_string(),
+            FETCH003.to_string(),
         ),
         (
             vec![url.as_str(), "abc", "downloads/x.txt"],
@@ -163,11 +166,7 @@ fn rejects_destination_with_trailing_slash() {
         let (code, stdout, stderr) = fetch(&work, &[&url, HELLO_SHA, "downloads/a/"]);
         assert_eq!(
             (code, stdout.as_str(), stderr.as_str()),
-            (
-                Some(1),
-                "",
-                "error FETCH003: destination must be inside downloads/\n"
-            ),
+            (Some(1), "", format!("error {FETCH003}\n").as_str()),
             "folder exists: {existing}"
         );
         assert!(!work.join("downloads/a/.part").exists());

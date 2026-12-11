@@ -575,6 +575,17 @@ mod speed_medium {
         );
     }
 
+    /// Builds `examples/avr/blink.c` for `mcu` to `out` with the fetched
+    /// avr-gcc (fixtures of the firmware tests).
+    fn build_blink(mcu: &str, out: &Path) -> std::io::Result<std::process::ExitStatus> {
+        Command::new(root().join("downloads/avr/avr-gcc-15.2.0-x64-linux/bin/avr-gcc"))
+            .arg(format!("-mmcu={mcu}"))
+            .args(["-Os", "-o"])
+            .arg(out)
+            .arg(root().join("examples/avr/blink.c"))
+            .status()
+    }
+
     #[test]
     fn bad_firmware_is_emu011() {
         // C12
@@ -584,11 +595,7 @@ mod speed_medium {
         std::fs::write(&text, "not firmware\n").unwrap();
         // Fixture for another chip, built now with the fetched avr-gcc.
         let other = dir.join("atmega8.elf");
-        let built = Command::new(root().join("downloads/avr/avr-gcc-15.2.0-x64-linux/bin/avr-gcc"))
-            .args(["-mmcu=atmega8", "-Os", "-o"])
-            .arg(&other)
-            .arg(root().join("examples/avr/blink.c"))
-            .status();
+        let built = build_blink("atmega8", &other);
         let cases = [
             (
                 "nope.hex".to_string(),
@@ -649,11 +656,7 @@ mod speed_medium {
         let dir = std::env::temp_dir().join(format!("mspice-emu-nonul-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let elf = dir.join("blink.elf");
-        let built = Command::new(root().join("downloads/avr/avr-gcc-15.2.0-x64-linux/bin/avr-gcc"))
-            .args(["-mmcu=atmega328p", "-Os", "-o"])
-            .arg(&elf)
-            .arg(root().join("examples/avr/blink.c"))
-            .status();
+        let built = build_blink("atmega328p", &elf);
         assert!(
             built.unwrap().success(),
             "atmega328p fixture does not build"

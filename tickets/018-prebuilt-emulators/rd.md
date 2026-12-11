@@ -1,10 +1,10 @@
 # 018 - Prebuilt emulator package for the installer
 
-- Status: ready
+- Status: in-progress
 - Difficulty: hard (four external programs, two platforms, licence duties when shipping)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/018-prebuilt-emulators
 - Merge into: dev

@@ -4,7 +4,8 @@
 //! Target list, adapter interface, scripted test microcontroller, simavr
 //! adapter (`atmega328p`) and the endpoint of the draft co-simulation
 //! protocol (MSpice `docs/protocol/DRAFT.md`, protocol version 0) with its
-//! session and transports (TCP, Unix socket, named pipe).
+//! session and transports (TCP, Unix socket, named pipe). Simulated 2.4 GHz
+//! radio medium in `radio` (emu#024).
 
 mod adapter;
 pub mod child;
@@ -13,6 +14,7 @@ mod line_child;
 pub mod paths;
 pub mod protocol;
 mod qemu;
+pub mod radio;
 mod renode;
 pub mod rom;
 #[cfg(target_os = "linux")]
@@ -24,6 +26,7 @@ mod simavr;
 mod target;
 pub mod transport;
 mod types;
+pub mod upload;
 mod version;
 
 pub use adapter::{Adapter, Stop, Stopper};

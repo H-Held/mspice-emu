@@ -4,14 +4,15 @@
 #
 # Usage: sh scripts/fetch-esp32.sh    (from the repository root, Linux or WSL)
 #
-# Target esp32s3 (emu#006). Downloads, with pinned URL and SHA-256 through
-# scripts/fetch.sh, into downloads/esp32/:
+# Targets esp32s3 (emu#006) and esp32 (emu#021). Downloads, with pinned URL
+# and SHA-256 through scripts/fetch.sh, into downloads/esp32/:
 #   - ESP-IDF v6.1.1 (Apache-2.0)
 #   - xtensa-esp-elf toolchain esp-15.2.0_20251204 (the one ESP-IDF v6.1.1
 #     pins in tools/tools.json, x64 Linux build)
 # unpacks them, then runs scripts/build-qemu.sh: Espressif QEMU source
 # release esp-develop-9.2.2-20261109 (GPL-2.0, with the ESP32-S3 ROM image
-# pc-bios/esp32s3_rev0_rom.bin), patched and built. Then:
+# pc-bios/esp32s3_rev0_rom.bin), patched and built. The ESP32 ROM images:
+# scripts/fetch-esp32-rom.sh. Then:
 # scripts/build-examples-esp32.sh.
 # Needs: the tools of scripts/fetch.sh, tar, xz, unzip, and those of
 # scripts/build-qemu.sh.
@@ -39,5 +40,6 @@ rm -rf "$d/esp-idf-v6.1.1" "$d/xtensa-esp-elf"
 unzip -q "$d/esp-idf-v6.1.1.zip" -d "$d" || fail "FETCH004: cannot unpack ESP-IDF"
 tar -xJf "$d/xtensa-esp-elf.tar.xz" -C "$d" || fail "FETCH004: cannot unpack xtensa-esp-elf"
 printf 'fetch-esp32: ESP-IDF and toolchain in %s\n' "$d"
+sh scripts/fetch-esp32-rom.sh || exit 1
 # QEMU: source release, patches, build (also alone after a patch change).
 exec sh scripts/build-qemu.sh

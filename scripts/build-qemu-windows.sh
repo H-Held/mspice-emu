@@ -45,7 +45,7 @@ docker run --rm --network=host -v "$(pwd)":/src -w /src \
 d=downloads/esp32
 mingw="mingw64-gcc mingw64-glib2 mingw64-pixman mingw64-libgcrypt mingw64-zlib mingw64-pkg-config"
 dnf -q -y install gcc $mingw ninja-build meson python3 python3-tomli xz patch tar \
-    diffutils findutils which curl git dnf-plugins-core rpm >/dev/null
+    diffutils findutils which git dnf-plugins-core rpm >/dev/null
 root=/usr/x86_64-w64-mingw32/sys-root/mingw
 
 # libslirp for MinGW (shared, into the MinGW sysroot of the container).

@@ -41,7 +41,7 @@ version 0), then exits.
 ## Targets
 
 `scripted` (built in), `atmega328p` (simavr, after `sh scripts/fetch-avr.sh`),
-`esp32s3` (QEMU, after `sh scripts/fetch-esp32.sh`), `stm32f4` and `stm32g0`
+`esp32` and `esp32s3` (QEMU, after `sh scripts/fetch-esp32.sh`), `stm32f4` and `stm32g0`
 (Renode, after `sh scripts/fetch-stm32.sh`) can be started. `list-targets`
 status: `available`, `not built` (fetch script not run), `planned`, or
 `needs <programs>` (system programs missing in `PATH`; `rtl_verilator` needs
@@ -94,6 +94,70 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32s3 \
   `EMU010` with "during the run".
 - Linux only (QEMU build). Needs a C compiler, ninja, pkg-config, glib,
   libgcrypt, libslirp, pixman, python3 with venv, cmake.
+
+#### EN, strapping, upload (emu#023)
+
+- Pin `EN` (mode `in` only): low stops the chip (outputs reported low,
+  SRAM cleared); the rising edge latches `GPIO0`, `GPIO45`, `GPIO46` and
+  restarts the ROM. `GPIO0` low: ROM download mode (`boot:0x0
+  (DOWNLOAD(USB/UART0))`); high: flash boot. `GPIO0` low with `GPIO46`
+  high: `EMU050`. Mode `in` also on `GPIO3`, `GPIO45`, `GPIO46`. Inputs at
+  time 0 set the power-on strapping; `EN` low at time 0 holds the chip.
+  Defaults: internal pulls (`GPIO0` high, others low), `EN` high.
+- Flash writes of the guest (upload, NVS) stay in the run; the
+  `--firmware` file never changes.
+- Efuses `DIS_USB_SERIAL_JTAG_DOWNLOAD_MODE` and `DIS_USB_OTG_DOWNLOAD_MODE`
+  are set: the ROM downloads over UART0 only (USB is not modelled).
+- `--serial tcp:127.0.0.1:<port>` adds the board's USB-UART bridge: pins
+  `DTR`, `RTS` (mode `out`, idle high, low = asserted) for the auto-reset
+  circuit in the netlist, TXD/RXD wired to UART0. Stdout first line
+  `serial port on <address>`.
+- `mspice-emu upload <image> --port <address> [--baud <n>]` hands a flash
+  image (offset 0) to that port. The endpoint runs esptool's ROM path in
+  simulated time: classic reset (RTS low; after 100 ms DTR low, RTS high;
+  after 50 ms DTR high), `SYNC` (1000 ms), `CHANGE_BAUDRATE` (not at
+  115200), `SPI_ATTACH`, `SPI_SET_PARAMS`, `FLASH_DEFL_*`, `SPI_FLASH_MD5`,
+  hard reset (RTS low for 100 ms). Stdout: `connected to <address>, <n>
+  bytes`, one line `<t> ms <step>` per step, last `<t> ms done`; exit 0.
+  The new firmware boots in the same run. Example:
+  `examples/esp32s3-upload/`.
+- One upload per connection; the request is taken at the next `advance`
+  (start time = its start). `esptool.py --port socket://` is not supported
+  (it needs wall-clock timing).
+
+### esp32 (emu#021)
+
+Same QEMU and scripts as `esp32s3`; `scripts/fetch-esp32.sh` also runs
+`scripts/fetch-esp32-rom.sh` (ESP32 ROM images, pinned SHA-256, into
+`downloads/esp32/rom/`; never committed or shipped).
+
+```sh
+sh scripts/build-examples-esp32.sh   # also blink, ledc, uart_echo, idle into downloads/examples/esp32/
+cargo run --release --locked -p mspice-emu -- serve --target esp32 \
+    --firmware downloads/examples/esp32/blink.bin --encoding json
+```
+
+- Firmware: flash image as for `esp32s3`, chip ID 0 (ESP32) in the image
+  header; an ESP32-S3 image is `EMU018`.
+- Time as for `esp32s3` (`-icount shift=2`, fixed core turns).
+- Pins `GPIO0`-`GPIO23`, `GPIO25`-`GPIO27`, `GPIO32`-`GPIO39` (ESP-IDF's
+  valid GPIOs); modes `out` on all but `GPIO34`-`GPIO39` (input-only: `out`
+  there is `P0010` `invalid value for 'pin' in 'pinmap': GPIO34 is
+  input-only on esp32`), `in` on the UART RX pins.
+- Capabilities `pwm` (LEDC: high speed `ledc_hs0`-`ledc_hs7`, low speed
+  `ledc_ls0`-`ledc_ls7`) and `uart` (UART0: TX `GPIO1`, RX `GPIO3`; UART1:
+  TX `GPIO10`, RX `GPIO9`; UART2: TX `GPIO17`, RX `GPIO16`; bit time from
+  `UART_CLKDIV` and the APB clock (40 MHz in the ROM, 80 MHz after the
+  PLL) or REF_TICK). No receiver clock gate: no byte is dropped.
+- Not modelled: as `esp32s3`; a write to RMT or PCNT gives `EMU017` once
+  per register (blocks that ESP-IDF sets up at every start, such as I2S
+  or RTC IO, are silent). No TX FIFO back pressure (as `esp32s3`): the
+  firmware writes bytes faster than the line, the bridge queues up to
+  1024 per UART (`EMU015` beyond).
+- Flash image: the bootloader header is at 0x1000 (ESP-IDF's ESP32
+  layout).
+- No `EN`, strapping inputs or `--serial` (emu#023 is `esp32s3` only):
+  `--serial` with `--target esp32` is `EMU055`.
 
 ### stm32f4, stm32g0 (emu#007)
 
@@ -187,6 +251,13 @@ cargo run --release --locked -p mspice-emu -- serve --target rtl_verilator \
 | `EMU025` | RTL design build failed (first Verilator error line) | 1 |
 | `EMU026` | RTL design called `$finish` (run stops, connection closed without `bye`) | 1 |
 | `EMU027` | Client closed the connection without `bye` | 1 |
+| `EMU029` | An adapter offers a capability the endpoint does not implement (`checkpoint`; library error of `Endpoint::new`, no target offers it) | 1 |
+| `EMU050` | Invalid strapping at the rising edge of `EN` (esp32s3) | 1 |
+| `EMU051` | `upload`: no sync from ROM bootloader within 1000 ms (stdout names the failed step) | 1 |
+| `EMU052` | `upload`: image larger than the flash | 1 |
+| `EMU053` | `upload`: ROM command failed or timed out, MD5 differs, or the simulation ended | 1 |
+| `EMU054` | `upload`: image file cannot be read | 1 |
+| `EMU055` | `upload`: serial port cannot be reached or the request is invalid | 1 |
 | `P0001` to `P0013` | Protocol error (texts: MSpice `docs/protocol/DRAFT.md`) | 1 |
 
 `EMU006` also covers listen addresses: `listen address '<addr>' is not a

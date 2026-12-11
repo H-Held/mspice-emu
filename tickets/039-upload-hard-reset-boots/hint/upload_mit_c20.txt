@@ -1,0 +1,31 @@
+Endpunkt schloss die Verbindung bei 2260.620 ms nach Ende des Uploads (Verbindung geschlossen; letzte Nachrichten: [b'{"type":"stop)
+connected to tcp:127.0.0.1:7802, 249856 bytes
+56.003 ms reset into download mode
+209.003 ms sync
+319.400 ms change baud rate to 921600
+378.864 ms attach flash
+381.721 ms erase and write 249856 bytes (123799 compressed)
+1984.401 ms verify
+2022.788 ms hard reset
+2123.788 ms done
+UART0 nach dem Upload: error EMU055 serial port: no upload request
+
+upload exit 0; Steuerflanken:
+      57.004 ms RTS = 0
+      57.004 ms EN = 0
+     157.004 ms DTR = 0
+     158.004 ms RTS = 1
+     158.004 ms GPIO0 = 0
+     170.867 ms EN = 1
+     208.004 ms DTR = 1
+     208.004 ms GPIO0 = 1
+    2023.788 ms RTS = 0
+    2023.788 ms EN = 0
+    2123.788 ms RTS = 1
+    2137.651 ms EN = 1
+--- serve.log ---
+serial port on tcp:127.0.0.1:7802
+listening on tcp:127.0.0.1:7801
+warning EMU014: pin GPIO2 is not mapped, change ignored
+error EMU010: 'downloads/esp32/qemu/bin/qemu-system-xtensa' exited with code 0 during the run
+

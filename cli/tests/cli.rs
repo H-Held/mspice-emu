@@ -64,6 +64,8 @@ fn list_targets_shows_status_of_every_target() {
     // TC-008-2: rtl_verilator was `planned` everywhere; emu#008 R1 makes it
     // startable on Linux only (R8), without Verilator `not built` (built
     // case: tests/rtl.rs); Windows and macOS: `planned`.
+    // TC-021-1: new row esp32 (emu#021 R1), next to esp32s3, `not built`
+    // without the QEMU build (built case: tests/esp32/classic.rs).
     let rtl = if !cfg!(target_os = "linux") {
         "planned"
     } else {
@@ -74,6 +76,7 @@ fn list_targets_shows_status_of_every_target() {
         &format!(
             "id             name                      emulator   status\n\
              scripted       Scripted microcontroller  built-in   available\n\
+             esp32          ESP32                     QEMU       not built\n\
              esp32s3        ESP32-S3                  QEMU       not built\n\
              atmega328p     ATmega328P                simavr     not built\n\
              stm32f4        STM32F4                   Renode     not built\n\
@@ -102,6 +105,9 @@ fn help_shows_every_command() {
     // TC-007-2: and `--firmware <ELF>` for stm32f4 and stm32g0 (emu#007 R6).
     // TC-008-3: and the rtl_verilator options `--design`, `--pins`,
     // `--clock-hz` (emu#008 R1).
+    // TC-021-2: the flash image line also names esp32 (emu#021 R1).
+    // TC-023-1: and `--serial` for esp32s3 plus the command `upload`
+    // (emu#023 R2, R3).
     let help = "Usage: mspice-emu <command>\n\
                 \n\
                 Commands:\n\
@@ -109,10 +115,15 @@ fn help_shows_every_command() {
                 \x20 demo [--target <id>]   Run a demo and print its pin events (default: scripted)\n\
                 \x20 serve --target <id> [--firmware <file>] [--listen <address>] [--encoding cbor|json]\n\
                 \x20                        Serve one engine over the draft protocol (MSpice docs/protocol/DRAFT.md)\n\
-                \x20                        firmware: Intel HEX or ELF (atmega328p), flash image (esp32s3), ELF (stm32f4, stm32g0)\n\
+                \x20                        firmware: Intel HEX or ELF (atmega328p), flash image (esp32, esp32s3), ELF (stm32f4, stm32g0)\n\
                 \x20                        rtl_verilator: --design <file.v> --pins <file> --clock-hz <n> instead of --firmware\n\
                 \x20                        address: tcp:127.0.0.1:<port> (default tcp:127.0.0.1:0),\n\
                 \x20                        tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)\n\
+                \x20                        esp32s3: --serial tcp:127.0.0.1:<port> adds the USB-UART bridge of the\n\
+                \x20                        board: pins DTR, RTS (out) for the auto-reset circuit, UART0, upload port\n\
+                \x20 upload <image> --port <address> [--baud <n>]\n\
+                \x20                        Write a flash image (offset 0) through the ROM bootloader of a served\n\
+                \x20                        esp32s3 (its --serial address); default baud 115200\n\
                 \n\
                 Options:\n\
                 \x20 --help                 Show this help\n\

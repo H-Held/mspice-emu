@@ -44,7 +44,7 @@ pub fn rom_dir(source: &RomSource<'_>) -> Result<PathBuf, Error> {
         || format!("set {ROM_ENV}"),
         |dir| format!("copy it to '{}' or set {ROM_ENV}", dir.display()),
     );
-    let fail = |cause: String| Error::Rom {
+    let fail = |cause: String| Error::RomImage {
         text: format!("ESP32-S3 ROM '{ROM_NAME}' not available: {cause}; {manual}"),
     };
     let mismatch = |path: &Path, found: &str| {

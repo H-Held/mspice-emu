@@ -396,6 +396,9 @@ fn coded_error(code: &str, text: &str) -> Error {
         "EMU016" => Error::AbiMismatch {
             text: text.to_string(),
         },
+        "EMU050" => Error::Strapping {
+            text: text.to_string(),
+        },
         _ => Error::Emulator {
             text: text.to_string(),
         },

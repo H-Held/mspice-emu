@@ -37,6 +37,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   `scripts/fetch-esp32.sh`, `scripts/build-qemu.sh`,
   `scripts/build-examples-esp32.sh`, ESP-IDF examples in `examples/esp32s3/`;
   `EMU016` to `EMU018`, `EMU010` also during the run. (Y)
+- Target `esp32` (ESP32) in the same QEMU: patch `0006` and hooks
+  `qemu/hooks/mspice_esp32_ledc.c` (high and low speed LEDC as `pwm`),
+  `qemu/hooks/mspice_esp32_uart.c` (UART0 to UART2 with bit time); pins
+  GPIO0 to GPIO39 as in ESP-IDF, `out` on input-only GPIO34 to GPIO39 is
+  `P0010`; ROM images by `scripts/fetch-esp32-rom.sh` (pinned SHA-256,
+  never committed or shipped); examples in `examples/esp32/`; the QEMU
+  bridge queues up to 1024 UART TX bytes (was 256). (Y)
 - Targets `stm32f4` (STM32F407) and `stm32g0` (STM32G071) in Renode 1.17.1:
   own platform files, timer, ADC and USART models and a TCP endpoint in
   `renode/` (GPL-2.0-or-later), `serve --firmware` (ARM ELF), GPIO and timer
@@ -54,6 +61,26 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   driven in whole ps, inputs at the next clock edge; examples
   `examples/rtl/blink.v` and `echo.v`; `scripts/fetch-verilator.sh`;
   `EMU023` to `EMU026`. (Y)
+- Simulated 2.4 GHz radio medium, library `mspice_emu_bridge::radio`
+  (emu#024): `[radio]` config in the co-simulation file (nodes, walls,
+  router and microwave interferers), Wi-Fi 1..13 and BLE 0..39 channels,
+  log-distance path loss with walls, SINR collisions and interference,
+  seeded random loss, delivery by node horizon, JSON-lines trace with schema;
+  `docs/radio.md`; `EMU060` to `EMU069`. (X)
+- `esp32s3` upload simulation (emu#023): pin `EN` and strapping inputs
+  (`GPIO0`, `GPIO3`, `GPIO45`, `GPIO46`; ROM download mode), QEMU patch
+  0005, line command `input`; `serve --serial` (USB-UART bridge with pins
+  `DTR`, `RTS`); `mspice-emu upload <image> --port <address> [--baud <n>]`
+  (ESP ROM bootloader protocol in simulated time, MD5 check, hard reset);
+  example `examples/esp32s3-upload/`; `EMU050` to `EMU055`. Power-on boot
+  mode is now `0x8` (GPIO0 pull-up), flash writes stay in the run. (Y)
+
+### Changed
+
+- Cleanup after emu#013 to 024 (emu#029): simavr bridge decodes `UCSR0C`
+  once, test helpers in the AVR and fetch tests; no behaviour change. Review
+  report `docs/reviews/2026-12-11-029-cleanup.md`, bug tickets 030 to 036.
+  (Z)
 
 ### Fixed
 
@@ -65,3 +92,26 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   sent after them; the run goes on after the `value` (emu#015). (Z)
 - Session: `T_REPLY` also runs while a frame is partial; a reply completed
   after it gives `P0006` (DRAFT.md 3.3, emu#017). (Z)
+- Endpoint: `Endpoint::new` returns a `Result` and rejects the capability
+  `checkpoint` with `EMU029` until an adapter implements it (emu#016,
+  decision 2026-12-11-016). (Z)
+- Radio: `tune` applies from the node's horizon; a frame needs the channel
+  for its whole time on the air. Results, trace order, losses and
+  deliveries no longer depend on the call order between nodes; only `seq`
+  follows the `send` call order (emu#032). (Z)
+- Radio: a closed node hears no frame that starts after its close time and
+  its queue no longer grows; `send`, `advance` and `tune` of a closed node
+  give `EMU066` `radio node '<id>' is closed`; a second `close` returns an
+  empty list (emu#033). (Z)
+- Radio trace: positions are limited to +-1000000 m (`EMU064`, with the
+  line in config text), so `rssi` is always a number; lines not written
+  because of `EMU068` are kept and written at the next `advance` (same or
+  new writer); docs say that a frame nobody hears gives no line (emu#034).
+  (Z)
+- Radio config reader: a leading UTF-8 BOM is skipped; numbers follow TOML
+  (`.5`, `1.`, `01`, `1e_0`, `-_0` give `EMU064`; integers beyond i64 say
+  so); a root key `radio = { ... }` or `radio.x` gives `EMU064`; every value
+  error in config text names its line; docs say when `parse` gives `None`
+  (emu#035). (Z)
+- Radio: a microwave carrier that only touches the receiver band edge no
+  longer counts, as for frames and routers (emu#036). (Z)

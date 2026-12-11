@@ -13,8 +13,11 @@
 #include <string.h>
 
 #define UARTS 4
-#define TX_QUEUE 256
+/* emu#021: 1024, the ESP32 ROM banner alone is 325 bytes, sent faster than
+ * the line (the QEMU UARTs have no TX FIFO back pressure). */
+#define TX_QUEUE 1024
 #define RX_QUEUE 4096
+#define PIN_QUEUE 4096
 #define UNMODELLED 1024
 
 struct tx {
@@ -45,6 +48,20 @@ static struct rx rx_queue[RX_QUEUE];
 static size_t rx_count;
 static mspice_emu_rx_fn rx_handler[UARTS];
 static void *rx_opaque[UARTS];
+
+/* Pin inputs from mspice-emu (emu#023), sorted like rx_queue. */
+struct pin_input {
+	uint64_t time;
+	unsigned pin;
+	int level;
+};
+
+static struct pin_input pin_queue[PIN_QUEUE];
+static size_t pin_count;
+static mspice_emu_input_fn input_handler;
+static void *input_opaque;
+/* The first run enqueues MSPICE_EMU_PIN_START. */
+static int started;
 
 static uint64_t unmodelled[UNMODELLED];
 static size_t unmodelled_count;
@@ -88,6 +105,8 @@ static uint64_t next_wakeup(void)
 	}
 	if (rx_count && rx_queue[0].time < next)
 		next = rx_queue[0].time;
+	if (pin_count && pin_queue[0].time < next)
+		next = pin_queue[0].time;
 	return next;
 }
 
@@ -109,6 +128,34 @@ static void add_rx(uint64_t time, unsigned uart, uint8_t byte)
 	rx_count++;
 }
 
+static void add_pin(uint64_t time, unsigned pin, int level)
+{
+	if (pin_count == PIN_QUEUE)
+		fail("EMU015 more than %d pending pin inputs", PIN_QUEUE);
+	size_t at = pin_count;
+	while (at > 0 && pin_queue[at - 1].time > time) {
+		pin_queue[at] = pin_queue[at - 1];
+		at--;
+	}
+	pin_queue[at] = (struct pin_input){ .time = time, .pin = pin, .level = level };
+	pin_count++;
+}
+
+/* "<n>" (GPIO number) or "EN"; 0 on success. */
+static int parse_pin(const char *text, unsigned *pin)
+{
+	if (!strcmp(text, "EN")) {
+		*pin = MSPICE_EMU_PIN_EN;
+		return 0;
+	}
+	char *end;
+	unsigned long n = strtoul(text, &end, 10);
+	if (end == text || *end || n >= 1024)
+		return -1;
+	*pin = (unsigned)n;
+	return 0;
+}
+
 /* Reads commands until a run with a horizon after now. */
 static void wait_for_run(void)
 {
@@ -117,22 +164,34 @@ static void wait_for_run(void)
 		if (host.read_line(host.ctx, line, sizeof line) != 0)
 			host.quit(host.ctx, 0);
 		uint64_t ps;
-		unsigned uart, byte;
+		unsigned uart, byte, pin, level;
+		char name[16];
 		if (sscanf(line, "run %" SCNu64, &ps) == 1) {
 			uint64_t now = host.now_ps(host.ctx);
 			if (ps <= now) {
 				say("stopped %" PRIu64 " horizon", now);
 				continue;
 			}
+			if (!started) {
+				/* After the inputs at time 0, which came before the first run. */
+				started = 1;
+				if (input_handler)
+					add_pin(0, MSPICE_EMU_PIN_START, 1);
+			}
 			horizon = ps;
 			rearm();
 			return;
+		} else if (sscanf(line, "input %" SCNu64 " %15s %u", &ps, name, &level) == 3 &&
+			   level < 2 && parse_pin(name, &pin) == 0) {
+			add_pin(ps, pin, (int)level);
 		} else if (sscanf(line, "uart %" SCNu64 " %u %u", &ps, &uart, &byte) == 3 &&
 			   uart < UARTS && byte < 256) {
 			add_rx(ps, uart, (uint8_t)byte);
 		} else if (sscanf(line, "discard %" SCNu64, &ps) == 1) {
 			while (rx_count && rx_queue[rx_count - 1].time > ps)
 				rx_count--;
+			while (pin_count && pin_queue[pin_count - 1].time > ps)
+				pin_count--;
 		} else if (!strcmp(line, "quit")) {
 			host.quit(host.ctx, 0);
 		} else {
@@ -180,6 +239,15 @@ void mspice_emu_core_timer(void)
 			say("uart %" PRIu64 " %u %" PRIu64 " %s %u", tx.start, first, tx.bit_ps, tx.format,
 			    tx.byte);
 			stop_event(tx.start);
+			continue;
+		}
+		/* Pin inputs before UART bytes of the same time. */
+		if (pin_count && pin_queue[0].time <= now &&
+		    !(rx_count && rx_queue[0].time < pin_queue[0].time)) {
+			struct pin_input in = pin_queue[0];
+			memmove(&pin_queue[0], &pin_queue[1], --pin_count * sizeof pin_queue[0]);
+			if (input_handler)
+				input_handler(input_opaque, in.pin, in.level);
 			continue;
 		}
 		if (rx_count && rx_queue[0].time <= now) {
@@ -306,4 +374,22 @@ void mspice_emu_unmodelled_write(const struct mspice_emu_model *model, uint64_t 
 	if (unmodelled_count < UNMODELLED)
 		unmodelled[unmodelled_count++] = addr;
 	say("log EMU017 write to unmodelled register 0x%08" PRIx64 " ignored", addr);
+}
+
+int mspice_emu_input_handler(const struct mspice_emu_model *model, mspice_emu_input_fn handler,
+			     void *opaque)
+{
+	(void)model;
+	if (!active)
+		return -1;
+	input_handler = handler;
+	input_opaque = opaque;
+	return 0;
+}
+
+void mspice_emu_fail(const struct mspice_emu_model *model, const char *code, const char *text)
+{
+	(void)model;
+	if (active)
+		fail("%s %s", code, text);
 }

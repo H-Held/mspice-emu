@@ -72,6 +72,30 @@ void mspice_emu_uart_dropped(const struct mspice_emu_model *model, unsigned uart
 /* Write to a register no model implements (log line EMU017, once per address). */
 void mspice_emu_unmodelled_write(const struct mspice_emu_model *model, uint64_t addr);
 
+/*
+ * Inputs from mspice-emu (emu#023). Added to ABI 1 without a new number:
+ * the functions above are unchanged, so a model built for them still works.
+ *
+ * <pin>: a GPIO number, or one of the pseudo pins below.
+ */
+#define MSPICE_EMU_PIN_EN    0x10000u /* chip enable (EN, CHIP_PU) */
+#define MSPICE_EMU_PIN_START 0x10001u /* once at time 0, after the inputs at time 0; level 1 */
+
+/* Input level of <pin> changed to <level> (0 or 1) at the current time. */
+typedef void (*mspice_emu_input_fn)(void *opaque, unsigned pin, int level);
+
+/*
+ * Where engine inputs go. One handler. 0: the bridge is active and will
+ * call <handler> (MSPICE_EMU_PIN_START at time 0 first, then every input
+ * at its time). -1: no bridge (plain emulator use); nothing will be called.
+ */
+int mspice_emu_input_handler(const struct mspice_emu_model *model, mspice_emu_input_fn handler,
+			     void *opaque);
+
+/* Fatal error of a model: "error <code> <text>" to mspice-emu, the
+ * emulator exits 1. Does not return when the bridge is active. */
+void mspice_emu_fail(const struct mspice_emu_model *model, const char *code, const char *text);
+
 #ifdef __cplusplus
 }
 #endif

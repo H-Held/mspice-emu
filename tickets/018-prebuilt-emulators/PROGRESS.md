@@ -188,3 +188,18 @@ cache folder was removed afterwards.
 | 2026-12-11 | `--disable-fdt` for the Windows build | no device trees for xtensa; avoids fetching dtc with git |
 | 2026-12-11 | DLLs next to the `.exe`, no `PATH` change | Windows loads from the program folder first |
 | 2026-12-11 | Windows package without simavr and Verilator | R1 table: atmega328p and rtl_verilator are not offered on Windows |
+
+## Merge of dev with 021 (ESP32) and 023 (upload) (2026-12-11)
+
+| Date | Decision | Reason |
+|---|---|---|
+| 2026-12-11 | `qemu::Chip` of 021 kept; new field `rom_download`: ESP32-S3 finds its ROM through `crate::rom` (R10), ESP32 keeps its fetched ROMs; all `-L` folders through `paths::resolve` | both behaviours in one start path; the package finds the data next to the program |
+| 2026-12-11 | 018's error variant `Rom` (EMU028) renamed `RomImage`; 023's `Rom` (EMU053, ROM bootloader) unchanged | both tickets added a variant of that name; codes and texts unchanged |
+| 2026-12-11 | `curl` removed from the container package list of `build-qemu-windows.sh` | not used there (libslirp is fetched by `scripts/fetch.sh` on the host); the hygiene check HYG008 of dev flags the word |
+| 2026-12-11 | ESP32 (classic) in the package: own ticket 043 | its ROMs are not shipped and `fetch-esp32-rom.sh` is not in the package |
+
+Checked after the merge: QEMU rebuilt with the merged `build-qemu.sh`
+(Ubuntu 22.04 container, without blobs): `tests/esp32.rs` 50 passed (ESP32
+and ESP32-S3, upload); workspace without emulator downloads 314 passed, the
+avr, rtl and stm32 failures are EMU008 only; `package_windows` 5 passed;
+fmt, Docker clippy 1.100: 0.
