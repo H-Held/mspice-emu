@@ -8,7 +8,7 @@ Large ticket, done in steps on this branch.
 |---|---|---|
 | 1 | R7 program lookup next to the executable | done |
 | 2 | R10 ESP32-S3 ROM: download, SHA-256, cache, `ESP32S3_ROM_PATH` | done |
-| 3 | R1, R3, R5, R6 Linux package script, licences, source archive, `manifest.json` | open |
+| 3 | R1, R3, R5, R6 Linux package script, licences, source archive, `manifest.json` | done (script and tests; run with real downloads: CI YAML, step 7) |
 | 4 | R8 Linux binaries for Ubuntu 22.04 (QEMU features, bundled `lib/`) | open |
 | 5 | R9 RTL system requirement in `list-targets` and docs | done |
 | 6 | R1 Windows package (`package.ps1`, QEMU MinGW cross build) | open, needs Windows CI |
@@ -73,3 +73,29 @@ image checked first; TC-018-1 (`docs/TEST_CHANGES.md`): `missing_rom_is_emu028`,
 `ESP32S3_ROM_PATH` ignored: both tests fail. The second mutation ran the real
 download (curl, raw file of the tag): SHA-256 matched the pinned value; the
 cache folder was removed afterwards.
+
+## Step 3 (2026-12-11)
+
+- `scripts/package.sh` (Linux x86_64) with `scripts/package_zip.py` (zip and
+  `manifest.json`; Python because `zip` is not installed everywhere and the
+  bytes must not depend on its version). Layout in `docs/PACKAGE.md`.
+- Tests `cli/tests/package.rs` (6, Linux): contents and modes, no ROM / `_dbg` /
+  `mspice-rtl` / compiler / ESP-IDF / build folders, licences, manifest hashes
+  and sizes, source archive (repository and upstream archives, no downloads),
+  same bytes twice and `sha256sum -c`, missing input, dirty tree and wrong
+  tag, damaged file found through the manifest. Mutation: ROM filter removed
+  or manifest skipped: the tests fail.
+- Not yet run with real downloads (only avr is built locally); the CI job of
+  step 7 builds everything and runs the package.
+
+## Decisions (step 3)
+
+| When | What | Why |
+|---|---|---|
+| 2026-12-11 | archive has one top folder `mspice-emu-<version>-<platform>/`; `manifest.json` in it | as the Studio and MSpice archives (MSpice#077); unpacking never spills files |
+| 2026-12-11 | platform name `x86_64-unknown-linux-gnu` | Rust target name, as MSpice#077 |
+| 2026-12-11 | all Espressif ROM images (`esp32*_rom*.bin`) left out, not only the ESP32-S3 one | same open terms for every Espressif ROM; QEMU needs only the ESP32-S3 one, which comes by download |
+| 2026-12-11 | Renode licences: its own `licenses/` folder ships unchanged, `licenses/README.md` points to it | Renode portable brings the texts of its bundled parts |
+| 2026-12-11 | source archive = `git archive HEAD` plus the unchanged upstream archives; Renode not included | GPL/LGPL need source; Renode is MIT (no source duty) |
+| 2026-12-11 | written offer text in `licenses/SOURCE.md` (three years, by issue) `(assumed)` | R3 asks for a written offer; the wording is a legal promise by Henry: ask him |
+| 2026-12-11 | libraries the shipped programs load (for example libelf of `mspice-emu-simavr`) and their sources: step 4 (R8) | R8 bundles them in `lib/` with licence texts |

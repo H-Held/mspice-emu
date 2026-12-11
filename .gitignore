@@ -13,3 +13,5 @@
 /target/
 # Pinned downloads (scripts/fetch.sh), never committed
 /downloads/
+# Release archives (scripts/package.sh)
+/dist/

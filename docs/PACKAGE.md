@@ -1,6 +1,7 @@
 # Package layout
 
-emu#018 (in progress). How `mspice-emu` finds its emulator programs.
+emu#018 (in progress). How the package is built and how `mspice-emu` finds
+its emulator programs.
 
 ## Program lookup (R7)
 
@@ -63,3 +64,34 @@ of them `list-targets` shows `needs <programs>` (for example
 `needs perl, make, g++`) and a start stops with `EMU009 cannot start
 '<program>': not found in PATH; target 'rtl_verilator' needs perl, make and
 g++`. Other targets work.
+
+## Building the package (R1, R3, R5, R6)
+
+Linux x86_64: fill `downloads/` (`scripts/fetch-avr.sh`,
+`scripts/build-qemu.sh`, `scripts/fetch-stm32.sh`,
+`scripts/fetch-verilator.sh` and the three `scripts/build-examples-*.sh`),
+commit, then run `scripts/package.sh`. It stops on a dirty tree, on a
+`v<version>` tag that does not match `Cargo.toml`, and on a missing input
+(`package: missing downloads/<file>; run scripts/<script>`). Output in
+`dist/`:
+
+- `mspice-emu-<version>-x86_64-unknown-linux-gnu.zip`, one folder of that
+  name:
+
+  | Path | Content |
+  |---|---|
+  | `mspice-emu` | the program |
+  | `emulators/` | layout of the table above; QEMU data without the Espressif ROM images (R10), Renode portable as fetched, Verilator install without `*_dbg` programs |
+  | `examples/<target>/` | built example firmware (`*.elf`, `*.hex`, `*.bin`; no build folders) |
+  | `licenses/` | licence texts, `README.md` (part, licence, text), `SOURCE.md` (source and written offer) |
+  | `manifest.json` | `name`, `version`, `platform`, and `path`, `sha256`, `size` of every other file (R6) |
+  | `LICENSE`, `THIRD_PARTY.md`, `README.md`, `CHANGELOG.md` | copies from the repository |
+
+- `mspice-emu-<version>-source.zip`: `mspice-emu/` (the repository at
+  `HEAD`, `git archive`) and `upstream/` (the pinned QEMU, simavr and
+  Verilator source archives) (R3).
+- `SHA256SUMS`: one line per archive.
+
+Never in an archive: `mspice-rtl` and `downloads/rtl-cache/` (R5),
+compilers, ESP-IDF. Same commit and inputs give the same bytes (sorted
+entries, time stamps from the commit time, modes 755 or 644).
