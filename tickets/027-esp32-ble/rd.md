@@ -1,6 +1,6 @@
 # 027 - Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT
 
-- Status: blocked
+- Status: ready
 - Difficulty: expert (BLE controller is a closed blob; HCI-level shim with a simulated controller on the medium)
 - Task: none
 - Requested by: Henry
