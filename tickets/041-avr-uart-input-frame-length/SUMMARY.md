@@ -43,13 +43,15 @@ event); existing expectations unchanged.
 
 None.
 
-## Found, not fixed (other ticket)
+## Found: per-byte discard after an early stop (see MSpice#123)
 
 - An early stop at `t_e` inside a multi-byte `uart` input (start `t <= t_e`)
-  discards the bytes after `t_e` (`discard_inputs_after` compares byte
-  times). DRAFT.md section 7: inputs with `t <= t_e` stay applied, and the
-  engine does not send them again, so these bytes are lost without an error.
-  Seen with `uart_echo.hex`: one event `ABC` 8N2, echo of `A` at
-  3144875000 ps stops early, `B` (3145833333 ps) and `C` are dropped. The
-  QEMU and Renode adapters compare byte times the same way (not checked by a
-  test).
+  discards the bytes whose start bit lies after `t_e`
+  (`discard_inputs_after` compares byte times). Seen with `uart_echo.hex`:
+  one event `ABC` 8N2, echo of `A` at 3144875000 ps stops early, `B`
+  (3145833333 ps) and `C` are discarded. The QEMU and Renode adapters do the
+  same.
+- This is the intended rule: MSpice#123 makes DRAFT.md say that bytes after
+  `t_e` are discarded, earlier bytes stay applied, and the engine sends the
+  remaining bytes again as a new `uart` message. No emu ticket. Therefore
+  the integration test sends single-byte events.
