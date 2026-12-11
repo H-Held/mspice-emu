@@ -35,7 +35,7 @@
 | `cargo test -p mspice-emu-bridge --test abi` | 7 passed (new: `routed_uart_follows_its_pins`, `bad_rx_line_is_emu015`) |
 | `cargo test -p mspice-emu-bridge --lib` | 43 passed (new: `routed_uart_line_gives_one_event_per_pin`, `uart_receivers_follow_the_routing`) |
 | `cargo test --release --locked -p mspice-emu --test esp32 -- route` against the QEMU build without 0008 | failed: UART1 bytes not on GPIO3, `0` on GPIO43 |
-| `cargo test --release --locked -p mspice-emu --test esp32` | see below |
+| `cargo test --release --locked -p mspice-emu --test esp32` | ok. 56 passed |
 | `cargo test --workspace --release --locked -- --skip speed_medium` | all ok |
 | `cargo fmt --all --check`, clippy 1.100 in Docker | clean |
 
