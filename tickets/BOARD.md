@@ -12,7 +12,7 @@ counts.
 | 018 | Prebuilt emulator package for the installer | in-progress | hard | DennisPockrandt | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 020 | ESP32-S3 demo firmware for the product example | ready | easy | none | dev | none (emu#006 done) |
-| 021 | [ESP32 (classic) target with QEMU: base, GPIO, LEDC, UART](021-esp32-target/rd.md) | ready | hard | - | dev | none (emu#006 done) |
+| 021 | [ESP32 (classic) target with QEMU: base, GPIO, LEDC, UART](021-esp32-target/rd.md) | in-progress | hard | DennisPockrandt | dev | none (emu#006 done) |
 | 022 | [ESP32 and ESP32-S3 memory: RAM, SRAM, PSRAM, flash sizes and usage report](022-esp32-memory-model/rd.md) | blocked | hard | - | dev | 021 |
 | 023 | [Firmware upload simulation: serial bootloader, auto-reset, flash and boot](023-esp32-upload-simulation/rd.md) | ready | expert | - | dev | none (emu#006 done) |
 | 024 | [Simulated 2.4 GHz radio medium between endpoints](024-radio-medium/rd.md) | ready | expert | - | dev | none |
