@@ -94,6 +94,11 @@ pub enum Error {
         code: &'static str,
         text: String,
     },
+    /// ESP32-S3 (emu#023): strapping pins at the rising edge of `EN` give
+    /// no valid boot mode. `text` is the full message after the code.
+    Strapping {
+        text: String,
+    },
 }
 
 impl Error {
@@ -119,6 +124,7 @@ impl Error {
             Self::RenodeVersion { .. } => "EMU020",
             Self::RtlOptions { .. } => "EMU006",
             Self::Rtl { code, .. } => code,
+            Self::Strapping { .. } => "EMU050",
         }
     }
 }
@@ -172,9 +178,10 @@ impl fmt::Display for Error {
             Self::NeedsFirmware { target } => {
                 write!(f, "target '{target}' needs '--firmware <file>'")
             }
-            Self::Firmware { text } | Self::Emulator { text } | Self::AbiMismatch { text } => {
-                f.write_str(text)
-            }
+            Self::Firmware { text }
+            | Self::Emulator { text }
+            | Self::AbiMismatch { text }
+            | Self::Strapping { text } => f.write_str(text),
             Self::FlashImage { path } => {
                 write!(f, "firmware '{path}' is not a valid ESP32-S3 flash image")
             }

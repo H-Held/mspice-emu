@@ -26,14 +26,19 @@ const BIOS_DIR: &str = "downloads/esp32/qemu/share/qemu";
 /// Virtual ns per instruction: 2^ICOUNT_SHIFT.
 const ICOUNT_SHIFT: u32 = 2;
 
-/// ESP32-S3 GPIOs (no GPIO22 to GPIO25 on this chip).
-const PINS: [&str; 45] = [
+/// ESP32-S3 GPIOs (no GPIO22 to GPIO25 on this chip), then the chip enable
+/// `EN` (CHIP_PU, input only, emu#023).
+const PINS: [&str; 46] = [
     "GPIO0", "GPIO1", "GPIO2", "GPIO3", "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO8", "GPIO9",
     "GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO14", "GPIO15", "GPIO16", "GPIO17", "GPIO18",
     "GPIO19", "GPIO20", "GPIO21", "GPIO26", "GPIO27", "GPIO28", "GPIO29", "GPIO30", "GPIO31",
     "GPIO32", "GPIO33", "GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39", "GPIO40",
-    "GPIO41", "GPIO42", "GPIO43", "GPIO44", "GPIO45", "GPIO46", "GPIO47", "GPIO48",
+    "GPIO41", "GPIO42", "GPIO43", "GPIO44", "GPIO45", "GPIO46", "GPIO47", "GPIO48", "EN",
 ];
+
+/// Inputs that the chip latches at the rising edge of `EN` (emu#023 R1):
+/// GPIO0 and GPIO46 (boot mode), GPIO45 (VDD_SPI), GPIO3 (JTAG source).
+const STRAPPING: [&str; 4] = ["GPIO0", "GPIO3", "GPIO45", "GPIO46"];
 
 /// Default UART pins of ESP-IDF: (TX, RX) of UART0 and UART1.
 const UART_PINS: [(&str, &str); 2] = [("GPIO43", "GPIO44"), ("GPIO17", "GPIO18")];
@@ -91,7 +96,9 @@ impl Qemu {
     pub fn start(firmware: &Path) -> Result<Self, Error> {
         require_files("esp32s3", "esp32", &[Path::new(PROGRAM), Path::new(ROM)])?;
         check_flash_image(firmware)?;
-        let drive = format!("file={},if=mtd,format=raw", firmware.display());
+        // snapshot=on: flash writes of the guest (ROM download, NVS) stay in
+        // QEMU and never change the firmware file (emu#023).
+        let drive = format!("file={},if=mtd,format=raw,snapshot=on", firmware.display());
         let icount = format!("shift={ICOUNT_SHIFT},sleep=off,align=off");
         let args = [
             "-M",
@@ -147,11 +154,19 @@ impl Adapter for Qemu {
     }
 
     fn caps(&self, pin: &str) -> PinCaps {
-        PinCaps {
-            output: true,
-            input: UART_PINS.iter().any(|(_, rx)| *rx == pin),
-            adc: false,
-        }
+        pin_caps(pin)
+    }
+
+    fn input_edge(&mut self, time: SimTime, pin: &str, level: Level) -> Result<(), Error> {
+        let field = match pin {
+            "EN" => "EN",
+            _ if STRAPPING.contains(&pin) => &pin["GPIO".len()..],
+            // UART RX pins: bytes come as `uart`, edges are not modelled.
+            _ => return Ok(()),
+        };
+        let level = u8::from(level == Level::High);
+        self.child
+            .send(&format!("input {} {field} {level}", time.as_ps()))
     }
 
     fn uart_receiver(&self, pin: &str) -> bool {
@@ -176,6 +191,17 @@ impl Adapter for Qemu {
 
     fn discard_inputs_after(&mut self, time: SimTime) -> Result<(), Error> {
         self.child.send(&format!("discard {}", time.as_ps()))
+    }
+}
+
+/// `EN` is input only; strapping and UART RX pins are inputs too.
+fn pin_caps(pin: &str) -> PinCaps {
+    PinCaps {
+        output: pin != "EN",
+        input: pin == "EN"
+            || STRAPPING.contains(&pin)
+            || UART_PINS.iter().any(|(_, rx)| *rx == pin),
+        adc: false,
     }
 }
 
@@ -206,5 +232,23 @@ mod tests {
         assert_eq!(frame_bits("8N1"), 10);
         assert_eq!(frame_bits("8E2"), 12);
         assert_eq!(frame_bits("7O1"), 10);
+    }
+
+    #[test]
+    fn en_and_strapping_pins_are_inputs() {
+        // emu#023 R1
+        assert_eq!(PINS.last(), Some(&"EN"));
+        let caps = |pin| {
+            let caps = pin_caps(pin);
+            (caps.output, caps.input)
+        };
+        assert_eq!(caps("EN"), (false, true));
+        for pin in ["GPIO0", "GPIO3", "GPIO45", "GPIO46", "GPIO44"] {
+            assert_eq!(caps(pin), (true, true), "{pin}");
+        }
+        // Negative: other pins stay output only.
+        for pin in ["GPIO2", "GPIO43", "GPIO1"] {
+            assert_eq!(caps(pin), (true, false), "{pin}");
+        }
     }
 }

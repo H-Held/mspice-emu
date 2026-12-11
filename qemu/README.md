@@ -23,6 +23,11 @@ emu#006. QEMU itself is not in this repository and not a submodule:
   - `0003`: RMT unimplemented device above the catch-all I/O region.
   - `0004`: fixed turns of the two cores under `-icount` (events do not
     depend on the `advance` step size).
+  - `0005`: chip enable `EN` and strapping pins from the engine (emu#023):
+    EN low stops the cores, clears the internal SRAM, reports driven pins
+    low; EN high latches GPIO0, GPIO45, GPIO46 into `GPIO_STRAP` and resets
+    the chip at once (GPIO0 low: ROM download mode). GPIO outputs, IO_MUX
+    and system timer counters restart from their power-on state.
 - The hook ABI for device models: `bridge/include/mspice_emu.h`
   (`MSPICE_EMU_ABI` 1).
 
