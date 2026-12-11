@@ -58,3 +58,5 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   gives `EMU011` (emu#014). (Z)
 - Endpoint: a `sample` that follows output events in the same advance is
   sent after them; the run goes on after the `value` (emu#015). (Z)
+- Session: `T_REPLY` also runs while a frame is partial; a reply completed
+  after it gives `P0006` (DRAFT.md 3.3, emu#017). (Z)

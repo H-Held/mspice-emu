@@ -336,3 +336,71 @@ fn missing_value_times_out_with_p0006() {
         SessionEnd::Sent(_)
     ));
 }
+
+/// Session with `timeout_ms` 200, run until the open sample of `A0`.
+fn session_at_sample() -> (Client, thread::JoinHandle<std::io::Result<SessionEnd>>) {
+    let (endpoint, _) = fake();
+    let listener = Listener::bind(&ListenSpec::parse("tcp:127.0.0.1:0").unwrap()).unwrap();
+    let spec = listener.spec().to_string();
+    let mut endpoint = endpoint;
+    let handle = thread::spawn(move || session::serve(&listener, Encoding::Json, &mut endpoint));
+    let mut client = Client::connect(&spec, Encoding::Json);
+    let mut hello = Client::engine_hello((0, 0), &["sample", "uart"]);
+    if let Message::Hello(inner) = &mut hello {
+        inner.timeout_ms = Some(200);
+    }
+    client.send(&hello);
+    assert!(matches!(client.recv(STEP), Got::Message(Message::Hello(_))));
+    client.send(&pinmap());
+    client.send(&Message::Advance { until: 1000 });
+    assert!(matches!(
+        client.recv(STEP),
+        Got::Message(Message::Sample { .. })
+    ));
+    (client, handle)
+}
+
+const VALUE_START: &[u8] = br#"{"type":"value","id":0,"#;
+const VALUE_REST: &[u8] = b"\"t\":100,\"pin\":\"A0\",\"volts\":6.5}\n";
+
+#[test]
+fn value_started_in_time_but_completed_late_is_p0006() {
+    // emu#017, DRAFT.md 3.3: `T_REPLY` ends when the next message is
+    // received, i.e. its frame is complete. A started frame does not stop it.
+    let (mut client, handle) = session_at_sample();
+    let start = Instant::now();
+    thread::sleep(Duration::from_millis(90));
+    client.send_raw(VALUE_START);
+    let (code, text) = client.expect_error(STEP);
+    let waited = start.elapsed();
+    assert_eq!(
+        (code.as_str(), text.as_str()),
+        ("P0006", "timeout: no value within 200 ms")
+    );
+    // At T_REPLY, not at T_FRAME (1000 ms after the first byte).
+    assert!(
+        waited >= Duration::from_millis(150) && waited < Duration::from_millis(800),
+        "{waited:?}"
+    );
+    assert!(matches!(
+        handle.join().unwrap().unwrap(),
+        SessionEnd::Sent(_)
+    ));
+}
+
+#[test]
+fn value_split_but_completed_in_time_is_accepted() {
+    // R3: a frame in two parts within `T_REPLY` is one message as before.
+    let (mut client, handle) = session_at_sample();
+    thread::sleep(Duration::from_millis(30));
+    client.send_raw(VALUE_START);
+    thread::sleep(Duration::from_millis(60));
+    client.send_raw(VALUE_REST);
+    assert!(matches!(client.recv(STEP), Got::Message(Message::Uart(_))));
+    assert!(matches!(
+        client.recv(STEP),
+        Got::Message(Message::Stopped { at: 200, .. })
+    ));
+    client.send(&Message::Bye(mspice_emu_bridge::protocol::ByeReason::Done));
+    let _ = handle.join().unwrap();
+}

@@ -1,10 +1,10 @@
 # 017 - Reply timeout also runs while a frame is partial
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (session timing, DRAFT 3.3 check)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 011)
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/017-reply-timeout-partial-frame
 - Merge into: dev

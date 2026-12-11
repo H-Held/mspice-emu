@@ -132,13 +132,20 @@ impl Wire {
                 }
                 Ok(None) => {}
             }
-            let deadline = match self.frame_start {
-                Some(start) => Some((
+            // DRAFT.md 3.3: `T_REPLY` ends only when the due message is
+            // received (frame complete), so it also runs while a frame is
+            // partial; the earlier of `T_FRAME` and `T_REPLY` applies (emu#017).
+            let frame = self.frame_start.map(|start| {
+                (
                     start + Duration::from_millis(T_FRAME),
                     "complete frame".to_string(),
                     T_FRAME,
-                )),
-                None => due.map(|(at, what, ms)| (at, what.to_string(), ms)),
+                )
+            });
+            let reply = due.map(|(at, what, ms)| (at, what.to_string(), ms));
+            let deadline = match (frame, reply) {
+                (Some(frame), Some(reply)) => Some(if reply.0 < frame.0 { reply } else { frame }),
+                (frame, reply) => frame.or(reply),
             };
             let chunk = match &deadline {
                 None => self
