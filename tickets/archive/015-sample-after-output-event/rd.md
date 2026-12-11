@@ -1,6 +1,6 @@
 # 015 - Endpoint keeps a sample that follows an output event
 
-- Status: ready
+- Status: done
 - Difficulty: medium (endpoint loop, fake adapter test)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 011)
