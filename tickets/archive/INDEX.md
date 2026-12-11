@@ -25,3 +25,6 @@
 | 034 | Radio: positions in range, trace lines kept after a write error | done | 2026-12-11 | dev | [034](034-radio-trace-valid/SUMMARY.md) |
 | 035 | Radio config reader: BOM, TOML numbers, line in every value error | done | 2026-12-11 | dev | [035](035-radio-config-reader/SUMMARY.md) |
 | 036 | Radio: a carrier touching the band edge does not interfere | done | 2026-12-11 | dev | [036](036-radio-band-edge/SUMMARY.md) |
+| 030 | simavr bridge keeps every pending input beyond the simavr timer pool | done | 2026-12-11 | dev | [030](030-simavr-input-timer-pool/SUMMARY.md) |
+| 031 | AVR UART: reserved parity mode gives the same format and frame length | done | 2026-12-11 | dev | [031](031-avr-uart-reserved-parity/SUMMARY.md) |
+| 037 | Test value_split_but_completed_in_time_is_accepted fails on slow runners | done | 2026-12-11 | dev | [037](037-flaky-split-value-test/SUMMARY.md) |
