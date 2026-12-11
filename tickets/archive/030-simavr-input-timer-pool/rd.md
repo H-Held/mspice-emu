@@ -1,10 +1,10 @@
 # 030 - simavr bridge keeps every pending input beyond the simavr timer pool
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (input queue rework in C, timing must stay exact)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 029)
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/030-simavr-input-timer-pool
 - Merge into: dev

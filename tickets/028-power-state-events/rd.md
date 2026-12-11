@@ -1,6 +1,6 @@
 # 028 - Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR
 
-- Status: blocked
+- Status: ready
 - Difficulty: hard (sleep and clock hooks in three emulator back ends; radio TX/RX states from 024)
 - Task: none
 - Requested by: Henry
@@ -8,7 +8,7 @@
 - Base: dev
 - Branch: ticket/028-power-state-events
 - Merge into: dev
-- Needs: MSpice#097 (`power` message and capability in the protocol draft on MSpice `dev`)
+- Needs: none (MSpice#097 merged 2026-12-11)
 - Related: MSpice#106 (engine side), 024–027 (radio states)
 - Decision: none
 - Version impact: Y

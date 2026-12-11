@@ -204,7 +204,7 @@ static unsigned uart_cycles_per_bit(void)
 }
 
 // Frame settings in UCSR0C: data bits 5 to 8, parity mode UPM0 (0 none,
-// 1 reserved, 2 even, 3 odd), stop bits 1 or 2.
+// 1 reserved, taken as none, 2 even, 3 odd), stop bits 1 or 2.
 struct uart_frame {
 	unsigned data;
 	unsigned upm;
@@ -231,7 +231,8 @@ static void uart_format(struct uart_frame f, char out[4])
 
 static unsigned uart_bits_per_frame(struct uart_frame f)
 {
-	unsigned parity = f.upm ? 1 : 0;
+	// Reserved UPM0 = 01 is no parity, as in uart_format (emu#031).
+	unsigned parity = f.upm >= 2 ? 1 : 0;
 	return 1 + f.data + parity + f.stop;
 }
 
@@ -250,58 +251,114 @@ static void uart_out(struct avr_irq_t *irq, uint32_t value, void *param)
 	push_event(e);
 }
 
+// Pending inputs from the engine. simavr 1.7 has only MAX_CYCLE_TIMERS (64)
+// timer slots, shared with the firmware's peripherals; one timer per input
+// would lose inputs and stall the peripherals when the pool is full (emu#030).
+// So each kind keeps its own queue sorted by cycle and holds at most one
+// simavr timer, armed for the earliest entry.
+
 struct input {
-	uint64_t cycle;
-	unsigned byte;
-	int used;
+	uint64_t cycle; // cycle of the engine (for `discard`)
+	uint64_t when;  // cycle it is applied: cycle, or the add cycle if in the past
+	int pin;        // index in pins[] (levels only)
+	unsigned value; // byte or level
 };
 
 #define MAX_INPUTS 4096
-static struct input inputs[MAX_INPUTS];
 
-static avr_cycle_count_t uart_in(avr_t *a, avr_cycle_count_t when, void *param)
+struct input_queue {
+	struct input items[MAX_INPUTS];
+	int n;
+	int armed;           // our simavr timer is registered
+	uint64_t armed_when; // ... for this cycle
+	void (*apply)(const struct input *in);
+	const char *full;    // EMU015 text when MAX_INPUTS are pending
+};
+
+static void apply_uart(const struct input *in)
 {
-	(void)when;
-	struct input *in = param;
-	in->used = 0;
-	if (!(a->data[UCSR0B] & (1 << RXEN0))) {
-		say("log EMU013 UART RX byte 0x%02x dropped, receiver disabled", in->byte);
-		return 0;
+	if (!(avr->data[UCSR0B] & (1 << RXEN0))) {
+		say("log EMU013 UART RX byte 0x%02x dropped, receiver disabled", in->value);
+		return;
 	}
-	avr_raise_irq(avr_io_getirq(a, AVR_IOCTL_UART_GETIRQ('0'), UART_IRQ_INPUT), in->byte);
+	avr_raise_irq(avr_io_getirq(avr, AVR_IOCTL_UART_GETIRQ('0'), UART_IRQ_INPUT), in->value);
+}
+
+static void apply_level(const struct input *in)
+{
+	struct pin *p = &pins[in->pin];
+	avr_raise_irq(avr_io_getirq(avr, AVR_IOCTL_IOPORT_GETIRQ(p->port), p->bit), in->value);
+}
+
+static struct input_queue uart_queue = {.apply = apply_uart, .full = "too many pending UART bytes"};
+static struct input_queue level_queue = {.apply = apply_level,
+					 .full = "too many pending input levels"};
+
+static avr_cycle_count_t input_due(avr_t *a, avr_cycle_count_t when, void *param);
+
+// Registers the queue's timer for its first entry (cancels it when empty).
+// Unchanged first entry: the timer stays as it is.
+static void arm(struct input_queue *q)
+{
+	if (q->n == 0) {
+		if (q->armed)
+			avr_cycle_timer_cancel(avr, input_due, q);
+		q->armed = 0;
+		return;
+	}
+	uint64_t when = q->items[0].when;
+	if (q->armed && q->armed_when == when)
+		return;
+	// simavr adds the current cycle to the delay. Inside input_due the
+	// next entry may already be due (when < cycle): the unsigned delay
+	// wraps and simavr's sum is `when` again, so the timer sits at its
+	// cycle among the other due timers, as one timer per input did.
+	avr_cycle_timer_register(avr, (avr_cycle_count_t)(when - avr->cycle), input_due, q);
+	q->armed = 1;
+	q->armed_when = when;
+}
+
+// Timer of a queue: applies every entry of the first cycle in arrival
+// order, then arms the timer for the next one.
+static avr_cycle_count_t input_due(avr_t *a, avr_cycle_count_t when, void *param)
+{
+	(void)a;
+	(void)when;
+	struct input_queue *q = param;
+	q->armed = 0;
+	if (q->n == 0)
+		return 0;
+	uint64_t at = q->items[0].when;
+	int n = 0;
+	while (n < q->n && q->items[n].when == at)
+		q->apply(&q->items[n++]);
+	memmove(q->items, q->items + n, (size_t)(q->n - n) * sizeof q->items[0]);
+	q->n -= n;
+	arm(q);
 	return 0;
+}
+
+static void add_pending(struct input_queue *q, uint64_t cycle, int pin, unsigned value)
+{
+	if (q->n == MAX_INPUTS)
+		fatal("EMU015", "%s", q->full);
+	// An input in the past or now is applied at once (at the current cycle).
+	struct input in = {.cycle = cycle, .when = cycle > avr->cycle ? cycle : avr->cycle,
+			   .pin = pin, .value = value};
+	// Sorted by `when`, stable: same cycle keeps the arrival order.
+	int i = q->n;
+	while (i > 0 && q->items[i - 1].when > in.when) {
+		q->items[i] = q->items[i - 1];
+		i--;
+	}
+	q->items[i] = in;
+	q->n++;
+	arm(q);
 }
 
 static void add_input(uint64_t cycle, unsigned byte)
 {
-	for (int i = 0; i < MAX_INPUTS; i++) {
-		if (inputs[i].used)
-			continue;
-		inputs[i] = (struct input){.cycle = cycle, .byte = byte, .used = 1};
-		uint64_t delay = cycle > avr->cycle ? cycle - avr->cycle : 0;
-		avr_cycle_timer_register(avr, delay, uart_in, &inputs[i]);
-		return;
-	}
-	fatal("EMU015", "too many pending UART bytes");
-}
-
-struct level_input {
-	uint64_t cycle;
-	int pin;
-	int level;
-	int used;
-};
-
-static struct level_input levels_in[MAX_INPUTS];
-
-static avr_cycle_count_t pin_in(avr_t *a, avr_cycle_count_t when, void *param)
-{
-	(void)when;
-	struct level_input *in = param;
-	in->used = 0;
-	struct pin *p = &pins[in->pin];
-	avr_raise_irq(avr_io_getirq(a, AVR_IOCTL_IOPORT_GETIRQ(p->port), p->bit), in->level);
-	return 0;
+	add_pending(&uart_queue, cycle, 0, byte);
 }
 
 static void add_level(uint64_t cycle, const char *name, int level)
@@ -314,29 +371,24 @@ static void add_level(uint64_t cycle, const char *name, int level)
 		}
 	if (index < 0)
 		fatal("EMU015", "unknown pin '%s'", name);
-	for (int i = 0; i < MAX_INPUTS; i++) {
-		if (levels_in[i].used)
-			continue;
-		levels_in[i] = (struct level_input){.cycle = cycle, .pin = index, .level = level, .used = 1};
-		uint64_t delay = cycle > avr->cycle ? cycle - avr->cycle : 0;
-		avr_cycle_timer_register(avr, delay, pin_in, &levels_in[i]);
-		return;
-	}
-	fatal("EMU015", "too many pending input levels");
+	add_pending(&level_queue, cycle, index, (unsigned)level);
+}
+
+// Drops the entries after `after` (engine cycle); the rest keep their order.
+static void discard_queue(struct input_queue *q, uint64_t after)
+{
+	int kept = 0;
+	for (int i = 0; i < q->n; i++)
+		if (q->items[i].cycle <= after)
+			q->items[kept++] = q->items[i];
+	q->n = kept;
+	arm(q);
 }
 
 static void discard_inputs(uint64_t after)
 {
-	for (int i = 0; i < MAX_INPUTS; i++) {
-		if (inputs[i].used && inputs[i].cycle > after) {
-			avr_cycle_timer_cancel(avr, uart_in, &inputs[i]);
-			inputs[i].used = 0;
-		}
-		if (levels_in[i].used && levels_in[i].cycle > after) {
-			avr_cycle_timer_cancel(avr, pin_in, &levels_in[i]);
-			levels_in[i].used = 0;
-		}
-	}
+	discard_queue(&uart_queue, after);
+	discard_queue(&level_queue, after);
 }
 
 // ---------------------------------------------------------------- ADC
