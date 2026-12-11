@@ -90,3 +90,4 @@ None. Closed on 2026-12-09:
 - TC-035-1 (emu#035): 9 radio config value errors name their line.
   Entries stay after archiving.
 - TC-037-1 (emu#037): `T_REPLY` 800 ms in the positive split-frame test.
+- TC-022-1 (emu#022): help names `serve --module`, `--mem-report`, `modules`, `mem`.

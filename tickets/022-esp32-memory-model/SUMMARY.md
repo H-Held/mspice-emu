@@ -41,7 +41,9 @@ speed_medium: C3, C4, C5, C6, C7, C8, C10, octal/quad, ESP32).
 
 ## Test changes
 
-None.
+- TC-022-1: `cli/tests/cli.rs` `help_shows_every_command` expects the new help
+  lines (`serve --module`/`--mem-report`, `modules`, `mem`); old lines
+  unchanged. Required by R1, R3, R4. Record: `docs/TEST_CHANGES.md`, BOARD.
 
 ## Open points
 
