@@ -148,5 +148,43 @@ cache folder was removed afterwards.
 - `tickets/018-prebuilt-emulators/package-job.yml`: proposed CI job for
   Henry (Ubuntu 22.04 build, package, `sha256sum -c`, R2 tests in a fresh
   `ubuntu:22.04` container with `--network none`, artefact upload).
-- Open: step 6 (Windows package, needs Windows CI); the first real package
-  run (CI job once Henry adds it).
+- Open: the first real package run (CI job once Henry adds it).
+
+## Step 6 (2026-12-11): Windows package
+
+- `scripts/build-qemu-windows.sh`: cross build of `qemu-system-xtensa.exe`
+  (MinGW-w64, pinned Fedora 41 container) through `scripts/build-qemu.sh`
+  (new switch `MSPICE_QEMU_CROSS`; `--disable-fdt`). libslirp 4.8.0 built
+  from its pinned source (Fedora has no MinGW package). DLLs copied
+  transitively next to the program; licence files, `libraries.md` and the
+  Fedora source packages written.
+- `bridge/src/qemu.rs`: on Windows the program is `qemu-system-xtensa.exe`
+  and the QEMU log goes to `NUL` (unit tests for both).
+- `scripts/package.ps1`: the Windows package (QEMU, Renode, examples,
+  licences incl. `licenses/qemu-dlls/`, manifest, `SHA256SUMS` line), same
+  checks as `package.sh` (clean tree, tag, missing input names the script).
+  `cli/tests/package_windows.rs` (5 tests, need PowerShell; checked here with
+  `pwsh` 7.4 in a container): contents and manifest, same bytes, missing
+  download, dirty tree and wrong tag, other systems refused.
+- `scripts/package.sh`: Windows DLL sources into `upstream/windows/` of the
+  source archive (test `source_archive_has_the_windows_dll_sources_when_built`,
+  with negative case).
+- Checked under Wine 11.11 (no Windows machine here): `mspice-emu.exe
+  list-targets` (`x86_64-pc-windows-gnu`) in the package layout shows
+  `esp32s3 available`; the cross-built QEMU with only its bundled DLLs boots
+  `blink` with the bridge object (`-D NUL` and `-D /dev/null`), first ROM
+  UART byte on the line protocol after 10 s.
+- `package-job.yml`: jobs `qemu-windows` (Linux cross build) and
+  `package-windows` (windows-2025) proposed for Henry.
+- `docs/PACKAGE.md` Windows section, `THIRD_PARTY.md` rows (libslirp, MinGW
+  libraries, QEMU Windows build).
+
+## Decisions (step 6)
+
+| Date | Decision | Reason |
+|---|---|---|
+| 2026-12-11 | QEMU for Windows cross-built on Linux (MinGW-w64, Fedora container), not with MSYS2 on Windows | pinned, reproducible container; same script as the Linux build; Fedora ships licence files and source RPMs per DLL |
+| 2026-12-11 | libslirp 4.8.0 from source | no MinGW package in Fedora; the fork needs it |
+| 2026-12-11 | `--disable-fdt` for the Windows build | no device trees for xtensa; avoids fetching dtc with git |
+| 2026-12-11 | DLLs next to the `.exe`, no `PATH` change | Windows loads from the program folder first |
+| 2026-12-11 | Windows package without simavr and Verilator | R1 table: atmega328p and rtl_verilator are not offered on Windows |

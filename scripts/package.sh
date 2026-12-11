@@ -179,6 +179,12 @@ if [ -s "$work/lib-sources.txt" ]; then
   (cd "$src/upstream/libs" && xargs apt-get source --download-only -qq <"$work/lib-sources.txt" >/dev/null) ||
     fail "cannot download the library sources (apt-get source; deb-src entries enabled?)"
 fi
+# Sources of the DLLs of the Windows QEMU (scripts/build-qemu-windows.sh;
+# the Windows package, scripts/package.ps1, points to this archive).
+if [ -d "$d/esp32/qemu-win-sources" ]; then
+  mkdir -p "$src/upstream/windows"
+  cp -L "$d/esp32/qemu-win-sources/"* "$src/upstream/windows/"
+fi
 cat >"$src/README.md" <<EOF
 # Source of mspice-emu $version
 
@@ -186,6 +192,9 @@ cat >"$src/README.md" <<EOF
 - \`upstream/\`: unchanged source archives (SHA-256 in \`mspice-emu/THIRD_PARTY.md\`);
   \`upstream/libs/\`: Debian source packages of the libraries in
   \`emulators/lib/\` of the package (list: \`licenses/libs/libraries.md\` there).
+- \`upstream/windows/\` (when built): libslirp and the Fedora MinGW source
+  packages of the DLLs next to \`qemu-system-xtensa.exe\` in the Windows
+  package (list: \`licenses/qemu-dlls/libraries.md\` there).
 
 Build: put the archives into \`mspice-emu/downloads/\` as the scripts expect
 (\`esp32/qemu-src.tar.xz\`, \`avr/simavr-1.7.tar.gz\`,

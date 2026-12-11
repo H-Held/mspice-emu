@@ -121,3 +121,43 @@ built on a newer system need a newer glibc). Build host tools: `patchelf`,
 Checked 2026-12-11 in a fresh `ubuntu:22.04` container: the bundled QEMU
 loads `libgcrypt.so.20`, `libgpg-error.so.0` and `libz.so.1` from
 `emulators/lib/` (`LD_DEBUG=libs`).
+
+## Windows x86_64 package (R1, R8)
+
+Content per the R1 table: `mspice-emu.exe`, QEMU (`esp32s3`), Renode
+portable (`stm32f4`, `stm32g0`) and the example firmware of these targets.
+Not on Windows: simavr (`atmega328p`) and Verilator (`rtl_verilator`,
+emu#019).
+
+1. Linux (with Docker): `scripts/build-qemu-windows.sh` cross-builds
+   `qemu-system-xtensa.exe` with MinGW-w64 in a pinned Fedora 41 container,
+   from the same source, hooks and patches as `scripts/build-qemu.sh`
+   (`MSPICE_QEMU_CROSS`; also `--disable-fdt`, no device trees for
+   xtensa). Fedora has no MinGW libslirp: it is built from its pinned
+   source release. Output `downloads/esp32/qemu-win/`: `bin/` with the
+   program and every DLL it loads (transitively, `objdump -p`), `share/`,
+   `licenses/` (QEMU texts, `libraries.md` with DLL, package, version and
+   licence, the licence files of each package), and
+   `downloads/esp32/qemu-win-sources/` (libslirp and the Fedora source
+   packages of the DLLs). `scripts/package.sh` puts these sources into
+   `upstream/windows/` of the source archive: the Windows package points to
+   the same source archive.
+2. Windows: copy `downloads/esp32/qemu-win/` and the built examples
+   (`downloads/examples/esp32s3/`, `stm32/f4/`, `stm32/g0/`) from the Linux
+   build, run `scripts\fetch-stm32.ps1` (Renode for Windows), commit state
+   clean, then `scripts\package.ps1`. Output `dist\` :
+   `mspice-emu-<version>-x86_64-pc-windows-msvc.zip` (same layout as Linux,
+   `licenses/qemu-dlls/` for the DLLs, `manifest.json`) and its line in
+   `SHA256SUMS`. Zip and manifest: `scripts/package_zip.py`, as on Linux.
+
+The DLLs sit next to `qemu-system-xtensa.exe` (Windows loads DLLs from the
+program folder first), so no `PATH` change is needed. On Windows the
+program name is `qemu-system-xtensa.exe` and QEMU's log goes to `NUL`
+(`/dev/null` does not exist there).
+
+Checked 2026-12-11 under Wine 10 on Linux (no Windows machine at hand):
+`mspice-emu.exe list-targets` (built for `x86_64-pc-windows-gnu`) in the
+package layout shows `esp32s3 available`; the cross-built QEMU with only its
+bundled DLLs boots the `blink` example in the ESP32-S3 machine with the
+bridge object and reports the first ROM UART byte on its line protocol.
+A run on real Windows comes with the CI job (`tickets/018-prebuilt-emulators/package-job.yml`).

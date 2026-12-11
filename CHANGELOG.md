@@ -7,6 +7,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Added
 
+- Prebuilt package (emu#018): `scripts/package.sh` (Linux x86_64, Ubuntu
+  22.04, bundled libraries) and `scripts/package.ps1` (Windows x86_64, QEMU
+  cross-built with MinGW-w64 by `scripts/build-qemu-windows.sh`), each with
+  emulators, examples, licences, sources and `manifest.json`; programs and
+  data found relative to the program. (Y)
 - Shared agent workflow, product plan, ticket and decision system. (Z)
 - Rust workspace: target list, adapter interface, scripted test
   microcontroller, `mspice-emu list-targets` and `demo`. (Y)

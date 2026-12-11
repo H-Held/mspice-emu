@@ -487,6 +487,35 @@ fn source_archive_has_repository_and_upstream_sources() {
     );
 }
 
+/// R3 for the Windows package: the source packages of the Windows QEMU DLLs
+/// (`scripts/build-qemu-windows.sh`) go to `upstream/windows/`; without
+/// them the folder is not there.
+#[test]
+fn source_archive_has_the_windows_dll_sources_when_built() {
+    let r = Repo::new("winsrc");
+    ok(&r.package());
+    let dir = unpack(&r.dist(&format!("{SOURCE}.zip")), "without");
+    assert!(!dir.join(SOURCE).join("upstream/windows").exists());
+    let sources = r.0.join("downloads/esp32/qemu-win-sources");
+    fs::create_dir_all(&sources).unwrap();
+    for file in ["libslirp-4.8.0.tar.gz", "mingw-glib2-2.80.0-1.fc41.src.rpm"] {
+        fs::write(sources.join(file), format!("{file}\n")).unwrap();
+    }
+    ok(&r.package());
+    let dir = unpack(&r.dist(&format!("{SOURCE}.zip")), "with");
+    let windows = dir.join(SOURCE).join("upstream/windows");
+    assert_eq!(
+        listing(&windows),
+        ["libslirp-4.8.0.tar.gz", "mingw-glib2-2.80.0-1.fc41.src.rpm"]
+    );
+    assert_eq!(
+        fs::read_to_string(windows.join("libslirp-4.8.0.tar.gz")).unwrap(),
+        "libslirp-4.8.0.tar.gz\n"
+    );
+    let readme = fs::read_to_string(dir.join(SOURCE).join("README.md")).unwrap();
+    assert!(readme.contains("`upstream/windows/`"), "{readme}");
+}
+
 #[test]
 fn same_commit_gives_same_bytes_and_sums_check() {
     let r = Repo::new("same");

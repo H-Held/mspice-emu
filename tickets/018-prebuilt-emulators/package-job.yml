@@ -71,3 +71,63 @@
         with:
           name: mspice-emu-linux-x86_64
           path: dist/
+
+# Windows package (step 6): QEMU is cross-built on Linux (Docker, pinned
+# Fedora 41 container), the package is put together on Windows (Renode for
+# Windows, MSVC build of mspice-emu.exe).
+
+  qemu-windows:
+    name: QEMU for Windows (MinGW-w64 cross build)
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Cross build
+        run: sh scripts/build-qemu-windows.sh
+      - name: ESP32-S3 and STM32 examples (built once on Linux)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build python3-venv cmake
+          sh scripts/build-examples-esp32.sh
+          sh scripts/build-examples-stm32.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qemu-windows
+          path: |
+            downloads/esp32/qemu-win/
+            downloads/esp32/qemu-win-sources/
+            downloads/examples/esp32s3/*.bin
+            downloads/examples/stm32/
+
+  package-windows:
+    name: Package (Windows x86_64)
+    needs: qemu-windows
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: qemu-windows
+          path: downloads/
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$env:RUST_VERSION" --profile minimal
+          rustup default "$env:RUST_VERSION"
+      - name: Renode for Windows
+        run: pwsh scripts/fetch-stm32.ps1
+      - name: Package
+        run: pwsh scripts/package.ps1
+      - name: Package tests (contents, licences, manifest)
+        run: cargo test --release --locked -p mspice-emu --test package_windows
+      - name: Run the package (list-targets, esp32s3 blink)
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+          $name = "mspice-emu-$v-x86_64-pc-windows-msvc"
+          Expand-Archive "dist/$name.zip" -DestinationPath "$env:RUNNER_TEMP/r2"
+          & "$env:RUNNER_TEMP/r2/$name/mspice-emu.exe" list-targets
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mspice-emu-windows-x86_64
+          path: dist/

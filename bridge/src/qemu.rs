@@ -19,7 +19,13 @@ use crate::line_child::{LineChild, Wire};
 use crate::{Adapter, Error, Level, PinCaps, SimTime, Stop, UartEvent};
 
 /// QEMU built by `scripts/build-qemu.sh`, relative to the repository root.
+#[cfg(not(windows))]
 pub const PROGRAM: &str = "downloads/esp32/qemu/bin/qemu-system-xtensa";
+/// QEMU of the Windows package (`scripts/build-qemu-windows.sh`, emu#018 R1).
+#[cfg(windows)]
+pub const PROGRAM: &str = "downloads/esp32/qemu/bin/qemu-system-xtensa.exe";
+/// Null device for QEMU's log file (`-D`): `/dev/null` does not exist on Windows.
+const NULL_DEVICE: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 const BIOS_DIR: &str = "downloads/esp32/qemu/share/qemu";
 /// Virtual ns per instruction: 2^ICOUNT_SHIFT.
 const ICOUNT_SHIFT: u32 = 2;
@@ -120,7 +126,7 @@ impl Qemu {
             "-no-reboot",
             // qemu_log ("Adding SPI flash device") off stderr.
             "-D",
-            "/dev/null",
+            NULL_DEVICE,
             // ROM folder first, then the QEMU data folder.
             "-L",
             &rom,
@@ -220,5 +226,25 @@ mod tests {
         assert_eq!(frame_bits("8N1"), 10);
         assert_eq!(frame_bits("8E2"), 12);
         assert_eq!(frame_bits("7O1"), 10);
+    }
+
+    /// emu#018 R1: the log goes to a null device that exists on this system
+    /// (`/dev/null` is no file on Windows: QEMU stopped with "could not open").
+    #[test]
+    fn log_goes_to_the_null_device_of_this_system() {
+        let device = std::fs::OpenOptions::new().write(true).open(NULL_DEVICE);
+        assert!(device.is_ok(), "{NULL_DEVICE}: {device:?}");
+        assert_eq!(NULL_DEVICE == "NUL", cfg!(windows));
+    }
+
+    /// emu#018 R1: the program name has the suffix of this system, so the
+    /// availability check (`Path::exists`) finds `qemu-system-xtensa.exe`.
+    #[test]
+    fn program_has_the_executable_suffix_of_this_system() {
+        let suffix = std::env::consts::EXE_SUFFIX;
+        assert!(
+            PROGRAM.ends_with(&format!("qemu-system-xtensa{suffix}")),
+            "{PROGRAM}"
+        );
     }
 }
