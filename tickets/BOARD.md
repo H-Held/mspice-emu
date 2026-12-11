@@ -84,6 +84,7 @@ None. Closed on 2026-12-09:
   checks Windows-only.
 - TC-008-3 (emu#008, archived): help names the rtl_verilator options.
 - TC-018-1 (emu#018): esp32s3 `available` without ROM; missing ROM is `EMU028`.
+- TC-018-2 (emu#018): esp32 tests expect `qemu-system-xtensa.exe` on Windows.
 - TC-023-1 (emu#023, archived): help names `serve --serial` and `upload`.
 - TC-033-1 (emu#033): radio docs sample trace advances `esp2` before
   `close`; same 3 lines expected.

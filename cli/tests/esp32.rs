@@ -29,7 +29,12 @@ use common::{finish, spawn_in};
 #[path = "esp32/classic.rs"]
 mod classic;
 
+// TC-018-2: on Windows the program is `qemu-system-xtensa.exe` (emu#018 R1,
+// Windows package); the fake build and the expected EMU008 path follow.
+#[cfg(not(windows))]
 const PROGRAM: &str = "downloads/esp32/qemu/bin/qemu-system-xtensa";
+#[cfg(windows)]
+const PROGRAM: &str = "downloads/esp32/qemu/bin/qemu-system-xtensa.exe";
 const ROM: &str = "downloads/esp32/qemu/share/qemu/esp32s3_rev0_rom.bin";
 
 fn root() -> PathBuf {

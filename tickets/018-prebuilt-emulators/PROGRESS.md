@@ -207,3 +207,11 @@ Windows QEMU rebuilt after the merge (hooks of 021 and 023 cross-compile
 with MinGW-w64); under Wine 11.11 both `-M esp32s3` and `-M esp32` (ROMs
 with `-L`) boot `blink` with the bridge object and report the first ROM UART
 byte.
+
+## TC-018-2 (2026-12-11)
+
+The Windows CI of `d1bd7f5` failed in seven esp32 tests: they create a fake
+`downloads/esp32/qemu/bin/qemu-system-xtensa` and expect that path in
+`EMU008`, but on Windows the program is now `qemu-system-xtensa.exe` (R1).
+The test constant `PROGRAM` in `cli/tests/esp32.rs` follows the system
+(`.exe` on Windows only); Linux and macOS expectations are unchanged.
