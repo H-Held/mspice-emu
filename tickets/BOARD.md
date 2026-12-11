@@ -8,7 +8,7 @@ counts.
 | 009 | AVR target: `pwm` message for timer PWM, notice for long edge-only runs | ready | hard | none | dev | emu#005 (done) |
 | 010 | Emulator errors as `bye` with the new draft code | blocked | medium | none | dev | MSpice#043, emu#007 (done), emu#008 (done) |
 | 012 | Protocol trace: record every message, replay as test | ready | medium | none | dev | none |
-| 013 | fetch.sh rejects a destination that ends in a slash | ready | easy | none | dev | none |
+| 013 | fetch.sh rejects a destination that ends in a slash | in-progress | easy | DennisPockrandt | dev | none |
 | 014 | simavr bridge reads the ELF device name only inside its section | ready | easy | none | dev | none |
 | 015 | Endpoint keeps a sample that follows an output event | ready | medium | none | dev | none |
 | 016 | Checkpoint and restore when the capability is offered | ready | medium | none | dev | none |

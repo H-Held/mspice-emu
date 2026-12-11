@@ -1,10 +1,10 @@
 # 013 - fetch.sh rejects a destination that ends in a slash
 
-- Status: ready
+- Status: in-progress
 - Difficulty: easy (one shell case, test)
 - Task: none
 - Requested by: Henry (standing order, WORKFLOW.md "Cleanup ticket": bug found by 011)
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/013-fetch-trailing-slash
 - Merge into: dev
