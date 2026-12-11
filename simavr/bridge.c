@@ -204,7 +204,7 @@ static unsigned uart_cycles_per_bit(void)
 }
 
 // Frame settings in UCSR0C: data bits 5 to 8, parity mode UPM0 (0 none,
-// 1 reserved, 2 even, 3 odd), stop bits 1 or 2.
+// 1 reserved, taken as none, 2 even, 3 odd), stop bits 1 or 2.
 struct uart_frame {
 	unsigned data;
 	unsigned upm;
@@ -231,7 +231,8 @@ static void uart_format(struct uart_frame f, char out[4])
 
 static unsigned uart_bits_per_frame(struct uart_frame f)
 {
-	unsigned parity = f.upm ? 1 : 0;
+	// Reserved UPM0 = 01 is no parity, as in uart_format (emu#031).
+	unsigned parity = f.upm >= 2 ? 1 : 0;
 	return 1 + f.data + parity + f.stop;
 }
 

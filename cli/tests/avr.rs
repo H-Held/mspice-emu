@@ -465,6 +465,61 @@ mod speed_medium {
         );
     }
 
+    /// Builds `cli/tests/avr/uart_parity.c` with parity mode `upm` to an
+    /// ELF file in `dir`; returns its path.
+    fn build_uart_parity(upm: u8, dir: &Path) -> String {
+        let out = dir.join(format!("uart_parity_{upm}.elf"));
+        let status =
+            Command::new(root().join("downloads/avr/avr-gcc-15.2.0-x64-linux/bin/avr-gcc"))
+                .args(["-mmcu=atmega328p", "-Os", &format!("-DUPM={upm}"), "-o"])
+                .arg(&out)
+                .arg(root().join("cli/tests/avr/uart_parity.c"))
+                .status()
+                .unwrap();
+        assert!(status.success(), "uart_parity UPM {upm} does not build");
+        out.display().to_string()
+    }
+
+    /// Format and start distance in bit times of the two bytes that
+    /// `uart_parity` sends back to back with parity mode `upm`.
+    fn two_bytes(upm: u8) -> (String, u64) {
+        let dir = std::env::temp_dir().join(format!("mspice-emu-031-{}-{upm}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let elf = build_uart_parity(upm, &dir);
+        let events = event_list(&elf, &[("PD1", "out")], 5 * MS);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let uarts: Vec<&Uart> = events
+            .iter()
+            .filter_map(|m| match m {
+                Message::Uart(uart) => Some(uart),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(uarts.len(), 2, "{events:?}");
+        assert_eq!(uarts[0].data, b"A");
+        assert_eq!(uarts[1].data, b"B");
+        assert_eq!(uarts[0].format, uarts[1].format);
+        // Bit time 1664 cycles = 104000000 ps.
+        let distance = uarts[1].t - uarts[0].t;
+        assert_eq!(distance % 104_000_000, 0, "{distance} ps");
+        (uarts[0].format.clone(), distance / 104_000_000)
+    }
+
+    #[test]
+    fn uart_reserved_parity_mode_is_no_parity() {
+        // emu#031 C1/C2: UPM0 = 01 (reserved): format 8N1 and 10 bit times
+        // per frame (before: 8N1 but 11 bit times).
+        assert_eq!(two_bytes(1), ("8N1".to_string(), 10));
+    }
+
+    #[test]
+    fn uart_parity_modes_keep_format_and_frame_length() {
+        // emu#031 C3, R2: none, even, odd as before.
+        assert_eq!(two_bytes(0), ("8N1".to_string(), 10));
+        assert_eq!(two_bytes(2), ("8E1".to_string(), 11));
+        assert_eq!(two_bytes(3), ("8O1".to_string(), 11));
+    }
+
     #[test]
     fn unmapped_output_pin_is_logged_once_with_emu014() {
         let (child, mut client) = serve(&firmware("blink.hex"));
