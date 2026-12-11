@@ -91,3 +91,4 @@ None. Closed on 2026-12-09:
   Entries stay after archiving.
 - TC-037-1 (emu#037): `T_REPLY` 800 ms in the positive split-frame test.
 - TC-028-1 (emu#028): message count 14, scripted target offers `power`.
+- TC-028-2 (emu#028): simavr, Renode and QEMU endpoints offer `power`.

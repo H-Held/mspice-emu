@@ -1,0 +1,173 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# mspice-emu (emu#028): power states of the CPU. A WAITI that halts core 0
+# reports "idle", the end of the halt "active" (qemu/hooks/mspice_emu_cpu.c);
+# the ESP32-S3 clock model shadows the CPU clock written to
+# SYSTEM_SYSCLK_CONF and SYSTEM_CPU_PER_CONF (reads unchanged).
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -7,7 +7,7 @@ system_ss.add(when: 'CONFIG_PCI_TESTDEV', if_true: files('pci-testdev.c'))
+ system_ss.add(when: 'CONFIG_UNIMP', if_true: files('unimp.c'))
+ # mspice-emu (emu#006): bridge core and QEMU glue, used by unimp.c and the
+ # ESP32 device models
+-system_ss.add(files('mspice_emu_core.c', 'mspice_emu_qemu.c'))
++system_ss.add(files('mspice_emu_core.c', 'mspice_emu_qemu.c', 'mspice_emu_cpu.c'))
+ system_ss.add(when: 'CONFIG_EMPTY_SLOT', if_true: files('empty_slot.c'))
+ system_ss.add(when: 'CONFIG_LED', if_true: files('led.c'))
+ system_ss.add(when: 'CONFIG_PVPANIC_COMMON', if_true: files('pvpanic.c'))
+--- a/hw/xtensa/esp32s3_clk.c
++++ b/hw/xtensa/esp32s3_clk.c
+@@ -20,6 +20,8 @@
+ #include "hw/xtensa/esp32s3_clk.h"
+ #include "hw/xtensa/esp32s3_clk_defs.h"
+ 
++#include "hw/misc/mspice_emu_cpu.h"
++
+ #define CLOCK_DEBUG      0
+ #define CLOCK_WARNING    0
+ 
+@@ -46,6 +48,64 @@ static uint32_t esp32s3_clock_get_ext_dev_enc_dec_ctrl(ESP32S3ClockState *s)
+     return s->sys_ext_dev_enc_dec_ctrl;
+ }
+ 
++/*
++ * mspice-emu (emu#028): the CPU clock the firmware selects, for the power
++ * messages. Reads keep returning the reset values (the emulated CPU speed
++ * never changes), so ESP-IDF's read-modify-write of one field writes the
++ * reset value of the other fields: a field is taken from a write when it
++ * differs from its reset value, the clock source also when the write
++ * changes no divider.
++ */
++static uint32_t mspice_sysclk;
++static uint32_t mspice_cpuperconf;
++
++static uint64_t mspice_cpu_hz(void)
++{
++    uint32_t div = FIELD_EX32(mspice_sysclk, SYSTEM_SYSCLK_CONF, PRE_DIV_CNT) + 1;
++
++    switch (FIELD_EX32(mspice_sysclk, SYSTEM_SYSCLK_CONF, SOC_CLK_SEL)) {
++    case 0: /* XTAL */
++        return FIELD_EX32(mspice_sysclk, SYSTEM_SYSCLK_CONF, CLK_XTAL_FREQ) * 1000000ULL / div;
++    case 1: /* PLL */
++        switch (FIELD_EX32(mspice_cpuperconf, SYSTEM_CPU_PER_CONF, CPUPERIOD_SEL)) {
++        case 0:
++            return 80000000;
++        case 1:
++            return 160000000;
++        default:
++            return 240000000;
++        }
++    case 2: /* RC_FAST, about 17.5 MHz */
++        return 17500000ULL / div;
++    default:
++        return 0;
++    }
++}
++
++static void mspice_clock_write(ESP32S3ClockState *s, hwaddr addr, uint32_t value)
++{
++    const uint32_t div = R_SYSTEM_SYSCLK_CONF_PRE_DIV_CNT_MASK;
++    const uint32_t sel = R_SYSTEM_SYSCLK_CONF_SOC_CLK_SEL_MASK;
++    const uint32_t period = R_SYSTEM_CPU_PER_CONF_CPUPERIOD_SEL_MASK;
++    uint32_t diff;
++
++    if (addr == A_SYSTEM_SYSCLK_CONF) {
++        diff = value ^ s->sysclk;
++        if (diff & div) {
++            mspice_sysclk = (mspice_sysclk & ~div) | (value & div);
++        }
++        if ((diff & sel) || !(diff & div)) {
++            mspice_sysclk = (mspice_sysclk & ~sel) | (value & sel);
++        }
++    } else {
++        diff = value ^ s->cpuperconf;
++        if ((diff & period) || !(diff & ~period)) {
++            mspice_cpuperconf = (mspice_cpuperconf & ~period) | (value & period);
++        }
++    }
++    mspice_emu_cpu_clock(mspice_cpu_hz());
++}
++
+ static uint64_t esp32s3_clock_read(void *opaque, hwaddr addr, unsigned int size)
+ {
+     ESP32S3ClockState *s = ESP32S3_CLOCK(opaque);
+@@ -103,6 +163,10 @@ static void esp32s3_clock_write(void *opaque, hwaddr addr, uint64_t value,
+         case A_SYSTEM_EXTERNAL_DEVICE_ENCRYPT_DECRYPT_CONTROL:
+             s->sys_ext_dev_enc_dec_ctrl = value;
+             break;
++        case A_SYSTEM_SYSCLK_CONF:
++        case A_SYSTEM_CPU_PER_CONF:
++            mspice_clock_write(s, addr, (uint32_t)value);
++            break;
+         case A_SYSTEM_BT_LPCK_DIV_INT:
+             s->bt_lpck_div_int = value & 0xFFF;   /* 12-bit divider */
+             break;
+@@ -138,6 +202,10 @@ static void esp32s3_clock_reset_hold(Object *obj, ResetType type)
+ 
+     /* Bluetooth low-power clock at its reset values: divider 255, fractional
+      * divider 1/1, source the internal 8 MHz oscillator. */
++    mspice_sysclk = s->sysclk;
++    mspice_cpuperconf = s->cpuperconf;
++    mspice_emu_cpu_clock_reset(mspice_cpu_hz());
++
+     s->bt_lpck_div_int = 0xFF;
+     s->bt_lpck_div_frac = 0x02001001;
+ 
+--- a/target/xtensa/cpu.c
++++ b/target/xtensa/cpu.c
+@@ -30,6 +30,7 @@
+ 
+ #include "qemu/osdep.h"
+ #include "qapi/error.h"
++#include "hw/misc/mspice_emu_cpu.h"
+ #include "cpu.h"
+ #include "fpu/softfloat.h"
+ #include "qemu/module.h"
+@@ -63,6 +64,19 @@ static void xtensa_restore_state_to_opc(CPUState *cs,
+     cpu->env.pc = data[0];
+ }
+ 
++static bool xtensa_cpu_has_work(CPUState *cs);
++
++/* mspice-emu (emu#028): the end of a WAITI halt is a power change. */
++static bool xtensa_cpu_exec_halt(CPUState *cs)
++{
++    bool wake = xtensa_cpu_has_work(cs);
++
++    if (wake) {
++        mspice_emu_cpu_wake(cs->cpu_index);
++    }
++    return wake;
++}
++
+ static bool xtensa_cpu_has_work(CPUState *cs)
+ {
+ #ifndef CONFIG_USER_ONLY
+@@ -236,7 +250,7 @@ static const TCGCPUOps xtensa_tcg_ops = {
+ #ifndef CONFIG_USER_ONLY
+     .tlb_fill = xtensa_cpu_tlb_fill,
+     .cpu_exec_interrupt = xtensa_cpu_exec_interrupt,
+-    .cpu_exec_halt = xtensa_cpu_has_work,
++    .cpu_exec_halt = xtensa_cpu_exec_halt,
+     .do_interrupt = xtensa_cpu_do_interrupt,
+     .do_transaction_failed = xtensa_cpu_do_transaction_failed,
+     .do_unaligned_access = xtensa_cpu_do_unaligned_access,
+--- a/target/xtensa/exc_helper.c
++++ b/target/xtensa/exc_helper.c
+@@ -29,6 +29,7 @@
+ #include "qemu/log.h"
+ #include "qemu/main-loop.h"
+ #include "cpu.h"
++#include "hw/misc/mspice_emu_cpu.h"
+ #include "exec/helper-proto.h"
+ #include "qemu/host-utils.h"
+ #include "qemu/atomic.h"
+@@ -115,6 +116,7 @@ void HELPER(waiti)(CPUXtensaState *env, uint32_t pc, uint32_t intlevel)
+     }
+ 
+     cpu->halted = 1;
++    mspice_emu_cpu_waiti(cpu->cpu_index);
+     HELPER(exception)(env, EXCP_HLT);
+ }
+ 

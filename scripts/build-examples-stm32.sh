@@ -27,7 +27,7 @@ for chip in f4 g0; do
     esac
     out=downloads/examples/stm32/$chip
     mkdir -p "$out"
-    for name in blink pwm adc uart_echo; do
+    for name in blink pwm adc uart_echo power; do
         # shellcheck disable=SC2086
         "$tc/arm-none-eabi-gcc" $flags -mthumb -Os -std=c11 -Wall -Wextra -Werror \
             -ffreestanding -nostdlib -Wl,--gc-sections -Wl,--no-warn-rwx-segments \
@@ -36,4 +36,4 @@ for chip in f4 g0; do
             || fail "BUILD001: $chip/$name does not compile"
     done
 done
-printf 'build-examples-stm32: downloads/examples/stm32/{f4,g0}/{blink,pwm,adc,uart_echo}.elf\n'
+printf 'build-examples-stm32: downloads/examples/stm32/{f4,g0}/{blink,pwm,adc,uart_echo,power}.elf\n'

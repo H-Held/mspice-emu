@@ -92,6 +92,16 @@ typedef void (*mspice_emu_input_fn)(void *opaque, unsigned pin, int level);
 int mspice_emu_input_handler(const struct mspice_emu_model *model, mspice_emu_input_fn handler,
 			     void *opaque);
 
+/*
+ * Power state (emu#028). Added to ABI 1 without a new number, like the
+ * inputs. <domain> ("cpu") changed to <state> ("idle") now; <clock_hz>:
+ * clock of <domain> from now on, 0: none; <detail>: NULL or extra data
+ * without spaces. Reported only when mspice-emu asked for it (`power 1`);
+ * then it stops the run like an output.
+ */
+void mspice_emu_power(const struct mspice_emu_model *model, const char *domain, const char *state,
+		      uint64_t clock_hz, const char *detail);
+
 /* Fatal error of a model: "error <code> <text>" to mspice-emu, the
  * emulator exits 1. Does not return when the bridge is active. */
 void mspice_emu_fail(const struct mspice_emu_model *model, const char *code, const char *text);

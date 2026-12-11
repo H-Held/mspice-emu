@@ -1,0 +1,8 @@
+# emu#028: `power` messages of examples/stm32/power.c on stm32f4 (Renode,
+# 16 MIPS, one instruction = 62500 ps). One line per message:
+# <t in ps> <domain> <state> [<clock_hz>] [detail=<text>].
+0 cpu run 16000000
+1250000 cpu sleep
+1000000000 cpu run 16000000
+1000250000 cpu run 8000000
+1001000000 cpu stop

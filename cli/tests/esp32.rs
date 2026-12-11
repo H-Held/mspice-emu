@@ -221,8 +221,9 @@ mod speed_medium {
         };
         let mut client = Client::connect(&spec, Encoding::Json);
         let hello = client.hello_with(capabilities);
-        // The endpoint offers both; agreed are those in `capabilities`.
-        assert_eq!(hello.capabilities, ["pwm", "uart"]);
+        // The endpoint offers all; agreed are those in `capabilities`.
+        // Test-Change TC-028-2: `power` offered too (emu#028 R1).
+        assert_eq!(hello.capabilities, ["power", "pwm", "uart"]);
         (child, client)
     }
 

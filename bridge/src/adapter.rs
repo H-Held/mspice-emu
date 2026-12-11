@@ -112,6 +112,12 @@ pub trait Adapter: Send {
         Ok(())
     }
 
+    /// The engine agreed `power` (emu#028): report power changes. Adapters
+    /// whose emulator reports them always need nothing. Default: nothing.
+    fn enable_power(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+
     /// Ends a running [`Adapter::advance`] from another thread: it then
     /// returns an error soon. For adapters whose `advance` can run long
     /// (emulator processes). Default: none, `advance` always ends soon.

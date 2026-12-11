@@ -15,6 +15,8 @@
  *                                          PWM from <ps>; last: active high
  *   uart <ps> <uart> <bit_ps> <format> <byte>
  *                                          start bit of a TX byte
+ *   power <ps> <domain> <state> <hz> [<detail>]
+ *                                          power state (emu#028), hz 0: none
  *   stopped <ps> <event|horizon>
  *   log <code> <text>                      one line for stderr
  *   error <code> <text>                    fatal, the emulator exits 1
@@ -24,6 +26,7 @@
  *   uart <ps> <uart> <byte>                RX byte for <uart> at <ps> (pending)
  *   input <ps> <gpio|EN> <0|1>             input level from <ps> (pending, emu#023)
  *   discard <ps>                           drop pending inputs after <ps>
+ *   power <0|1>                            report power states (default 0)
  *   quit                                   exit 0
  *
  * Every output stops the run: the emulator thread waits in

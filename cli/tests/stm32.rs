@@ -234,6 +234,11 @@ mod speed_medium {
     /// Runs `serve` for `firmware` on `chip`; returns the process and a
     /// connected client after the handshake with `sample` and `uart`.
     fn serve(chip: &str, firmware: &str) -> (Child, Client) {
+        serve_with(chip, firmware, &["sample", "uart"])
+    }
+
+    /// Like [`serve`], with the engine capabilities `caps`.
+    fn serve_with(chip: &str, firmware: &str, caps: &[&str]) -> (Child, Client) {
         let mut child = spawn_in(
             &root(),
             &[
@@ -251,8 +256,9 @@ mod speed_medium {
             panic!("serve did not start (exit {code:?}): {stderr}");
         };
         let mut client = Client::connect(&spec, Encoding::Json);
-        let hello = client.hello_with(&["sample", "uart"]);
-        assert_eq!(hello.capabilities, ["sample", "uart"]);
+        let hello = client.hello_with(caps);
+        // Test-Change TC-028-2: `power` offered too (emu#028 R1).
+        assert_eq!(hello.capabilities, ["power", "sample", "uart"]);
         (child, client)
     }
 
@@ -324,6 +330,68 @@ mod speed_medium {
                     .collect::<Vec<u32>>()
             })
             .collect()
+    }
+
+    /// Every message but `stopped` of `advance` steps until `t_acc` is
+    /// `end`.
+    fn run_until(client: &mut Client, end: u64) -> Vec<Message> {
+        let mut events = Vec::new();
+        while client.accepted_time() < end {
+            let step = client.advance(end).unwrap();
+            events.extend(
+                step.into_iter()
+                    .filter(|message| !matches!(message, Message::Stopped { .. })),
+            );
+        }
+        events
+    }
+
+    fn power_trace(chip: &str) {
+        // emu#028 C4: run -> sleep (WFI, SysTick after 1 ms) -> run ->
+        // run 8 MHz (HPRE /2) -> stop (SLEEPDEEP).
+        let _slot = renode_slot();
+        let (child, mut client) = serve_with(chip, &firmware(chip, "power"), &["power", "uart"]);
+        client.pinmap_modes(chip, &[("PA5", "out")]);
+        let events = run_until(&mut client, 5 * MS);
+        close(client, child);
+        let trace = common::power_lines(&events);
+        let expected = match chip {
+            "stm32f4" => include_str!("traces/stm32f4_power.power"),
+            _ => include_str!("traces/stm32g0_power.power"),
+        };
+        common::check_power_trace(&trace, expected)
+            .unwrap_or_else(|error| panic!("{chip}: {error}\n{}", trace.join("\n")));
+        // C7: the trace check sees one swapped state.
+        let swapped = expected.replacen(" cpu sleep", " cpu stop", 1);
+        assert!(common::check_power_trace(&trace, &swapped).is_err());
+    }
+
+    #[test]
+    fn power_states_of_wfi_stop_and_clock_f4() {
+        power_trace("stm32f4");
+    }
+
+    #[test]
+    fn power_states_of_wfi_stop_and_clock_g0() {
+        power_trace("stm32g0");
+    }
+
+    #[test]
+    fn busy_loop_reports_no_sleep() {
+        // emu#028 C9: uart_echo polls the USART, never WFI.
+        let _slot = renode_slot();
+        for chip in CHIPS {
+            let (child, mut client) =
+                serve_with(chip, &firmware(chip, "uart_echo"), &["power", "uart"]);
+            client.pinmap_modes(chip, &[("PA2", "out"), ("PA3", "in")]);
+            let events = run_until(&mut client, 5 * MS);
+            close(client, child);
+            assert_eq!(
+                common::power_lines(&events),
+                ["0 cpu run 16000000"],
+                "{chip}: {events:?}"
+            );
+        }
     }
 
     #[test]

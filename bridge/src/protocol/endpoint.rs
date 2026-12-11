@@ -427,6 +427,9 @@ impl Endpoint {
             .filter(|cap| engine.capabilities.contains(cap))
             .cloned()
             .collect();
+        if self.agreed.iter().any(|cap| cap == "power") {
+            self.adapter.enable_power()?;
+        }
         self.timeout_ms = engine.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS);
         self.state = State::Ready;
         let reply = Hello {

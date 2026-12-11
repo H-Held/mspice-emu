@@ -167,3 +167,53 @@ fn inputs_without_a_handler_start_nothing() {
     assert_eq!(lines, ["ready", "edge 1000 2 1", "stopped 1000 event"]);
     assert_eq!(code, Some(0));
 }
+
+/// emu#028: `mspice_emu_power` stops the run like an output, but only
+/// after `power 1`; `power 0` switches it off again.
+#[test]
+fn power_states_after_power_on_only() {
+    let host = host_with(1, "power", &["FIXTURE_POWER"]);
+    let (lines, code) = run(
+        &host,
+        "run 1500\nrun 1500\npower 1\nrun 2500\nrun 2500\nrun 3500\nrun 3500\n\
+         power 0\nrun 4500\nrun 4500\nquit\n",
+    );
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "edge 1000 2 1",
+            "stopped 1000 event",
+            "stopped 1500 horizon",
+            "edge 2000 2 0",
+            "stopped 2000 event",
+            "power 2000 cpu idle 0 waiti",
+            "stopped 2000 event",
+            "edge 3000 2 1",
+            "stopped 3000 event",
+            "power 3000 cpu active 80000000",
+            "stopped 3000 event",
+            "edge 4000 2 0",
+            "stopped 4000 event",
+            "stopped 4500 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn bad_power_command_is_emu015() {
+    for line in ["power 2", "power", "power x"] {
+        let host = host_with(1, "badpower", &["FIXTURE_POWER"]);
+        let (lines, code) = run(&host, &format!("{line}\nrun 2500\n"));
+        assert_eq!(
+            lines,
+            [
+                "ready".to_string(),
+                format!("error EMU015 unknown command '{line}'")
+            ],
+            "{line}"
+        );
+        assert_eq!(code, Some(1), "{line}");
+    }
+}

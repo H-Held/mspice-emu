@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use crate::child::require_files;
 use crate::line_child::{LineChild, Wire};
-use crate::{Adapter, Error, Level, PinCaps, SimTime, Stop, UartEvent};
+use crate::{Adapter, Error, Level, PinCaps, PowerEvent, SimTime, Stop, UartEvent};
 
 /// Renode launcher of the portable release, relative to the repository root.
 #[cfg(not(windows))]
@@ -331,10 +331,10 @@ impl Renode {
                 command,
             ]
         };
-        Ok(Self {
-            child: LineChild::start_connecting(WIRE, commands, &PINS, CONNECT_TIMEOUT)?,
-            chip,
-        })
+        let mut child = LineChild::start_connecting(WIRE, commands, &PINS, CONNECT_TIMEOUT)?;
+        // emu#028: HSI 16 MHz from reset; the endpoint reports the changes.
+        child.report_first(PowerEvent::cpu(SimTime::default(), "run", Some(16_000_000)));
+        Ok(Self { child, chip })
     }
 
     fn adc_channel(&self, pin: &str) -> Option<usize> {
@@ -376,7 +376,11 @@ impl Adapter for Renode {
     }
 
     fn capabilities(&self) -> Vec<String> {
-        vec!["sample".to_string(), "uart".to_string()]
+        vec![
+            "power".to_string(),
+            "sample".to_string(),
+            "uart".to_string(),
+        ]
     }
 
     fn map_adc(&mut self, pins: &[String]) -> Result<(), Error> {

@@ -62,6 +62,8 @@ static mspice_emu_input_fn input_handler;
 static void *input_opaque;
 /* The first run enqueues MSPICE_EMU_PIN_START. */
 static int started;
+/* `power 1` from mspice-emu: power states are reported (emu#028). */
+static int power_on;
 
 static uint64_t unmodelled[UNMODELLED];
 static size_t unmodelled_count;
@@ -187,6 +189,8 @@ static void wait_for_run(void)
 		} else if (sscanf(line, "uart %" SCNu64 " %u %u", &ps, &uart, &byte) == 3 &&
 			   uart < UARTS && byte < 256) {
 			add_rx(ps, uart, (uint8_t)byte);
+		} else if (sscanf(line, "power %u", &level) == 1 && level < 2) {
+			power_on = (int)level;
 		} else if (sscanf(line, "discard %" SCNu64, &ps) == 1) {
 			while (rx_count && rx_queue[rx_count - 1].time > ps)
 				rx_count--;
@@ -385,6 +389,21 @@ int mspice_emu_input_handler(const struct mspice_emu_model *model, mspice_emu_in
 	input_handler = handler;
 	input_opaque = opaque;
 	return 0;
+}
+
+void mspice_emu_power(const struct mspice_emu_model *model, const char *domain, const char *state,
+		      uint64_t clock_hz, const char *detail)
+{
+	(void)model;
+	if (!active || !power_on)
+		return;
+	uint64_t now = host.now_ps(host.ctx);
+	if (detail)
+		say("power %" PRIu64 " %.32s %.32s %" PRIu64 " %.64s", now, domain, state, clock_hz,
+		    detail);
+	else
+		say("power %" PRIu64 " %.32s %.32s %" PRIu64, now, domain, state, clock_hz);
+	stop_event(now);
 }
 
 void mspice_emu_fail(const struct mspice_emu_model *model, const char *code, const char *text)
