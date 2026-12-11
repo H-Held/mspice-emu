@@ -1,10 +1,10 @@
 # 023 - Firmware upload simulation: serial bootloader, auto-reset, flash and boot
 
-- Status: ready
+- Status: in-progress
 - Difficulty: expert (ROM download mode in QEMU, strapping pins, esptool protocol over the simulated UART, timing of DTR/RTS)
 - Task: none
 - Requested by: Henry
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/023-esp32-upload-simulation
 - Merge into: dev
