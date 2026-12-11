@@ -11,3 +11,4 @@
 | 007 | E3 STM32 targets (F4 and G0) with Renode | done | 2026-12-09 | dev | [007](007-stm32-renode/SUMMARY.md) |
 | 008 | E7 FPGA / RTL target with Verilator | done | 2026-12-09 | dev | [008](008-fpga-rtl/SUMMARY.md) |
 | 011 | Cleanup after 001 to 005 | done | 2026-12-08 | dev | [011](011-cleanup/SUMMARY.md) |
+| 013 | fetch.sh rejects a destination that ends in a slash | done | 2026-12-11 | dev | [013](013-fetch-trailing-slash/SUMMARY.md) |
