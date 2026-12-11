@@ -93,6 +93,36 @@ cargo run --release --locked -p mspice-emu -- serve --target esp32s3 \
 - Linux only (QEMU build). Needs a C compiler, ninja, pkg-config, glib,
   libgcrypt, libslirp, pixman, python3 with venv, cmake.
 
+#### EN, strapping, upload (emu#023)
+
+- Pin `EN` (mode `in` only): low stops the chip (outputs reported low,
+  SRAM cleared); the rising edge latches `GPIO0`, `GPIO45`, `GPIO46` and
+  restarts the ROM. `GPIO0` low: ROM download mode (`boot:0x0
+  (DOWNLOAD(USB/UART0))`); high: flash boot. `GPIO0` low with `GPIO46`
+  high: `EMU050`. Mode `in` also on `GPIO3`, `GPIO45`, `GPIO46`. Inputs at
+  time 0 set the power-on strapping; `EN` low at time 0 holds the chip.
+  Defaults: internal pulls (`GPIO0` high, others low), `EN` high.
+- Flash writes of the guest (upload, NVS) stay in the run; the
+  `--firmware` file never changes.
+- Efuses `DIS_USB_SERIAL_JTAG_DOWNLOAD_MODE` and `DIS_USB_OTG_DOWNLOAD_MODE`
+  are set: the ROM downloads over UART0 only (USB is not modelled).
+- `--serial tcp:127.0.0.1:<port>` adds the board's USB-UART bridge: pins
+  `DTR`, `RTS` (mode `out`, idle high, low = asserted) for the auto-reset
+  circuit in the netlist, TXD/RXD wired to UART0. Stdout first line
+  `serial port on <address>`.
+- `mspice-emu upload <image> --port <address> [--baud <n>]` hands a flash
+  image (offset 0) to that port. The endpoint runs esptool's ROM path in
+  simulated time: classic reset (RTS low; after 100 ms DTR low, RTS high;
+  after 50 ms DTR high), `SYNC` (1000 ms), `CHANGE_BAUDRATE` (not at
+  115200), `SPI_ATTACH`, `SPI_SET_PARAMS`, `FLASH_DEFL_*`, `SPI_FLASH_MD5`,
+  hard reset (RTS low for 100 ms). Stdout: `connected to <address>, <n>
+  bytes`, one line `<t> ms <step>` per step, last `<t> ms done`; exit 0.
+  The new firmware boots in the same run. Example:
+  `examples/esp32s3-upload/`.
+- One upload per connection; the request is taken at the next `advance`
+  (start time = its start). `esptool.py --port socket://` is not supported
+  (it needs wall-clock timing).
+
 ### stm32f4, stm32g0 (emu#007)
 
 ```sh
@@ -185,6 +215,12 @@ cargo run --release --locked -p mspice-emu -- serve --target rtl_verilator \
 | `EMU025` | RTL design build failed (first Verilator error line) | 1 |
 | `EMU026` | RTL design called `$finish` (run stops, connection closed without `bye`) | 1 |
 | `EMU027` | Client closed the connection without `bye` | 1 |
+| `EMU050` | Invalid strapping at the rising edge of `EN` (esp32s3) | 1 |
+| `EMU051` | `upload`: no sync from ROM bootloader within 1000 ms (stdout names the failed step) | 1 |
+| `EMU052` | `upload`: image larger than the flash | 1 |
+| `EMU053` | `upload`: ROM command failed or timed out, MD5 differs, or the simulation ended | 1 |
+| `EMU054` | `upload`: image file cannot be read | 1 |
+| `EMU055` | `upload`: serial port cannot be reached or the request is invalid | 1 |
 | `P0001` to `P0013` | Protocol error (texts: MSpice `docs/protocol/DRAFT.md`) | 1 |
 
 `EMU006` also covers listen addresses: `listen address '<addr>' is not a

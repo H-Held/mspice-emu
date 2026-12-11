@@ -49,6 +49,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   driven in whole ps, inputs at the next clock edge; examples
   `examples/rtl/blink.v` and `echo.v`; `scripts/fetch-verilator.sh`;
   `EMU023` to `EMU026`. (Y)
+- `esp32s3` upload simulation (emu#023): pin `EN` and strapping inputs
+  (`GPIO0`, `GPIO3`, `GPIO45`, `GPIO46`; ROM download mode), QEMU patch
+  0005, line command `input`; `serve --serial` (USB-UART bridge with pins
+  `DTR`, `RTS`); `mspice-emu upload <image> --port <address> [--baud <n>]`
+  (ESP ROM bootloader protocol in simulated time, MD5 check, hard reset);
+  example `examples/esp32s3-upload/`; `EMU050` to `EMU055`. Power-on boot
+  mode is now `0x8` (GPIO0 pull-up), flash writes stay in the run. (Y)
 
 ### Fixed
 

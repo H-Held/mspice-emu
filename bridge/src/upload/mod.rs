@@ -13,6 +13,7 @@
 //! asserted, GPIO0 low for DTR asserted with RTS not asserted.
 
 pub(crate) mod md5;
+pub mod port;
 mod rom;
 
 use std::collections::VecDeque;
@@ -149,6 +150,7 @@ pub struct Host {
     en_rose: bool,
     reports: Vec<Report>,
     outcome: Outcome,
+    step: Stage,
 }
 
 impl Host {
@@ -182,6 +184,7 @@ impl Host {
             en_rose: false,
             reports: Vec::new(),
             outcome: Outcome::Running,
+            step: Stage::Reset,
         })
     }
 
@@ -203,6 +206,18 @@ impl Host {
 
     pub const fn outcome(&self) -> &Outcome {
         &self.outcome
+    }
+
+    /// Name of the step in progress (for an upload cut short).
+    pub const fn step(&self) -> &'static str {
+        self.step.name()
+    }
+
+    /// Ends a running upload with `error` (the simulation ended).
+    pub fn abort(&mut self, error: Error) {
+        if self.outcome == Outcome::Running {
+            self.fail(error);
+        }
     }
 
     /// Progress lines since the last call.
@@ -310,6 +325,7 @@ impl Host {
     }
 
     fn enter(&mut self, time: u64, stage: Stage, out: &mut Vec<HostOut>) {
+        self.step = stage;
         match stage {
             Stage::Reset | Stage::HardReset => {}
             Stage::Sync => {
@@ -381,8 +397,7 @@ impl Host {
         timeout: u64,
         out: &mut Vec<HostOut>,
     ) {
-        let frame_ps = 10 * 1_000_000_000_000 / self.tx_baud;
-        let end = time + bytes.len() as u64 * frame_ps;
+        let end = time + bytes.len() as u64 * frame_ps(self.tx_baud);
         let id = self.next_id;
         self.next_id += 1;
         self.awaiting = Some(Await {
@@ -470,6 +485,7 @@ impl Host {
     }
 
     fn hard_reset(&mut self, time: u64) {
+        self.step = Stage::HardReset;
         self.report(time, Stage::HardReset.name().to_string());
         self.schedule(time, Action::Pin("DTR", Level::High));
         self.schedule(time + CONTROL_GAP, Action::Pin("RTS", Level::Low));
@@ -531,6 +547,11 @@ impl Host {
             None => "no ROM output after EN rose".to_string(),
         }
     }
+}
+
+/// One 8N1 frame (10 bits) at `baud`, in ps.
+pub(crate) const fn frame_ps(baud: u64) -> u64 {
+    10 * 1_000_000_000_000 / baud
 }
 
 /// esptool `timeout_per_mb`: at least the default timeout.

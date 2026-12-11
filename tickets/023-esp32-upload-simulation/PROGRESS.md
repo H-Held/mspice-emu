@@ -60,6 +60,28 @@ Step 1 of 5 done: EN and strapping on `esp32s3` (R1).
   `advance` step. Test `en_pulse_does_not_depend_on_the_step_size`.
 - 2026-12-11: `snapshot=on` on the flash drive: ROM writes (upload) and NVS
   writes never change the `--firmware` file (data loss otherwise).
+- 2026-12-11: No raw esptool mode on the serial port. esptool times its
+  reads in wall-clock seconds; virtual time would have to be paced to the
+  wall clock, then runs are not repeatable. R2 allows esptool *or* the
+  built-in `upload`; only `upload` is offered.
+- 2026-12-11: Upload host runs inside the endpoint (state machine in ps);
+  `upload` only hands in the image and prints steps. Start time = start of
+  the `advance` that takes the request.
+- 2026-12-11: Host timing = esptool 5.x: control line write 1 ms apart,
+  classic reset 100 ms / 50 ms, SYNC every 100 ms for 1000 ms, reply
+  turnaround 1 ms, timeouts 3 s, erase 40 s/MB, MD5 8 s/MB, block 0x400.
+- 2026-12-11: Codes: EMU053 ROM error/timeout/MD5/end of run, EMU054
+  image unreadable, EMU055 port errors (reserved range EMU050-059).
+- 2026-12-11: miniz_oxide (MIT OR Zlib OR Apache-2.0, used under MIT) for
+  zlib; own MD5 (RFC 1321 tests).
+- 2026-12-11: Efuses DIS_USB_SERIAL_JTAG_DOWNLOAD_MODE (BLK0 bit 132) and
+  DIS_USB_OTG_DOWNLOAD_MODE (bit 159) set by patch 0005. Without them the
+  ROM in joint download mode handles UART0 RX with device number 4
+  (USB-Serial-JTAG, `UartDev` byte at 0x3FCEF14C), reads 0x5FFD0000 and
+  panics (LoadStoreError) at the first SYNC, also in plain QEMU without
+  the patches (wall clock: sometimes not). USB download is out of scope.
+- 2026-12-11: System timer counters reset in the EN rise path, not in the
+  device reset (the ROM resets the peripheral and expects time to go on).
 - 2026-12-11: Patch number `0005`. emu#021 (ESP32 classic) may add patches
   too; who merges second renumbers if both use `0005`.
 
@@ -84,7 +106,8 @@ Step 1 of 5 done: EN and strapping on `esp32s3` (R1).
 
 ## Test changes
 
-None.
+- TC-023-1: `cli/tests/cli.rs` `help_shows_every_command`: help gains the
+  `--serial` and `upload` lines (R2, R3). Row in `docs/TEST_CHANGES.md`.
 
 ## Open problems
 

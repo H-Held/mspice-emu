@@ -11,6 +11,119 @@
 //! `boot:0x0 (DOWNLOAD(USB/UART0))` and `waiting for download` with GPIO0
 //! low.
 
+/// `upload` and `serve --serial` errors without QEMU.
+mod arguments {
+    use crate::common::{finish, spawn_in};
+
+    fn mspice_emu(args: &[&str]) -> (Option<i32>, String, String) {
+        finish(spawn_in(&super::speed_medium_root(), args))
+    }
+
+    #[test]
+    fn unreadable_image_is_emu054() {
+        let (code, _, stderr) =
+            mspice_emu(&["upload", "no-such-image.bin", "--port", "tcp:127.0.0.1:9"]);
+        assert_eq!(code, Some(1));
+        assert_eq!(
+            stderr,
+            "error EMU054: cannot read image 'no-such-image.bin'\n"
+        );
+    }
+
+    #[test]
+    fn closed_port_is_emu055() {
+        // A port nobody listens on: bind, read the number, close.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let (code, _, stderr) = mspice_emu(&[
+            "upload",
+            "Cargo.toml",
+            "--port",
+            &format!("tcp:127.0.0.1:{port}"),
+        ]);
+        assert_eq!(code, Some(1));
+        assert!(
+            stderr.starts_with(&format!(
+                "error EMU055: serial port: cannot connect to 'tcp:127.0.0.1:{port}': "
+            )),
+            "{stderr}"
+        );
+    }
+
+    #[test]
+    fn bad_upload_arguments_are_emu006() {
+        let cases: [(&[&str], &str); 5] = [
+            (
+                &["upload", "--port", "tcp:127.0.0.1:9"],
+                "missing image file",
+            ),
+            (&["upload", "a.bin"], "missing option '--port'"),
+            (
+                &[
+                    "upload",
+                    "a.bin",
+                    "--port",
+                    "tcp:127.0.0.1:9",
+                    "--baud",
+                    "300",
+                ],
+                "invalid value '300' for '--baud'; expected 1200 to 5000000",
+            ),
+            (
+                &["upload", "a.bin", "--port", "unix:/x"],
+                "invalid port 'unix:/x'; expected tcp:<loopback ip>:<port>",
+            ),
+            (&["upload", "a.bin", "b.bin"], "unexpected argument 'b.bin'"),
+        ];
+        for (args, reason) in cases {
+            let (code, _, stderr) = mspice_emu(args);
+            assert_eq!(code, Some(2), "{args:?}");
+            assert_eq!(
+                stderr,
+                format!("error EMU006: {reason}; see 'mspice-emu --help'\n"),
+                "{args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn serial_is_for_esp32s3_only() {
+        let (code, _, stderr) = mspice_emu(&[
+            "serve",
+            "--target",
+            "scripted",
+            "--serial",
+            "tcp:127.0.0.1:0",
+        ]);
+        assert_eq!(code, Some(2));
+        assert_eq!(
+            stderr,
+            "error EMU006: '--serial' is for target esp32s3, not 'scripted'; see 'mspice-emu --help'\n"
+        );
+        let (code, _, stderr) = mspice_emu(&[
+            "serve",
+            "--target",
+            "esp32s3",
+            "--firmware",
+            "x.bin",
+            "--serial",
+            "tcp:10.0.0.1:5",
+        ]);
+        assert_eq!(code, Some(2));
+        assert_eq!(
+            stderr,
+            "error EMU006: invalid serial address 'tcp:10.0.0.1:5'; expected tcp:<loopback ip>:<port>\n"
+        );
+    }
+}
+
+fn speed_medium_root() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
+}
+
 mod speed_medium {
     use std::process::Child;
 
@@ -227,5 +340,377 @@ mod speed_medium {
         assert!(banner.starts_with("ESP-ROM:esp32s3"), "{banner:?}");
         assert!(banner.contains(FLASH_BOOT), "{banner:?}");
         assert!(!gpio2(&events).is_empty());
+    }
+}
+
+/// R2 to R5: `serve --serial` and `mspice-emu upload` with a test engine
+/// that models the board's two-transistor auto-reset circuit.
+mod speed_medium_upload {
+    use std::io::Read;
+    use std::process::{Child, ChildStdout};
+    use std::time::{Duration, Instant};
+
+    use crate::client::{Client, Got, STEP};
+    use crate::common::{finish, spawn_in};
+    use mspice_emu_bridge::protocol::{Encoding, Message};
+
+    const MS: u64 = 1_000_000_000;
+    const US: u64 = 1_000_000;
+    /// EN with 10 kOhm / 1 uF crosses V_IH (0.75 VDD) after 1.386 tau.
+    const EN_RC: u64 = 13_863 * US;
+    const FLASH_BOOT: &str = "boot:0x8 (SPI_FAST_FLASH_BOOT)";
+
+    fn line(stdout: &mut ChildStdout) -> String {
+        // Byte by byte: a buffered reader would swallow the next lines.
+        let mut bytes = Vec::new();
+        let mut byte = [0u8];
+        while stdout.read(&mut byte).unwrap() == 1 && byte[0] != b'\n' {
+            bytes.push(byte[0]);
+        }
+        String::from_utf8(bytes).unwrap()
+    }
+
+    /// `serve` of `firmware` with the USB-UART bridge; the engine maps
+    /// UART0 TX, DTR, RTS, EN, GPIO0.
+    fn serve(firmware: &str) -> (Child, Client, String) {
+        let firmware = format!("downloads/examples/esp32s3/{firmware}.bin");
+        let mut child = spawn_in(
+            &super::speed_medium_root(),
+            &[
+                "serve",
+                "--target",
+                "esp32s3",
+                "--firmware",
+                &firmware,
+                "--encoding",
+                "json",
+                "--serial",
+                "tcp:127.0.0.1:0",
+            ],
+        );
+        let stdout = child.stdout.as_mut().unwrap();
+        let serial = line(stdout);
+        let Some(serial) = serial.strip_prefix("serial port on ").map(str::to_string) else {
+            let (code, _, stderr) = finish(child);
+            panic!("serve did not start (exit {code:?}): {serial} {stderr}");
+        };
+        let listening = line(stdout);
+        let spec = listening.strip_prefix("listening on ").unwrap().to_string();
+        let mut client = Client::connect(&spec, Encoding::Json);
+        client.hello_with(&["uart"]);
+        client.pinmap_modes(
+            "esp32s3",
+            &[
+                ("GPIO43", "out"),
+                ("DTR", "out"),
+                ("RTS", "out"),
+                ("EN", "in"),
+                ("GPIO0", "in"),
+            ],
+        );
+        (child, client, serial)
+    }
+
+    /// `mspice-emu upload`; returns after its first line (request sent).
+    fn upload(image: &str, serial: &str, baud: &str) -> Child {
+        let mut child = spawn_in(
+            &super::speed_medium_root(),
+            &["upload", image, "--port", serial, "--baud", baud],
+        );
+        let first = line(child.stdout.as_mut().unwrap());
+        assert!(first.starts_with("connected to "), "{first}");
+        child
+    }
+
+    /// Engine side of the board: DTR/RTS of the bridge drive EN and GPIO0
+    /// through Q1/Q2; EN rises after `en_delay` (RC), falls at once.
+    struct Board {
+        client: Client,
+        /// The `serve` process.
+        child: Option<Child>,
+        t_acc: u64,
+        en_delay: u64,
+        dtr: u8,
+        rts: u8,
+        en_low: bool,
+        /// Inputs not yet reached. Sent before each `advance` whose
+        /// horizon contains them (DRAFT.md section 7: not after `until`;
+        /// dropped by the endpoint after an early stop before them).
+        /// Last field: sent with the current `advance`.
+        pending: Vec<(u64, &'static str, u8, bool)>,
+        events: Vec<Message>,
+    }
+
+    impl Board {
+        fn new(client: Client, child: Child, en_delay: u64) -> Self {
+            Self {
+                client,
+                child: Some(child),
+                t_acc: 0,
+                en_delay,
+                dtr: 1,
+                rts: 1,
+                en_low: false,
+                pending: Vec::new(),
+                events: Vec::new(),
+            }
+        }
+
+        fn input(&mut self, t: u64, pin: &'static str, level: u8) {
+            self.pending.push((t, pin, level, false));
+        }
+
+        fn circuit(&mut self, t: u64, pin: &str, level: u8) {
+            let gpio0_before = u8::from(!(self.dtr == 0 && self.rts == 1));
+            if pin == "DTR" {
+                self.dtr = level;
+            } else {
+                self.rts = level;
+            }
+            let gpio0 = u8::from(!(self.dtr == 0 && self.rts == 1));
+            if gpio0 != gpio0_before {
+                self.input(t, "GPIO0", gpio0);
+            }
+            let pulled = self.dtr == 1 && self.rts == 0;
+            if pulled && !self.en_low {
+                self.en_low = true;
+                self.pending.retain(|(_, pin, _, _)| *pin != "EN");
+                self.input(t, "EN", 0);
+            } else if !pulled && self.en_low {
+                self.en_low = false;
+                self.input(t + self.en_delay, "EN", 1);
+            }
+        }
+
+        /// One `advance` (no 100 ms quiet check: thousands of them).
+        fn advance(&mut self, until: u64) {
+            if !self.try_advance(until) {
+                let (code, _, stderr) = finish(self.child.take().unwrap());
+                let text = self.text(0, u64::MAX);
+                let tail: String = text
+                    .chars()
+                    .rev()
+                    .take(1500)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect();
+                panic!(
+                    "endpoint closed at {} ps (exit {code:?}): {stderr}UART0 tail: {tail:?}",
+                    self.t_acc
+                );
+            }
+        }
+
+        fn try_advance(&mut self, until: u64) -> bool {
+            for (t, pin, level, sent) in &mut self.pending {
+                if *t <= until {
+                    *sent = true;
+                    self.client.send(&Message::Edge {
+                        t: *t,
+                        pin: (*pin).to_string(),
+                        level: *level,
+                    });
+                }
+            }
+            self.client.send(&Message::Advance { until });
+            loop {
+                let message = match self.client.recv(STEP) {
+                    Got::Message(message) => message,
+                    Got::Closed => return false,
+                    other => panic!("no 'stopped': {other:?}"),
+                };
+                match message {
+                    Message::Stopped { at, .. } => {
+                        self.t_acc = at;
+                        // Applied: sent and reached. Sent after `at`:
+                        // dropped by the endpoint, sent again. New ones
+                        // (from edges of this advance) stay.
+                        self.pending.retain(|(t, _, _, sent)| !(*sent && *t <= at));
+                        for (_, _, _, sent) in &mut self.pending {
+                            *sent = false;
+                        }
+                        return true;
+                    }
+                    Message::Edge { t, ref pin, level } if pin == "DTR" || pin == "RTS" => {
+                        let pin = pin.clone();
+                        self.events.push(message);
+                        self.circuit(t, &pin, level);
+                    }
+                    other => self.events.push(other),
+                }
+            }
+        }
+
+        /// Runs until `uploader` exits (at most to `limit`), then `after`
+        /// more. Returns the exit code, stdout, stderr of the uploader and
+        /// the time it ended.
+        fn run(
+            &mut self,
+            uploader: Child,
+            limit: u64,
+            after: u64,
+        ) -> ((Option<i32>, String, String), u64) {
+            let mut uploader = uploader;
+            let wall = Instant::now() + Duration::from_secs(600);
+            while uploader.try_wait().unwrap().is_none() {
+                assert!(self.t_acc < limit, "upload did not end by {limit} ps");
+                assert!(Instant::now() < wall, "upload too slow");
+                self.advance(self.t_acc + 5 * MS);
+            }
+            let end = self.t_acc;
+            while self.t_acc < end + after {
+                self.advance((self.t_acc + 5 * MS).min(end + after));
+            }
+            (finish(uploader), end)
+        }
+
+        fn text(&self, from: u64, to: u64) -> String {
+            let bytes: Vec<u8> = self
+                .events
+                .iter()
+                .filter_map(|message| match message {
+                    Message::Uart(uart) if uart.t >= from && uart.t < to => Some(uart.data.clone()),
+                    _ => None,
+                })
+                .flatten()
+                .collect();
+            String::from_utf8_lossy(&bytes).into_owned()
+        }
+
+        fn close(mut self) {
+            self.client.bye();
+            let (code, _, stderr) = finish(self.child.take().unwrap());
+            assert_eq!(code, Some(0), "{stderr}");
+        }
+    }
+
+    /// `uart_echo` without the erased rest of the flash (as an app image
+    /// of `idf.py` is shorter than the flash), in a temporary file.
+    fn short_image(name: &str) -> String {
+        let image = std::fs::read(
+            super::speed_medium_root().join("downloads/examples/esp32s3/uart_echo.bin"),
+        )
+        .unwrap();
+        let used = image.iter().rposition(|byte| *byte != 0xFF).unwrap() + 1;
+        let path = std::env::temp_dir().join(format!(
+            "mspice-emu-upload-{}-{name}.bin",
+            std::process::id()
+        ));
+        std::fs::write(&path, &image[..used.next_multiple_of(4096)]).unwrap();
+        path.display().to_string()
+    }
+
+    #[test]
+    fn upload_through_the_auto_reset_circuit_boots_the_new_image() {
+        // R2, R3, R4, R5 (with EN capacitor): blink runs, the upload resets
+        // into download mode, writes uart_echo, resets; uart_echo starts
+        // ('<' and '>') in the same run.
+        let image = short_image("ok");
+        let (child, client, serial) = serve("blink");
+        let uploader = upload(&image, &serial, "921600");
+        let mut board = Board::new(client, child, EN_RC);
+        let ((code, stdout, stderr), end) = board.run(uploader, 30_000 * MS, 300 * MS);
+        assert_eq!((code, stderr.as_str()), (Some(0), ""), "{stdout}");
+        let steps: Vec<&str> = stdout
+            .lines()
+            .map(|line| line.split_once(" ms ").map_or(line, |(_, step)| step))
+            .collect();
+        assert_eq!(
+            steps[..4],
+            [
+                "reset into download mode",
+                "sync",
+                "change baud rate to 921600",
+                "attach flash"
+            ]
+        );
+        assert!(steps[4].starts_with("erase and write "), "{stdout}");
+        assert_eq!(steps[5..], ["verify", "hard reset", "done"], "{stdout}");
+        // The reset starts at 1 ms, before blink's ROM banner: the first
+        // banner is the download mode.
+        let download = board.text(0, 300 * MS);
+        assert!(
+            download.contains("boot:0x0 (DOWNLOAD(USB/UART0))\r\nwaiting for download"),
+            "{download:?}"
+        );
+        let after = board.text(end - 100 * MS, end + 300 * MS);
+        assert!(after.contains(FLASH_BOOT), "{after:?}");
+        assert!(after.ends_with("<>"), "{after:?}");
+        board.close();
+        std::fs::remove_file(image).unwrap();
+    }
+
+    #[test]
+    fn without_en_capacitor_the_upload_names_the_failed_step() {
+        // R5 (negative): EN follows the transistors at once. DTR and RTS
+        // change one after the other, so EN rises while GPIO0 is still
+        // high: the ROM boots the flash and never answers SYNC.
+        let image = short_image("nocap");
+        let (child, client, serial) = serve("blink");
+        let uploader = upload(&image, &serial, "115200");
+        let mut board = Board::new(client, child, 0);
+        let ((code, stdout, stderr), _) = board.run(uploader, 5_000 * MS, MS);
+        assert_eq!(code, Some(1), "{stdout}");
+        assert_eq!(
+            stderr,
+            "error EMU051: no sync from ROM bootloader within 1000 ms\n"
+        );
+        assert!(
+            stdout.trim_end().ends_with(
+                "failed step 'reset into download mode': ROM reports boot:0x8 \
+                 (SPI_FAST_FLASH_BOOT), not download mode; GPIO0 must be low at the rising \
+                 edge of EN"
+            ),
+            "{stdout}"
+        );
+        board.close();
+        std::fs::remove_file(image).unwrap();
+    }
+
+    #[test]
+    fn image_larger_than_the_flash_is_emu052() {
+        let path =
+            std::env::temp_dir().join(format!("mspice-emu-upload-{}-big.bin", std::process::id()));
+        std::fs::write(&path, vec![0u8; (4 << 20) + 1]).unwrap();
+        let (child, client, serial) = serve("blink");
+        let uploader = upload(&path.display().to_string(), &serial, "115200");
+        let mut board = Board::new(client, child, EN_RC);
+        let ((code, _, stderr), end) = board.run(uploader, 100 * MS, MS);
+        assert_eq!(code, Some(1));
+        assert_eq!(
+            stderr,
+            "error EMU052: image 4194305 bytes larger than flash 4194304 bytes\n"
+        );
+        // Nothing happened on the board.
+        assert!(end <= 10 * MS, "{end}");
+        assert!(
+            !board
+                .events
+                .iter()
+                .any(|event| matches!(event, Message::Edge { .. }))
+        );
+        board.close();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn end_of_simulation_during_the_upload_is_emu053() {
+        let image = short_image("cut");
+        let (child, client, serial) = serve("blink");
+        let mut uploader = upload(&image, &serial, "115200");
+        let mut board = Board::new(client, child, EN_RC);
+        while board.t_acc < 400 * MS {
+            board.advance(board.t_acc + 5 * MS);
+        }
+        assert!(uploader.try_wait().unwrap().is_none());
+        board.close();
+        let (code, _, stderr) = finish(uploader);
+        assert_eq!(code, Some(1));
+        assert_eq!(
+            stderr,
+            "error EMU053: ROM bootloader, step 'write flash': the simulation ended\n"
+        );
+        std::fs::remove_file(image).unwrap();
     }
 }

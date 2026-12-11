@@ -5,8 +5,10 @@
 # from the engine. EN low stops both cores, clears the internal SRAM and
 # reports every driven pin low; EN high latches GPIO0, GPIO45, GPIO46 into
 # GPIO_STRAP and resets the whole chip at once (ROM download mode with
-# GPIO0 low). GPIO outputs, IO_MUX and the system timer counters start
-# again from their power-on state at a machine reset.
+# GPIO0 low). GPIO outputs and IO_MUX start again from their power-on
+# state at a machine reset, the system timer counters at EN high. Efuses
+# DIS_USB_SERIAL_JTAG_DOWNLOAD_MODE and DIS_USB_OTG_DOWNLOAD_MODE are set
+# (download over UART0 only).
 # Applies after 0001 to 0004 (scripts/build-qemu.sh).
 --- a/hw/gpio/esp32_gpio.c
 +++ b/hw/gpio/esp32_gpio.c
@@ -45,22 +47,6 @@
  }
  
  static void esp32_gpio_realize(DeviceState *dev, Error **errp)
---- a/hw/timer/esp_systimer.c
-+++ b/hw/timer/esp_systimer.c
-@@ -624,6 +624,13 @@
-         comp->irq = irq;
-         comp->systimer = s;
-     }
-+    /* mspice-emu (emu#023): the counters start again at 0, as after a
-+     * power-on reset (EN); they kept counting through a machine reset. */
-+    const int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
-+    for (int i = 0; i < ESP_SYSTIMER_COUNTER_COUNT; i++) {
-+        memset(&s->counter[i], 0, sizeof(s->counter[i]));
-+        s->counter[i].base = now;
-+    }
-     esp_systimer_default_conf(s);
- }
- 
 --- a/hw/xtensa/esp32s3.c
 +++ b/hw/xtensa/esp32s3.c
 @@ -62,6 +62,7 @@
@@ -93,7 +79,7 @@
  
      if (hold == env->runstall) {
          return;
-@@ -327,6 +334,104 @@
+@@ -327,6 +334,138 @@
      }
  }
  
@@ -108,6 +94,25 @@
 + * GPIO3 (JTAG source) is latched by the chip but not in this register here.
 + * GPIO0 low with GPIO46 high is not allowed (datasheet): EMU050.
 + */
++/*
++ * Download over UART0 only (emu#023): DIS_USB_SERIAL_JTAG_DOWNLOAD_MODE
++ * (BLK0 bit 132) and DIS_USB_OTG_DOWNLOAD_MODE (bit 159). Without them
++ * the ROM in joint download mode serves UART0 RX with the USB-Serial-JTAG
++ * device number, reads 0x5FFD0000 and panics (LoadStoreError). In the
++ * efuse mirror (no efuse file given), so a machine reset keeps them.
++ */
++static void esp32s3_mspice_efuses(Esp32s3SocState *s)
++{
++    const uint32_t bits = (1u << (132 - 128)) | (1u << (159 - 128));
++    ESPEfuseState *efuse = &s->efuse.parent;
++
++    if (efuse->mirror) {
++        ((ESPEfuseBlocks *)efuse->mirror)->rd_repeat_data3 |= bits;
++    }
++    efuse->efuses.blocks.rd_repeat_data3 |= bits;
++    efuse->efuses_internal.blocks.rd_repeat_data3 |= bits;
++}
++
 +static void esp32s3_mspice_boot(Esp32s3SocState *s, bool reset)
 +{
 +    int g0 = s->mspice_level[0], g3 = s->mspice_level[3];
@@ -122,6 +127,7 @@
 +        return;
 +    }
 +    s->gpio.parent.strap_mode = (uint32_t)(g0 << 3 | g46 << 2 | g45 << 5);
++    esp32s3_mspice_efuses(s);
 +    s->mspice_held = false;
 +    if (reset) {
 +        /*
@@ -135,6 +141,20 @@
 +        }
 +        s->requested_reset = 0;
 +        qemu_system_reset(SHUTDOWN_CAUSE_SUBSYSTEM_RESET);
++        /*
++         * The system timer counters keep counting through a device reset
++         * (the ROM resets the peripheral and expects time to go on); after
++         * power-on they start at 0.
++         */
++        const int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++        for (int i = 0; i < ESP_SYSTIMER_COUNTER_COUNT; i++) {
++            ESPSysTimerCounter *counter = &s->systimer.parent.counter[i];
++            counter->value = 0;
++            counter->toload = 0;
++            counter->flushed = 0;
++            counter->frac = 0;
++            counter->base = now;
++        }
 +    } else {
 +        for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
 +            esp32s3_update_runstall(s, i);
@@ -198,7 +218,7 @@
  static void esp32s3_cpu_stall(void* opaque, int n, int level)
  {
      Esp32s3SocState *s = ESP32S3_SOC(opaque);
-@@ -554,6 +659,7 @@
+@@ -554,6 +693,7 @@
      }
  
      qemu_register_reset((QEMUResetHandler*) esp32s3_soc_reset, dev);

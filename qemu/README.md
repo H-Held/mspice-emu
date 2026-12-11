@@ -27,7 +27,9 @@ emu#006. QEMU itself is not in this repository and not a submodule:
     EN low stops the cores, clears the internal SRAM, reports driven pins
     low; EN high latches GPIO0, GPIO45, GPIO46 into `GPIO_STRAP` and resets
     the chip at once (GPIO0 low: ROM download mode). GPIO outputs, IO_MUX
-    and system timer counters restart from their power-on state.
+    and system timer counters restart from their power-on state. Efuses
+    `DIS_USB_SERIAL_JTAG_DOWNLOAD_MODE`, `DIS_USB_OTG_DOWNLOAD_MODE` set:
+    download over UART0 only.
 - The hook ABI for device models: `bridge/include/mspice_emu.h`
   (`MSPICE_EMU_ABI` 1).
 

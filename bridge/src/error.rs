@@ -114,6 +114,15 @@ pub enum Error {
         step: &'static str,
         text: String,
     },
+    /// Upload (emu#023): the image file cannot be read.
+    UploadImage {
+        path: String,
+    },
+    /// Upload (emu#023): serial port of the endpoint (connection,
+    /// request).
+    UploadPort {
+        text: String,
+    },
 }
 
 impl Error {
@@ -143,6 +152,8 @@ impl Error {
             Self::UploadSync { .. } => "EMU051",
             Self::ImageTooLarge { .. } => "EMU052",
             Self::Rom { .. } => "EMU053",
+            Self::UploadImage { .. } => "EMU054",
+            Self::UploadPort { .. } => "EMU055",
         }
     }
 }
@@ -217,6 +228,8 @@ impl fmt::Display for Error {
                 write!(f, "image {size} bytes larger than flash {flash} bytes")
             }
             Self::Rom { step, text } => write!(f, "ROM bootloader, step '{step}': {text}"),
+            Self::UploadImage { path } => write!(f, "cannot read image '{path}'"),
+            Self::UploadPort { text } => write!(f, "serial port: {text}"),
             Self::AdcUnmapped { channel } => {
                 write!(f, "ADC channel {channel} has no mapped node")
             }
