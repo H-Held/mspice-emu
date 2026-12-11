@@ -12,7 +12,7 @@ counts.
 | 014 | simavr bridge reads the ELF device name only inside its section | in-progress | easy | DennisPockrandt | dev | none |
 | 015 | Endpoint keeps a sample that follows an output event | in-progress | medium | DennisPockrandt | dev | none |
 | 016 | Checkpoint and restore when the capability is offered | ready | medium | none | dev | none |
-| 017 | Reply timeout also runs while a frame is partial | ready | medium | none | dev | none |
+| 017 | Reply timeout also runs while a frame is partial | in-progress | medium | DennisPockrandt | dev | none |
 | 018 | Prebuilt emulator package for the installer | ready | hard | none | dev | emu#006, emu#007, emu#008 (all done) |
 | 019 | RTL on Windows without own build: evaluate two routes | ready | medium | none | dev | emu#008 (done) |
 | 020 | ESP32-S3 demo firmware for the product example | ready | easy | none | dev | none (emu#006 done) |
