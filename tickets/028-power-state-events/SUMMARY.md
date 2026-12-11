@@ -42,7 +42,10 @@
 | `cargo test -p mspice-emu --test avr` | 27 passed, 0 failed |
 | `cargo test -p mspice-emu --test esp32 power` / `blink_reports_waiti` | 4 passed, 0 failed |
 | `cargo test -p mspice-emu --test stm32` (power tests) | passed |
-| full workspace before merge | see the report of the merge commit |
+| `cargo test --workspace --release --locked --no-fail-fast` after the merge of origin/dev (host load 50 to 80 on 12 cores) | 340 passed, 22 failed: 10 rtl (EMU008, no verilator in this worktree), 8 Renode (step timeout / no connection in 120 s), 4 ESP32 classic (step timeout) |
+| `cargo test --release -p mspice-emu --test esp32 classic:: -- --test-threads=2` | 17 passed, 0 failed |
+| `cargo test --release -p mspice-emu --test stm32 -- --test-threads=2` (load 25 to 43) | 22 passed, 3 failed: blink 100 ms horizons hit the 10 s step timeout |
+| `cargo fmt --all --check`, Docker clippy Rust 1.100 `-D warnings` | ok, CLIPPY 0 |
 
 ## Test changes
 
@@ -53,7 +56,10 @@
 
 ## Not verified, open points
 
-- Renode tests hit the 10 s step timeout at host load 50+ (also with the
-  old `MspiceEndpoint.cs`, measured); rerun when the host is quiet.
+- Renode blink tests (one `advance` of 100 ms or more) hit the 10 s step
+  timeout at host load 25+; at load 50 the old `MspiceEndpoint.cs` took
+  7.1 s and the new one 8.7 s for 100 ms (one sample each, noisy). Rerun
+  the STM32 suite on a quiet host before the merge into dev.
+- rtl tests not run (no verilator in this worktree); rtl is unchanged.
 - Radio states (`domain` `radio`) after 024 to 027 have emulator support.
 - ESP32-S3 light/deep sleep needs an RTC_CNTL sleep model in QEMU.
