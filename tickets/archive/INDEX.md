@@ -27,3 +27,4 @@
 | 036 | Radio: a carrier touching the band edge does not interfere | done | 2026-12-11 | dev | [036](036-radio-band-edge/SUMMARY.md) |
 | 030 | simavr bridge keeps every pending input beyond the simavr timer pool | done | 2026-12-11 | dev | [030](030-simavr-input-timer-pool/SUMMARY.md) |
 | 031 | AVR UART: reserved parity mode gives the same format and frame length | done | 2026-12-11 | dev | [031](031-avr-uart-reserved-parity/SUMMARY.md) |
+| 037 | Test value_split_but_completed_in_time_is_accepted fails on slow runners | done | 2026-12-11 | dev | [037](037-flaky-split-value-test/SUMMARY.md) |

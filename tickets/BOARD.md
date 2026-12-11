@@ -16,7 +16,6 @@ counts.
 | 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
 | 028 | [Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR](028-power-state-events/rd.md) | ready | hard | none | dev | none |
-| 037 | [Test value_split_but_completed_in_time_is_accepted fails on slow runners](037-flaky-split-value-test/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
 | 038 | [ESP32-S3: GPIO32 to GPIO48 as plain outputs are reported](038-esp32s3-gpio-bank1-outputs/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 039 | [After `mspice-emu upload` QEMU ends with EMU010 instead of booting the new firmware](039-upload-hard-reset-boots/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 040 | [ESP32-S3: UART1 messages carry the pins of the GPIO matrix routing](040-uart1-pin-routing/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
@@ -90,3 +89,4 @@ None. Closed on 2026-12-09:
   `close`; same 3 lines expected.
 - TC-035-1 (emu#035): 9 radio config value errors name their line.
   Entries stay after archiving.
+- TC-037-1 (emu#037): `T_REPLY` 800 ms in the positive split-frame test.

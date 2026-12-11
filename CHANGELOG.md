@@ -85,6 +85,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   peripherals stalled) (emu#030). (Z)
 - simavr bridge: reserved UART parity mode `UPM0 = 01` counts no parity bit
   in the frame length either, as the format `N` says (emu#031). (Z)
+- Test `value_split_but_completed_in_time_is_accepted`: `T_REPLY` 800 ms so a
+  runner that is not scheduled for 110 ms does not fail it; same checks
+  (emu#037, TC-037-1). (Z)
 - `scripts/fetch.sh`: a destination ending in `/` gives `FETCH003` as in
   `fetch.ps1` (emu#013). (Z)
 - simavr bridge: the ELF device name is read only inside its section; no NUL
