@@ -499,18 +499,28 @@ mod speed_medium {
     /// Runs `uart_echo` with engine bytes `(t, byte)` up to `end`. Inputs
     /// discarded by an early stop are sent again (DRAFT.md section 7).
     fn echo(inputs: &[(u64, u8)], end: u64) -> (Vec<(u64, u8)>, Vec<Message>, String) {
+        let inputs: Vec<_> = inputs.iter().map(|(t, b)| (*t, vec![*b])).collect();
+        echo_frames("8N1", &inputs, end)
+    }
+
+    /// As [`echo`], one `uart` event of `format` per `(t, bytes)`.
+    fn echo_frames(
+        format: &str,
+        inputs: &[(u64, Vec<u8>)],
+        end: u64,
+    ) -> (Vec<(u64, u8)>, Vec<Message>, String) {
         let (child, mut client) = serve(&firmware("uart_echo.hex"));
         client.pinmap_modes("atmega328p", &[("PD0", "in"), ("PD1", "out")]);
         let mut t_acc = 0;
         let mut events = Vec::new();
         while t_acc < end {
-            for (t, byte) in inputs.iter().filter(|(t, _)| *t >= t_acc && *t > 0) {
+            for (t, bytes) in inputs.iter().filter(|(t, _)| *t >= t_acc && *t > 0) {
                 client.send(&Message::Uart(Uart {
                     t: *t,
                     pin: "PD0".to_string(),
                     baud: 9600,
-                    format: "8N1".to_string(),
-                    data: vec![*byte],
+                    format: format.to_string(),
+                    data: bytes.clone(),
                 }));
             }
             let step = match client.advance(end) {
@@ -630,6 +640,47 @@ mod speed_medium {
         assert_eq!(two_bytes(0), ("8N1".to_string(), 10));
         assert_eq!(two_bytes(2), ("8E1".to_string(), 11));
         assert_eq!(two_bytes(3), ("8O1".to_string(), 11));
+    }
+
+    #[test]
+    fn uart_input_of_every_protocol_format_reaches_the_firmware() {
+        // emu#041: each format gets its frame length, none is refused.
+        // Byte spacing inside one event: unit test in bridge/src/simavr.rs.
+        let start = 2 * MS;
+        for format in ["8N1", "8N2", "8E1", "8O1"] {
+            let inputs = [(start, vec![b'A']), (start + 2 * MS, vec![b'B'])];
+            let (bytes, events, stderr) = echo_frames(format, &inputs, 10 * MS);
+            assert_eq!(
+                bytes.iter().map(|(_, b)| *b).collect::<Vec<_>>(),
+                b"AB",
+                "{format}: {events:?}"
+            );
+            assert!(stderr.is_empty(), "{format}: {stderr}");
+        }
+    }
+
+    #[test]
+    fn uart_input_with_malformed_format_is_rejected_with_p0010() {
+        // emu#041: never a guessed frame length.
+        for format in ["8X1", "10N1", "7N1", ""] {
+            let (child, mut client) = serve(&firmware("uart_echo.hex"));
+            client.pinmap_modes("atmega328p", &[("PD0", "in"), ("PD1", "out")]);
+            client.send(&Message::Uart(Uart {
+                t: 2 * MS,
+                pin: "PD0".to_string(),
+                baud: 9600,
+                format: format.to_string(),
+                data: vec![b'A'],
+            }));
+            let (code, text) = client.expect_error(STEP);
+            assert_eq!(code, "P0010", "{format:?}");
+            assert_eq!(
+                text, "invalid value for 'format' in 'uart': must be '8N1', '8E1', '8O1' or '8N2'",
+                "{format:?}"
+            );
+            let (code, _, _) = finish(child);
+            assert_eq!(code, Some(1), "{format:?}");
+        }
     }
 
     #[test]
@@ -877,10 +928,9 @@ mod speed_medium {
 
     /// Engine cycles of `count` UART bytes back to back from 2 ms (receiver
     /// of `uart_echo` on), as `input_uart` of the adapter gives them for
-    /// one message (9600 baud 8N1). simavr's receiver takes 11 bit times per
-    /// byte (it always counts a parity bit), so the echoes fall behind by
-    /// about 1640 cycles per byte; the runs below end 400000 cycles after
-    /// the last input.
+    /// one message (9600 baud 8N1). The runs below end 400000 cycles after
+    /// the last input (chosen when simavr's receiver still took 11 bit times
+    /// per byte and the echoes fell behind; emu#042 set the real 10).
     fn back_to_back(count: usize) -> Vec<u64> {
         let frame_ps = 10 * 1_000_000_000_000 / 9600;
         (0..count as u64)
@@ -1015,5 +1065,116 @@ mod speed_medium {
         assert!(!run.stderr.contains("pool is full"), "{}", run.stderr);
         let bytes: Vec<u8> = run.uart.iter().map(|(_, b)| *b).collect();
         assert_eq!(bytes, (0..80).map(test_byte).collect::<Vec<_>>());
+    }
+
+    // ------------------------------------------------ UART frame time (emu#042)
+
+    /// Engine cycles of `count` bytes back to back at 115200 baud 8N1 (frame
+    /// 86805555 ps, 1388.9 cycles) from cycle 100000.
+    fn back_to_back_115200(count: usize) -> Vec<u64> {
+        let frame_ps = 10 * 1_000_000_000_000 / 115_200;
+        (0..count as u64)
+            .map(|i| (100_000 * CYCLE + i * frame_ps) / CYCLE)
+            .collect()
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("mspice-emu-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn uart_1000_back_to_back_bytes_at_115200_all_echoed_in_step() {
+        // emu#042 R1/R2: simavr 1.7 counts 11 bits per 8N1 frame; the bridge
+        // sets the real 10. Before: echoes 2999 cycles apart, 474 of 1000
+        // bytes lost in simavr's RX FIFO, lag 848311 cycles at the end.
+        let dir = temp_dir("042-echo");
+        let elf = build_test_firmware("uart_echo_115200", &dir);
+        let cycles = back_to_back_115200(1000);
+        let inputs: Vec<String> = cycles
+            .iter()
+            .enumerate()
+            .map(|(i, c)| format!("uart {c} {}", test_byte(i)))
+            .collect();
+        let run = bridge_run(&elf, &inputs, cycles[999] + 20_000);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(run.code, Some(0), "{}", run.stderr);
+        assert!(run.stderr.is_empty(), "{}", run.stderr);
+        assert!(run.other.is_empty(), "{:?}", run.other);
+        let bytes: Vec<u8> = run.uart.iter().map(|(_, b)| *b).collect();
+        assert_eq!(bytes, (0..1000).map(test_byte).collect::<Vec<_>>());
+        // Firmware frame: 10 bits of 136 cycles. Each echo starts within one
+        // bit time after it: no drift.
+        for ((echo, _), input) in run.uart.iter().zip(&cycles) {
+            assert!(
+                (input + 1360..input + 1360 + 136).contains(echo),
+                "echo at {echo}, input {input}"
+            );
+        }
+    }
+
+    #[test]
+    fn uart_rx_overrun_is_emu033_per_lost_byte() {
+        // emu#042 R2: the firmware never reads; simavr's RX FIFO keeps 63
+        // bytes, the 7 after them are lost and named, never silently.
+        let dir = temp_dir("042-sink");
+        let elf = build_test_firmware("uart_sink", &dir);
+        let cycles = back_to_back_115200(70);
+        let inputs: Vec<String> = cycles
+            .iter()
+            .enumerate()
+            .map(|(i, c)| format!("uart {c} {}", test_byte(i)))
+            .collect();
+        let run = bridge_run(&elf, &inputs, cycles[69] + 20_000);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(run.code, Some(0), "{}", run.stderr);
+        // simavr's own overrun message is replaced by EMU033.
+        assert!(run.stderr.is_empty(), "{}", run.stderr);
+        let expected: Vec<String> = (63..70)
+            .map(|i| {
+                format!(
+                    "log EMU033 UART RX byte 0x{:02x} lost, receiver overrun",
+                    test_byte(i)
+                )
+            })
+            .collect();
+        assert_eq!(run.other, expected);
+    }
+
+    #[test]
+    fn uart_rx_overrun_is_a_warning_of_serve() {
+        // emu#042: through the protocol, one `uart` message of 70 bytes.
+        let dir = temp_dir("042-serve");
+        let elf = build_test_firmware("uart_sink", &dir);
+        let (child, mut client) = serve(&elf);
+        client.pinmap_modes("atmega328p", &[("PD0", "in")]);
+        client.send(&Message::Uart(Uart {
+            t: 100_000 * CYCLE,
+            pin: "PD0".to_string(),
+            baud: 115_200,
+            format: "8N1".to_string(),
+            data: (0..70).map(test_byte).collect(),
+        }));
+        // Bytes from 6.25 ms to 12.2 ms.
+        let step = client.advance(20 * MS).unwrap();
+        assert_eq!(
+            step,
+            [Message::Stopped {
+                at: 20 * MS,
+                reason: StopReason::Horizon
+            }]
+        );
+        let stderr = close(client, child);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let expected: String = (63..70)
+            .map(|i| {
+                format!(
+                    "warning EMU033: UART RX byte 0x{:02x} lost, receiver overrun\n",
+                    test_byte(i)
+                )
+            })
+            .collect();
+        assert_eq!(stderr, expected);
     }
 }

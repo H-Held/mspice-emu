@@ -113,6 +113,9 @@ static void fatal(const char *code, const char *format, ...)
 static void quiet_logger(avr_t *a, const int level, const char *format, va_list ap)
 {
 	(void)a;
+	// Overrun: EMU033 on the line protocol instead (emu#042).
+	if (strstr(format, "RX buffer overrun"))
+		return;
 	if (level <= LOG_ERROR)
 		vfprintf(stderr, format, ap);
 }
@@ -276,10 +279,36 @@ static unsigned uart_bits_per_frame(struct uart_frame f)
 	return 1 + f.data + parity + f.stop;
 }
 
+// simavr 1.7 counts a parity bit in every frame (avr_uart_baud_write:
+// 1 + data + 1 + stop bits), so with parity `N` its receiver and transmitter
+// are one bit per byte slow. Back-to-back input then fills its RX FIFO and
+// bytes are lost (emu#042). The bridge sets simavr's frame time to the real
+// one before each input and each output byte; simavr recomputes it only when
+// the firmware writes UBRR0L.
+// Accessors of simavr's RX FIFO type (declared in avr_uart.h).
+DEFINE_FIFO(uint16_t, uart_fifo);
+
+static avr_uart_t *uart0(void)
+{
+	static avr_uart_t *found;
+	for (avr_io_t *io = avr->io_port; io && !found; io = io->next)
+		if (!strcmp(io->kind, "uart") && ((avr_uart_t *)io)->name == '0')
+			found = (avr_uart_t *)io;
+	return found;
+}
+
+static void uart_frame_time(void)
+{
+	avr_uart_t *u = uart0();
+	if (u)
+		u->cycles_per_byte = uart_cycles_per_bit() * uart_bits_per_frame(uart_frame());
+}
+
 static void uart_out(struct avr_irq_t *irq, uint32_t value, void *param)
 {
 	(void)irq;
 	(void)param;
+	uart_frame_time();
 	unsigned per_bit = uart_cycles_per_bit();
 	struct uart_frame f = uart_frame();
 	uint64_t start = avr->cycle > tx_free ? avr->cycle : tx_free;
@@ -321,6 +350,11 @@ static void apply_uart(const struct input *in)
 		say("log EMU013 UART RX byte 0x%02x dropped, receiver disabled", in->value);
 		return;
 	}
+	uart_frame_time();
+	// Full RX FIFO: simavr sets DOR and drops the byte (emu#042).
+	avr_uart_t *u = uart0();
+	if (u && uart_fifo_isfull(&u->input))
+		say("log EMU033 UART RX byte 0x%02x lost, receiver overrun", in->value);
 	avr_raise_irq(avr_io_getirq(avr, AVR_IOCTL_UART_GETIRQ('0'), UART_IRQ_INPUT), in->value);
 }
 

@@ -61,6 +61,11 @@ cargo run --release --locked -p mspice-emu -- serve --target atmega328p \
   saturated to 0 and 1023) and `uart` (USART0: TX `PD1`, RX `PD0`; `baud` is
   the real rate `1e12 / bit time`, rounded, e.g. 9615 for `UBRR0` = 103).
 - No `pwm` message: timer PWM is reported as `edge` events.
+- UART frame time: simavr 1.7 counts a parity bit in every frame; the bridge
+  program sets the real frame length (start, data, parity, stop bits of
+  `UCSR0C`) before each RX and TX byte (emu#042). RXC is set 1 frame after
+  the start bit. simavr's RX FIFO holds 63 bytes; a byte that does not fit
+  is lost with `EMU033` (the firmware sees `DOR0`).
 - Linux or WSL only (simavr build).
 
 ### esp32s3 (emu#006)
@@ -250,6 +255,7 @@ cargo run --release --locked -p mspice-emu -- serve --target rtl_verilator \
 | `EMU026` | RTL design called `$finish` (run stops, connection closed without `bye`) | 1 |
 | `EMU027` | Client closed the connection without `bye` | 1 |
 | `EMU029` | An adapter offers a capability the endpoint does not implement (`checkpoint`; library error of `Endpoint::new`, no target offers it) | 1 |
+| `EMU033` | Warning: AVR UART byte lost, receiver overrun (RX FIFO full) | - |
 | `EMU050` | Invalid strapping at the rising edge of `EN` (esp32s3) | 1 |
 | `EMU051` | `upload`: no sync from ROM bootloader within 1000 ms (stdout names the failed step) | 1 |
 | `EMU052` | `upload`: image larger than the flash | 1 |

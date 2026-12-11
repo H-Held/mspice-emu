@@ -128,3 +128,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   (emu#035). (Z)
 - Radio: a microwave carrier that only touches the receiver band edge no
   longer counts, as for frames and routers (emu#036). (Z)
+- simavr adapter: UART input bytes are spaced by the frame length of their
+  format from the whole grammar (start, 5 to 9 data bits, parity for `E`
+  and `O`, 1 or 2 stop bits), as `uart_bits_per_frame` of the bridge
+  program; a format outside it is `EMU015`, never a guessed 11 bits
+  (emu#041). (Z)
+- simavr bridge: simavr 1.7 counts a parity bit in every UART frame; the
+  bridge program now sets simavr's frame time to the real one (from
+  `UCSR0C`) before each RX and TX byte, so back-to-back 8N1 input keeps
+  pace (before: 474 of 1000 bytes at 115200 baud lost without an error).
+  RXC comes 1 frame after the start bit (was 11 bit times for 8N1). A byte
+  that does not fit into simavr's RX FIFO gives the warning `EMU033`
+  (emu#042). (Z)

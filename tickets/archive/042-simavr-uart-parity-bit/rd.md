@@ -1,10 +1,10 @@
 # 042 - simavr 1.7 UART counts a parity bit for every frame
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (simavr behaviour, pacing in the bridge, measurement)
 - Task: none
 - Requested by: Dennis's AI (found while fixing 030, 2026-12-11)
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/042-simavr-uart-parity-bit
 - Merge into: dev

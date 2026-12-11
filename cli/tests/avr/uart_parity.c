@@ -14,8 +14,8 @@ int main(void)
 	UCSR0C = (UPM << UPM00) | _BV(UCSZ01) | _BV(UCSZ00);
 	UCSR0B = _BV(TXEN0);
 	// Transmit buffer plus shift register take two bytes at once. No wait
-	// for UDRE0: simavr sets it only after its own 11 bit frame, so the
-	// second byte would never be back to back.
+	// for UDRE0: simavr sets it only after the whole frame, so the second
+	// byte would never be back to back.
 	UDR0 = 'A';
 	UDR0 = 'B';
 	for (;;)
