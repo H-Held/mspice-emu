@@ -22,9 +22,10 @@
 |---|---|
 | `cargo test -p mspice-emu --test esp32 missing_pins` with a QEMU build without 0011 | 2 failed: session ends at the first `advance` after the writes |
 | `cargo test -p mspice-emu --test esp32 missing_pins` | ok. 2 passed |
-| `cargo test --release --locked -p mspice-emu --test esp32` | ok. 56 passed |
-| `cargo test --workspace --release --locked -- --skip speed_medium` | all ok |
-| `cargo fmt --all --check`, clippy 1.100 in Docker | clean |
+| `cargo test --release --locked -p mspice-emu --test esp32` (before merging dev) | ok. 56 passed |
+| same, after merging `origin/dev` (038, 039, 040, 022; QEMU rebuilt with 0001 to 0009, 0011) | 72 of 73 passed; `mem::mem_equals_idf_size` fails locally only: the host cannot run the ESP-IDF Python venv (`No module named esp_idf_size`, venv made in a container); unrelated to this ticket, CI runs it |
+| `cargo test --workspace --release --locked -- --skip speed_medium` (before and after the merge) | all ok |
+| `cargo fmt --all --check`, clippy 1.100 in Docker (before and after the merge) | clean |
 
 ## Test changes
 
