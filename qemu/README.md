@@ -30,7 +30,12 @@ emu#006; ESP32, emu#021). QEMU itself is not in this repository and not a submod
     depend on the `advance` step size).
   - `0005`: `esp32` machine (emu#021): ESP32 GPIO offsets, pins 32 to 39
     (`GPIO_OUT1`, `GPIO_ENABLE1`, `GPIO_IN1`), IO_MUX registers mapped by
-    pin, the two hooks above, APB clock to the UART.
+    pin, the two hooks above, APB clock to the UART; startup-only blocks
+    (analog, RTC IO, SENS, SDIO, APB control, I2S) without `EMU017` (RMT
+    and PCNT keep it); a core reset by the other core is reset alone at
+    once (no machine reset from the main loop, which made runs differ);
+    eFuse operations take 100 us instead of 100 ms (the ROM polls them,
+    minutes under `-icount`).
 - ESP32 ROM images: not in the QEMU build; `scripts/fetch-esp32-rom.sh`
   (pinned SHA-256) into `downloads/esp32/rom/`, never committed or shipped.
 - The hook ABI for device models: `bridge/include/mspice_emu.h`

@@ -5,7 +5,11 @@
 # as 0001 for the ESP32-S3: GPIO register offsets of the ESP32, pins 32 to
 # 39 (GPIO_OUT1, GPIO_ENABLE1, GPIO_IN1), IO_MUX registers mapped by pin,
 # LEDC model qemu/hooks/mspice_esp32_ledc.c instead of misc.esp32.ledc,
-# UART subclass qemu/hooks/mspice_esp32_uart.c with the APB clock.
+# UART subclass qemu/hooks/mspice_esp32_uart.c with the APB clock; blocks
+# that ESP-IDF sets up at every start without EMU017 (RMT, PCNT keep it);
+# one core resetting the other resets it alone, at once (no machine reset
+# at a host-time dependent point); eFuse operations take 100 us (as the
+# ESP32-S3 model) instead of 100 ms of polling under -icount.
 # Applies after 0001 to Espressif QEMU esp-develop-9.2.2-20261109
 # (scripts/build-qemu.sh).
 --- a/hw/gpio/esp32_gpio.c
@@ -95,6 +99,22 @@
  ))
  
  system_ss.add(when: 'CONFIG_RISCV_ESP32C3', if_true: files(
+--- a/hw/nvram/esp32_efuse.c
++++ b/hw/nvram/esp32_efuse.c
+@@ -218,7 +218,12 @@
+ static void esp32_efuse_op_timer_start(Esp32EfuseState *s)
+ {
+     uint64_t ns_now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+-    uint64_t interval_ns = 100000000; /* 10 ms, make this depend on EFUSE_CLK register */
++    /*
++     * mspice-emu (emu#021): 100 us as the ESP32-S3 model (esp_efuse.c).
++     * The ROM polls EFUSE_CMD; 100 ms of polling (each read an I/O access
++     * that ends the translation block under -icount) took minutes.
++     */
++    uint64_t interval_ns = 100000;
+     timer_mod_anticipate_ns(&s->op_timer, ns_now + interval_ns);
+ }
+ 
 --- a/hw/xtensa/esp32.c
 +++ b/hw/xtensa/esp32.c
 @@ -25,6 +25,7 @@
@@ -105,7 +125,50 @@
  #include "hw/misc/ssi_psram.h"
  #include "hw/sd/dwc_sdmmc.h"
  #include "core-esp32/core-isa.h"
-@@ -249,6 +250,7 @@
+@@ -107,10 +108,42 @@
+     }
+ }
+ 
++static void esp32_reset_one_core(Esp32SocState *s, int n)
++{
++    xtensa_select_static_vectors(&s->cpu[n].env, s->rtc_cntl.stat_vector_sel[n]);
++    remove_cpu_watchpoints(&s->cpu[n]);
++    cpu_reset(CPU(&s->cpu[n]));
++    /* Silicon resets CPENABLE to 0xff; the Xtensa CPU reset leaves it at 0. */
++    s->cpu[n].env.sregs[CPENABLE] = 0xff;
++}
++
++static void esp32_reset_one_core_work(CPUState *cs, run_on_cpu_data data)
++{
++    esp32_reset_one_core(data.host_ptr, cs->cpu_index);
++}
++
+ static void esp32_cpu_reset(void* opaque, int n, int level)
+ {
+     Esp32SocState *s = ESP32_SOC(opaque);
+     if (level) {
++        CPUState *core = CPU(&s->cpu[n]);
++
++        /*
++         * mspice-emu (emu#021): one core resetting the other (ESP-IDF starts
++         * the APP CPU so) resets that core alone, now, as on the ESP32-S3
++         * machine. As a machine reset it ran when the main loop got to it,
++         * at a host-time dependent point of the guest: the guest then ran
++         * differently from run to run and with the engine's step size.
++         */
++        if (current_cpu && current_cpu != core) {
++            s->rtc_cntl.reset_cause[n] = ESP32_SW_CPU_RESET;
++            if (qemu_cpu_is_self(core)) {
++                esp32_reset_one_core(s, n);
++            } else {
++                async_run_on_cpu(core, esp32_reset_one_core_work, RUN_ON_CPU_HOST_PTR(s));
++            }
++            return;
++        }
+         s->requested_reset = (n == 0) ? ESP32_SOC_RESET_PROCPU : ESP32_SOC_RESET_APPCPU;
+         /* Use different cause for APP CPU so that its reset doesn't cause QEMU to exit,
+          * when -no-reboot option is given.
+@@ -249,6 +282,7 @@
      qdev_prop_set_int32(DEVICE(&s->frc_timer), "apb_freq", apb_clk_freq);
      qdev_prop_set_int32(DEVICE(&s->timg[0]), "apb_freq", apb_clk_freq);
      qdev_prop_set_int32(DEVICE(&s->timg[1]), "apb_freq", apb_clk_freq);
@@ -113,7 +176,50 @@
      clock_update_hz(s->cpu_clk, cpu_clk_freq);
  }
  
-@@ -404,6 +406,8 @@
+@@ -271,6 +305,42 @@
+     g_free(name_apb);
+ }
+ 
++/*
++ * mspice-emu (emu#021): blocks that ESP-IDF sets up at every start (analog,
++ * RTC IO, SENS, SDIO slave, APB control, I2S) read 0 and ignore writes
++ * without EMU017, as under the catch-all region of the ESP32-S3 machine.
++ * Peripherals that firmware uses on purpose (RMT, PCNT) stay unimplemented
++ * devices with EMU017.
++ */
++static uint64_t esp32_quiet_read(void *opaque, hwaddr addr, unsigned size)
++{
++    return 0;
++}
++
++static void esp32_quiet_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
++{
++}
++
++static const MemoryRegionOps esp32_quiet_ops = {
++    .read = esp32_quiet_read,
++    .write = esp32_quiet_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 1,
++    .valid.max_access_size = 4,
++};
++
++static void esp32_soc_add_quiet_device(MemoryRegion *dest, const char *name, hwaddr dport_base_addr, size_t size)
++{
++    MemoryRegion *mr = g_new(MemoryRegion, 1);
++    MemoryRegion *mr_apb = g_new(MemoryRegion, 1);
++    char *name_apb = g_strdup_printf("%s-apb", name);
++    memory_region_init_io(mr, NULL, &esp32_quiet_ops, NULL, name, size);
++    memory_region_add_subregion_overlap(dest, dport_base_addr, mr, -1000);
++    memory_region_init_alias(mr_apb, NULL, name_apb, mr, 0, size);
++    memory_region_add_subregion_overlap(dest, dport_base_addr - DR_REG_DPORT_APB_BASE + APB_REG_BASE, mr_apb, -1000);
++    g_free(name_apb);
++}
++
+ static void esp32_soc_realize(DeviceState *dev, Error **errp)
+ {
+     Esp32SocState *s = ESP32_SOC(dev);
+@@ -404,6 +474,8 @@
      qdev_realize(DEVICE(&s->aes), &s->periph_bus, &error_fatal);
      esp32_soc_add_periph_device(sys_mem, &s->aes, DR_REG_AES_BASE);
  
@@ -122,12 +228,12 @@
      qdev_realize(DEVICE(&s->ledc), &s->periph_bus, &error_fatal);
      esp32_soc_add_periph_device(sys_mem, &s->ledc, DR_REG_LEDC_BASE);
  
-@@ -423,6 +427,17 @@
+@@ -423,6 +495,17 @@
  
      qdev_realize(DEVICE(&s->gpio), &s->periph_bus, &error_fatal);
      esp32_soc_add_periph_device(sys_mem, &s->gpio, DR_REG_GPIO_BASE);
 +    /* mspice-emu (emu#021): IO_MUX registers of the GPIO model, above the
-+     * unimplemented device "esp32.iomux" (no EMU017 for pin setup) */
++     * quiet region "esp32.iomux" */
 +    {
 +        MemoryRegion *mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(&s->gpio), 1);
 +        MemoryRegion *mr_apb = g_new(MemoryRegion, 1);
@@ -140,7 +246,34 @@
  
      for (int i = 0; i < ESP32_UART_COUNT; ++i) {
          const hwaddr uart_base[] = {DR_REG_UART_BASE, DR_REG_UART1_BASE, DR_REG_UART2_BASE};
-@@ -604,7 +619,7 @@
+@@ -525,16 +608,16 @@
+     esp32_soc_add_periph_device(sys_mem, &s->rgb, DR_REG_FRAMEBUF_BASE);
+     memory_region_add_subregion_overlap(sys_mem, esp32_memmap[ESP32_MEMREGION_FRAMEBUF].base, &s->rgb.vram, 0);
+ 
+-    esp32_soc_add_unimp_device(sys_mem, "esp32.analog", DR_REG_ANA_BASE, 0x1000);
+-    esp32_soc_add_unimp_device(sys_mem, "esp32.rtcio", DR_REG_RTCIO_BASE, 0x400);
+-    esp32_soc_add_unimp_device(sys_mem, "esp32.rtcio", DR_REG_SENS_BASE, 0x400);
+-    esp32_soc_add_unimp_device(sys_mem, "esp32.iomux", DR_REG_IO_MUX_BASE, 0x2000);
+-    esp32_soc_add_unimp_device(sys_mem, "esp32.hinf", DR_REG_HINF_BASE, 0x1000);
+-    esp32_soc_add_unimp_device(sys_mem, "esp32.slc", DR_REG_SLC_BASE, 0x1000);
+-    esp32_soc_add_unimp_device(sys_mem, "esp32.slchost", DR_REG_SLCHOST_BASE, 0x1000);
+-    esp32_soc_add_unimp_device(sys_mem, "esp32.apbctrl", DR_REG_APB_CTRL_BASE, 0x1000);
+-    esp32_soc_add_unimp_device(sys_mem, "esp32.i2s0", DR_REG_I2S_BASE, 0x1000);
+-    esp32_soc_add_unimp_device(sys_mem, "esp32.i2s1", DR_REG_I2S1_BASE, 0x1000);
++    esp32_soc_add_quiet_device(sys_mem, "esp32.analog", DR_REG_ANA_BASE, 0x1000);
++    esp32_soc_add_quiet_device(sys_mem, "esp32.rtcio", DR_REG_RTCIO_BASE, 0x400);
++    esp32_soc_add_quiet_device(sys_mem, "esp32.rtcio", DR_REG_SENS_BASE, 0x400);
++    esp32_soc_add_quiet_device(sys_mem, "esp32.iomux", DR_REG_IO_MUX_BASE, 0x2000);
++    esp32_soc_add_quiet_device(sys_mem, "esp32.hinf", DR_REG_HINF_BASE, 0x1000);
++    esp32_soc_add_quiet_device(sys_mem, "esp32.slc", DR_REG_SLC_BASE, 0x1000);
++    esp32_soc_add_quiet_device(sys_mem, "esp32.slchost", DR_REG_SLCHOST_BASE, 0x1000);
++    esp32_soc_add_quiet_device(sys_mem, "esp32.apbctrl", DR_REG_APB_CTRL_BASE, 0x1000);
++    esp32_soc_add_quiet_device(sys_mem, "esp32.i2s0", DR_REG_I2S_BASE, 0x1000);
++    esp32_soc_add_quiet_device(sys_mem, "esp32.i2s1", DR_REG_I2S1_BASE, 0x1000);
+     esp32_soc_add_unimp_device(sys_mem, "esp32.rmt", DR_REG_RMT_BASE, 0x1000);
+     esp32_soc_add_unimp_device(sys_mem, "esp32.pcnt", DR_REG_PCNT_BASE, 0x1000);
+ 
+@@ -604,7 +687,7 @@
  
      for (int i = 0; i < ESP32_UART_COUNT; ++i) {
          snprintf(name, sizeof(name), "uart%d", i);
@@ -149,7 +282,7 @@
      }
  
      object_property_add_alias(obj, "serial0", OBJECT(&s->uart[0]), "chardev");
-@@ -612,6 +627,33 @@
+@@ -612,6 +695,33 @@
      object_property_add_alias(obj, "serial2", OBJECT(&s->uart[2]), "chardev");
  
      object_initialize_child(obj, "gpio", &s->gpio, TYPE_ESP32_GPIO);
@@ -183,7 +316,7 @@
  
      object_initialize_child(obj, "dport", &s->dport, TYPE_ESP32_DPORT);
  
-@@ -649,7 +691,7 @@
+@@ -649,7 +759,7 @@
  
      object_initialize_child(obj, "aes", &s->aes, TYPE_ESP32_AES);
  
