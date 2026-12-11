@@ -1,10 +1,10 @@
 # 038 - ESP32-S3: GPIO32 to GPIO48 as plain outputs are reported
 
-- Status: ready
+- Status: in-progress
 - Difficulty: medium (QEMU patch, register offsets of bank 1, tests with own firmware)
 - Task: none
 - Requested by: Lucas (ultrasonic board simulation of 2026-12-11)
-- Locked by: none
+- Locked by: DennisPockrandt
 - Base: dev
 - Branch: ticket/038-esp32s3-gpio-bank1-outputs
 - Merge into: dev
