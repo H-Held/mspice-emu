@@ -62,3 +62,14 @@ Large ticket, done in steps on this branch.
   `cli/tests/avr.rs` `list_targets_names_missing_rtl_programs` (package copy,
   `PATH` with and without the three programs).
 - `cli/README.md`, `docs/PACKAGE.md`.
+
+## Test change TC-018-1 (2026-12-11)
+
+CI of 482b461 failed: `rom` was Linux-only (macOS/Windows did not compile),
+the ROM was looked up before the flash image check, and two esp32 tests
+expected the ROM as a build file. Fixes: `rom` on every platform, flash
+image checked first; TC-018-1 (`docs/TEST_CHANGES.md`): `missing_rom_is_emu028`,
+`list_targets_status_follows_the_build`. Proof: ROM back in `needs` and
+`ESP32S3_ROM_PATH` ignored: both tests fail. The second mutation ran the real
+download (curl, raw file of the tag): SHA-256 matched the pinned value; the
+cache folder was removed afterwards.

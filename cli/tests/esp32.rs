@@ -73,17 +73,44 @@ fn missing_build_is_emu008() {
 }
 
 #[test]
-fn missing_rom_is_emu008() {
+fn missing_rom_is_emu028() {
     // R3: QEMU there, ROM missing.
+    // TC-018-1: the ROM is no longer a file of the build (EMU008) but comes
+    // from ESP32S3_ROM_PATH, the build, the cache or a download (emu#018
+    // R10); a missing ESP32S3_ROM_PATH file is EMU028, before any download.
     let dir = temp_dir("esp-rom");
     touch(&dir, &[PROGRAM]);
-    let (code, stdout, stderr) = serve_in(&dir, Some("blink.bin"));
+    let mut image = vec![0xFF; 4 << 20];
+    image[0] = 0xE9;
+    image[12] = 9;
+    image[13] = 0;
+    std::fs::write(dir.join("blink.bin"), image).unwrap();
+    let missing = dir.join("no-rom.bin");
+    let child = std::process::Command::new(env!("CARGO_BIN_EXE_mspice-emu"))
+        .current_dir(&dir)
+        .env("ESP32S3_ROM_PATH", &missing)
+        .args(["serve", "--target", "esp32s3", "--firmware", "blink.bin"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (code, stdout, stderr) = finish(child);
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!((code, stdout.as_str()), (Some(1), ""));
-    assert_eq!(
-        stderr,
-        format!("error EMU008: target 'esp32s3' needs '{ROM}'; run scripts/fetch-esp32.sh\n")
+    assert!(
+        stderr.starts_with(&format!(
+            "error EMU028: ESP32-S3 ROM 'esp32s3_rev0_rom.bin' not available: \
+             ESP32S3_ROM_PATH '{}': ",
+            missing.display()
+        )),
+        "{stderr}"
     );
+    assert!(
+        stderr.trim_end().ends_with("or set ESP32S3_ROM_PATH"),
+        "{stderr}"
+    );
+    assert_eq!(stderr.lines().count(), 1, "{stderr}");
 }
 
 #[test]
@@ -166,10 +193,12 @@ fn list_targets_status_follows_the_build() {
     std::fs::remove_dir_all(&dir).unwrap();
     // TC-007-1: wider id and emulator columns since rtl_verilator (emu#008)
     // is listed; the status words are unchanged.
+    // TC-018-1: QEMU alone is `available`; the ROM comes at the first start
+    // (emu#018 R10).
     let line =
         |status: &str| format!("esp32s3        ESP32-S3                  QEMU       {status}");
     assert_eq!(before, line("not built"));
-    assert_eq!(program_only, line("not built"));
+    assert_eq!(program_only, line("available"));
     assert_eq!(after, line("available"));
 }
 

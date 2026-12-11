@@ -66,4 +66,5 @@ None. Closed on 2026-12-09:
 - TC-008-2 (emu#008, archived): rtl_verilator available except on Windows; `EMU002`
   checks Windows-only.
 - TC-008-3 (emu#008, archived): help names the rtl_verilator options.
+- TC-018-1 (emu#018): esp32s3 `available` without ROM; missing ROM is `EMU028`.
   Entries stay after archiving.
