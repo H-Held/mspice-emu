@@ -98,6 +98,9 @@ rm -f "$e/renode/.mspice-sha256"
 # Verilator without the debug programs (R1).
 cp -rL "$d/verilator/install" "$e/verilator/install"
 find "$e/verilator/install" -name '*_dbg' -delete
+# RTL driver source: compiled into mspice-rtl at start (R7: from the package).
+mkdir -p "$e/fpga"
+cp fpga/driver.cpp "$e/fpga/driver.cpp"
 # Built example firmware only (no build folders or logs).
 for sub in avr esp32s3 stm32/f4 stm32/g0; do
   [ -d "$d/examples/$sub" ] || continue
@@ -121,6 +124,7 @@ cat >"$l/README.md" <<EOF
 | \`emulators/esp32/qemu/\` (QEMU, Espressif fork, with the patches in \`qemu/\` of the source) | GPL-2.0, some files GPL-2.0-only; parts LGPL-2.1 | \`QEMU-COPYING.txt\`, \`QEMU-COPYING.LIB.txt\` |
 | \`emulators/simavr/mspice-emu-simavr\` (simavr 1.7 and \`simavr/bridge.c\`) | shipped under GPL-3.0 terms | \`simavr-COPYING.txt\` |
 | \`emulators/renode/\` (Renode portable with its .NET runtime) | MIT; bundled parts: own licences | \`emulators/renode/licenses/\` |
+| \`emulators/fpga/driver.cpp\` (RTL driver source) | GPL-2.0-or-later | \`mspice-emu-GPL-2.0-or-later.txt\` |
 | \`emulators/verilator/\` (Verilator) | LGPL-3.0-only OR Artistic-2.0 | \`Verilator-LICENSE.txt\` |
 | \`emulators/lib/\` (bundled libraries, R8) | per library | \`libs/libraries.md\`, \`libs/<package>.copyright\` |
 | \`examples/\` (built example firmware) | see \`THIRD_PARTY.md\` (libraries of the toolchains and ESP-IDF) | \`THIRD_PARTY.md\` |

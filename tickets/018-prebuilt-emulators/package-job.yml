@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# Proposal for .github/workflows/rust.yml (Henry's file; emu#018 step 7):
+# job "package" below `jobs:`. Builds the Linux package on Ubuntu 22.04
+# (R8: oldest supported glibc), then runs the unpacked package in a fresh
+# ubuntu:22.04 container without network (R2). Runs on tags v* and by hand;
+# add to `on:` if wanted:
+#   push:
+#     tags: ["v*"]
+# (today `push:` already covers tags; the `if:` below limits the job).
+
+  package:
+    name: Package (Linux x86_64, Ubuntu 22.04)
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    # Cold build of QEMU, ESP-IDF examples, Renode, Verilator: about 60 min.
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+      - name: System packages (build, patchelf, library sources)
+        run: |
+          # deb-src: package.sh puts the Debian sources of the bundled
+          # libraries into the source archive (apt-get source).
+          sudo sed -i 's/^# deb-src/deb-src/' /etc/apt/sources.list
+          sudo apt-get update
+          sudo apt-get install -y ninja-build python3-venv python3-tomli cmake \
+            libglib2.0-dev libpixman-1-dev libgcrypt20-dev libslirp-dev \
+            autoconf flex bison help2man libfl-dev libelf-dev bzip2 patchelf dpkg-dev
+      - name: Emulators and examples
+        run: |
+          sh scripts/fetch-avr.sh
+          sh scripts/build-examples-avr.sh
+          sh scripts/fetch-esp32.sh
+          sh scripts/build-examples-esp32.sh
+          sh scripts/fetch-stm32.sh
+          sh scripts/build-examples-stm32.sh
+          sh scripts/fetch-verilator.sh
+      - name: Package
+        run: bash scripts/package.sh
+      - name: Check archives
+        run: cd dist && sha256sum -c SHA256SUMS
+      - name: Run the package in a fresh Ubuntu 22.04 without network (R2)
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          name="mspice-emu-$version-x86_64-unknown-linux-gnu"
+          mkdir -p /tmp/r2
+          unzip -q "dist/$name.zip" -d /tmp/r2
+          # Test program built here (glibc 2.35), run in the container.
+          test_exe=$(cargo test --release --locked -p mspice-emu --test package_run --no-run \
+            --message-format=json | jq -r 'select(.profile.test == true and .target.name == "package_run") | .executable')
+          cp "$test_exe" /tmp/r2/package_run
+          # ROM for the offline esp32s3 run (R10), from the QEMU source.
+          cp downloads/esp32/qemu-src/pc-bios/esp32s3_rev0_rom.bin /tmp/r2/
+          # System requirement of rtl_verilator (R9): perl, make, g++.
+          printf 'FROM ubuntu:22.04\nRUN apt-get update && apt-get install -y --no-install-recommends perl make g++ && rm -rf /var/lib/apt/lists/*\n' \
+            | docker build -t r2 -
+          docker run --rm --network none -v /tmp/r2:/r2:ro \
+            -e MSPICE_EMU_PACKAGE_DIR="/r2/$name" \
+            -e ESP32S3_ROM_PATH=/r2/esp32s3_rev0_rom.bin \
+            -e HOME=/tmp \
+            r2 /r2/package_run --ignored --test-threads 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mspice-emu-linux-x86_64
+          path: dist/

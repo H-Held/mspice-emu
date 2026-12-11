@@ -61,7 +61,7 @@ const DOWNLOADS: [(&str, u8); 28] = [
 
 /// Files of the package besides `manifest.json`, `licenses/` and the copies
 /// of the repository files.
-const SHIPPED: [&str; 19] = [
+const SHIPPED: [&str; 20] = [
     "mspice-emu",
     "emulators/simavr/mspice-emu-simavr",
     "emulators/esp32/qemu/bin/qemu-system-xtensa",
@@ -71,6 +71,7 @@ const SHIPPED: [&str; 19] = [
     "emulators/renode/licenses/d-license",
     "emulators/verilator/install/bin/verilator",
     "emulators/verilator/install/bin/verilator_bin",
+    "emulators/fpga/driver.cpp",
     "emulators/lib/libelf.so.1",
     "emulators/lib/libgcrypt.so.20",
     "emulators/lib/libglib-2.0.so.0",
@@ -219,6 +220,8 @@ impl Repo {
         for file in ["LICENSE", "THIRD_PARTY.md", "README.md", "CHANGELOG.md"] {
             fs::write(dir.join(file), format!("{file}\n")).unwrap();
         }
+        fs::create_dir_all(dir.join("fpga")).unwrap();
+        fs::write(dir.join("fpga/driver.cpp"), "driver\n").unwrap();
         fs::create_dir_all(dir.join("qemu/patches")).unwrap();
         fs::write(dir.join("qemu/patches/0001.patch"), "patch\n").unwrap();
         fs::write(

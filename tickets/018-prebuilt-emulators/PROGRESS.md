@@ -12,7 +12,7 @@ Large ticket, done in steps on this branch.
 | 4 | R8 Linux binaries for Ubuntu 22.04 (QEMU features, bundled `lib/`) | done (script and tests; full package run on 22.04: CI YAML, step 7) |
 | 5 | R9 RTL system requirement in `list-targets` and docs | done |
 | 6 | R1 Windows package (`package.ps1`, QEMU MinGW cross build) | open, needs Windows CI |
-| 7 | R4 `THIRD_PARTY.md` column "Used as"; CI YAML for Henry | open |
+| 7 | R4 `THIRD_PARTY.md` column "Used as"; CI YAML for Henry | done (YAML `package-job.yml` waits for Henry: `.github/` is protected) |
 
 ## Step 1 (2026-12-11)
 
@@ -128,3 +128,25 @@ cache folder was removed afterwards.
 | 2026-12-11 | build host Ubuntu 22.04 for the package (CI job `ubuntu-22.04`) | glibc of the build host is the minimum; R8 names 22.04 |
 | 2026-12-11 | licence texts of bundled libraries = Debian `copyright` files; sources = Debian source packages | they are the exact licence and source of the shipped binaries |
 | 2026-12-11 | slirp stays enabled | the fork compiles `net/slirp.c` unconditionally; the minimal build does not link libslirp dynamically |
+
+## Step 7 (2026-12-11)
+
+- `THIRD_PARTY.md`: "Used as" says per row "shipped in the package" for
+  QEMU, simavr, libelf, Renode, Verilator; new rows libgcrypt/libgpg-error
+  and zlib (bundled); the Verilator note names only `mspice-rtl` as never
+  shipped (R4).
+- Found while writing the R2 check: the RTL driver `fpga/driver.cpp` was
+  read relative to the working directory, so a package started elsewhere
+  stopped with `EMU009 cannot start 'fpga/driver.cpp'` (R7 gap of step 1).
+  Fix: `paths::resolve_source` (package `emulators/fpga/driver.cpp`),
+  `package.sh` ships the driver. Test `rtl.rs`
+  `package_builds_blink_from_another_directory` (speed_medium): fails without
+  the fix (EMU009), passes with it (local Verilator 5.054 build).
+- `cli/tests/package_run.rs` (R2, 5 tests, `#[ignore]`): unpacked package,
+  every target `available`, blink of atmega328p, esp32s3 (offline with
+  `ESP32S3_ROM_PATH`), stm32f4/g0, rtl_verilator from an empty folder.
+- `tickets/018-prebuilt-emulators/package-job.yml`: proposed CI job for
+  Henry (Ubuntu 22.04 build, package, `sha256sum -c`, R2 tests in a fresh
+  `ubuntu:22.04` container with `--network none`, artefact upload).
+- Open: step 6 (Windows package, needs Windows CI); the first real package
+  run (CI job once Henry adds it).

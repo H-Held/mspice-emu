@@ -36,6 +36,22 @@ pub fn resolve(dev: &str) -> PathBuf {
     resolve_in(package_dir().as_deref(), dev)
 }
 
+/// Path of a repository source file (`fpga/driver.cpp`) in the package
+/// `package` (`<package>/<path>`), if it exists there; else `path` itself,
+/// relative to the working directory (repository root).
+pub fn resolve_source_in(package: Option<&Path>, path: &str) -> PathBuf {
+    package
+        .map(|dir| dir.join(path))
+        .filter(|found| found.exists())
+        .unwrap_or_else(|| PathBuf::from(path))
+}
+
+/// Path of a repository source file for this program (emu#018 R7: the RTL
+/// driver is compiled at start, also from a package).
+pub fn resolve_source(path: &str) -> PathBuf {
+    resolve_source_in(package_dir().as_deref(), path)
+}
+
 /// `true` if `dev` was found in the package of this program.
 pub fn in_package(dev: &str) -> bool {
     resolve(dev) != Path::new(dev)
@@ -85,6 +101,26 @@ mod tests {
         );
         // Only `downloads/` paths are looked up in the package.
         assert_eq!(resolve_in(Some(&dir), "other/x"), PathBuf::from("other/x"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn source_file_in_package_wins_when_it_exists() {
+        let dir = std::env::temp_dir().join(format!("mspice-emu-src-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("fpga")).unwrap();
+        std::fs::write(dir.join("fpga/driver.cpp"), "").unwrap();
+        assert_eq!(
+            resolve_source_in(Some(&dir), "fpga/driver.cpp"),
+            dir.join("fpga/driver.cpp")
+        );
+        assert_eq!(
+            resolve_source_in(Some(&dir), "fpga/other.cpp"),
+            PathBuf::from("fpga/other.cpp")
+        );
+        assert_eq!(
+            resolve_source_in(None, "fpga/driver.cpp"),
+            PathBuf::from("fpga/driver.cpp")
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

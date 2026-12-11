@@ -358,7 +358,7 @@ fn build_in(design: &Path, file: &str, pins: &[PinLine], work: &Path) -> Result<
     check_pins(file, pins, &parse_ports(&header))?;
     // Pass 2: model, driver and port table into one program.
     fs::write(obj.join("mspice_ports.h"), port_table(pins)).map_err(cannot)?;
-    let driver = absolute(Path::new(DRIVER))?;
+    let driver = absolute(&crate::paths::resolve_source(DRIVER))?;
     let mut args = common(&obj);
     args.extend([
         "--exe".to_string(),
@@ -414,10 +414,11 @@ impl Rtl {
                 options.design.display()
             ),
         })?;
-        let driver = fs::read(DRIVER).map_err(|error| Error::CannotStart {
-            program: DRIVER.to_string(),
-            reason: error.to_string(),
-        })?;
+        let driver =
+            fs::read(crate::paths::resolve_source(DRIVER)).map_err(|error| Error::CannotStart {
+                program: DRIVER.to_string(),
+                reason: error.to_string(),
+            })?;
         let stamp = fs::read(crate::paths::resolve(STAMP)).unwrap_or_default();
         let key = fnv1a(&[
             &source,

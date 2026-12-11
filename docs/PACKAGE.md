@@ -19,7 +19,7 @@ then in the repository:
 | `atmega328p` | `simavr/mspice-emu-simavr` |
 | `esp32s3` | `esp32/qemu/bin/qemu-system-xtensa`, `esp32/qemu/share/qemu/` |
 | `stm32f4`, `stm32g0` | `renode/renode` (`renode.exe` on Windows), `renode/Renode.deps.json` |
-| `rtl_verilator` | `verilator/install/bin/verilator`, `verilator/install/.mspice-sha256` |
+| `rtl_verilator` | `verilator/install/bin/verilator`, `verilator/install/.mspice-sha256`; driver source: package `emulators/fpga/driver.cpp`, repository `fpga/driver.cpp` |
 
 Error texts (`EMU008`) name the development path and its fetch script.
 

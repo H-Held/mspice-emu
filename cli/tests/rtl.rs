@@ -349,6 +349,75 @@ mod linux {
         }
 
         #[test]
+        fn package_builds_blink_from_another_directory() {
+            // emu#018 R7: program, Verilator and `fpga/driver.cpp` in the
+            // package layout, started from a folder without the repository;
+            // the model goes to the user cache. Same edges as C7.
+            let dir =
+                std::env::temp_dir().join(format!("mspice-emu-rtlpkg-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            let pkg = dir.join("pkg");
+            let emulators = pkg.join("emulators");
+            std::fs::create_dir_all(emulators.join("verilator")).unwrap();
+            std::fs::create_dir_all(emulators.join("fpga")).unwrap();
+            let exe = pkg.join("mspice-emu");
+            std::fs::copy(env!("CARGO_BIN_EXE_mspice-emu"), &exe).unwrap();
+            std::os::unix::fs::symlink(
+                root().join("downloads/verilator/install"),
+                emulators.join("verilator/install"),
+            )
+            .unwrap();
+            std::fs::copy(
+                root().join("fpga/driver.cpp"),
+                emulators.join("fpga/driver.cpp"),
+            )
+            .unwrap();
+            let work = dir.join("work");
+            std::fs::create_dir_all(&work).unwrap();
+            for file in ["blink.v", "blink.pins"] {
+                std::fs::copy(root().join("examples/rtl").join(file), work.join(file)).unwrap();
+            }
+            let mut child = std::process::Command::new(&exe)
+                .current_dir(&work)
+                .env("XDG_CACHE_HOME", dir.join("cache"))
+                .args([
+                    "serve",
+                    "--target",
+                    "rtl_verilator",
+                    "--design",
+                    "blink.v",
+                    "--pins",
+                    "blink.pins",
+                    "--clock-hz",
+                    "50000000",
+                    "--encoding",
+                    "json",
+                ])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            let Ok(spec) = common::read_listening(&mut child) else {
+                let (code, _, stderr) = finish(child);
+                panic!("package serve did not start (exit {code:?}): {stderr}");
+            };
+            let mut client = Client::connect(&spec, Encoding::Json);
+            client.hello_with(&[]);
+            client.pinmap_modes("rtl_verilator", &[("led", "out")]);
+            let events = edges(&run_to(&mut client, 100_000_000));
+            close(client, child);
+            // The model was built in the user cache, not in the work folder.
+            assert!(dir.join("cache/mspice-emu/rtl-cache").is_dir());
+            assert!(!work.join("downloads").exists());
+            std::fs::remove_dir_all(&dir).unwrap();
+            let expected: Vec<(u64, String, u8)> = (1..=5u64)
+                .map(|n| (n * 20_000_000, "led".to_string(), u8::from(n % 2 == 1)))
+                .collect();
+            assert_eq!(events, expected);
+        }
+
+        #[test]
         fn faster_clock_halves_the_times() {
             // C5: 100 MHz, half period 5000 ps.
             let (child, mut client) = serve(
