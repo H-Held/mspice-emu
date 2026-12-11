@@ -25,6 +25,7 @@ counts.
 | 034 | [Radio trace: always valid JSON, lines not lost, frames without receiver documented](034-radio-trace-valid/rd.md) | ready | medium | none | dev | none |
 | 035 | [Radio config reader: BOM, strict TOML numbers, inline `radio` table, line numbers](035-radio-config-reader/rd.md) | ready | medium | none | dev | none |
 | 036 | [Radio: a microwave carrier on the band edge counts like a frame on the edge](036-radio-band-edge/rd.md) | ready | easy | none | dev | none |
+| 037 | [Test value_split_but_completed_in_time_is_accepted fails on slow runners](037-flaky-split-value-test/rd.md) | ready | easy | none | dev | none |
 
 ## Releases
 
