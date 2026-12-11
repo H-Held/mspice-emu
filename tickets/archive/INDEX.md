@@ -15,3 +15,4 @@
 | 014 | simavr bridge reads the ELF device name only inside its section | done | 2026-12-11 | dev | [014](014-simavr-deviceinfo-bound/SUMMARY.md) |
 | 015 | Endpoint keeps a sample that follows an output event | done | 2026-12-11 | dev | [015](015-sample-after-output-event/SUMMARY.md) |
 | 017 | Reply timeout also runs while a frame is partial | done | 2026-12-11 | dev | [017](017-reply-timeout-partial-frame/SUMMARY.md) |
+| 024 | Simulated 2.4 GHz radio medium between endpoints | done | 2026-12-11 | dev | [024](024-radio-medium/SUMMARY.md) |

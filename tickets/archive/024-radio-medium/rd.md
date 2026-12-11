@@ -1,10 +1,10 @@
 # 024 - Simulated 2.4 GHz radio medium between endpoints
 
-- Status: in-progress
+- Status: done
 - Difficulty: expert (shared medium across several emulator processes, deterministic time, packet loss and interference model)
 - Task: none
 - Requested by: Henry
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/024-radio-medium
 - Merge into: dev
