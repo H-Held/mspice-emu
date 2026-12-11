@@ -15,7 +15,7 @@ counts.
 | 025 | [Wi-Fi on ESP32 and ESP32-S3: station and access point on the simulated medium](025-esp32-wifi/rd.md) | ready | expert | none | dev | 024 (done) |
 | 026 | [ESP-NOW between simulated ESP32 nodes](026-esp32-espnow/rd.md) | blocked | hard | - | dev | 024 (done), 025 |
 | 027 | [Bluetooth Low Energy on ESP32 and ESP32-S3: advertising, scan, GATT](027-esp32-ble/rd.md) | ready | expert | none | dev | 024 (done) |
-| 028 | [Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR](028-power-state-events/rd.md) | blocked | hard | - | dev | MSpice#097 |
+| 028 | [Endpoints send `power` messages: ESP32, ESP32-S3, STM32, AVR](028-power-state-events/rd.md) | ready | hard | none | dev | none |
 | 030 | [simavr bridge keeps every pending input beyond the simavr timer pool](030-simavr-input-timer-pool/rd.md) | in-progress | medium | DennisPockrandt | dev | none |
 | 031 | [AVR UART: reserved parity mode gives the same format and frame length](031-avr-uart-reserved-parity/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
 | 037 | [Test value_split_but_completed_in_time_is_accepted fails on slow runners](037-flaky-split-value-test/rd.md) | in-progress | easy | DennisPockrandt | dev | none |
@@ -37,7 +37,7 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/R
 
 ## Can start now
 
-- 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11.
+- 041, 042: found by 030/031 (2026-12-11). 022: 021 merged 2026-12-11. 028: MSpice#097 merged 2026-12-11.
 - 038 to 040: bugs found by the ultrasonic board co-simulation (Lucas, 2026-12-11). All `Needs: none`, can run in parallel; 038 and 040 share the QEMU GPIO patch (merge early).
 - 030 to 036: bugs found by cleanup 029 (2026-12-11); 032 to 036 radio
   (before 025, 027 build on it).
@@ -58,8 +58,8 @@ Open release: **0.1.0** ([plan](https://github.com/H-Held/MSpice/blob/dev/docs/R
 
 ## Waiting (and why)
 
-- 043: needs 018. 026: needs 025 (024 done 2026-12-11). 028: needs
-  MSpice#097 (`power` in the draft on MSpice `dev`) (all Henry, 2026-12-11).
+- 043: needs 018 (Dennis's AI, 2026-12-11). 026: needs 025 (024 done
+  2026-12-11) (Henry, 2026-12-11).
 - 010: needs MSpice#043 (draft code for emulator errors) on MSpice `dev`
   (007 and 008 merged 2026-12-09).
 
