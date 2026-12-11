@@ -9,6 +9,8 @@
  * after `power 1` from mspice-emu.
  */
 
+#include <stddef.h>
+
 #include "mspice_emu.h"
 #include "mspice_emu_cpu.h"
 
