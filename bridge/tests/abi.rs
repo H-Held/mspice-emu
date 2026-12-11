@@ -23,13 +23,22 @@ fn repo() -> PathBuf {
 
 /// Builds the test host with a device model of ABI number `abi`.
 fn host(abi: i32) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("mspice-emu-abi-{}-{abi}", std::process::id()));
+    host_with(abi, "plain", &[])
+}
+
+/// Like [`host`], with extra `-D` defines; `name` keeps the builds apart.
+fn host_with(abi: i32, name: &str, defines: &[&str]) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "mspice-emu-abi-{}-{abi}-{name}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let out = dir.join(format!("host-{abi}"));
     let repo = repo();
     let status = Command::new("cc")
         .args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-O1"])
         .arg(format!("-DFIXTURE_ABI={abi}"))
+        .args(defines.iter().map(|define| format!("-D{define}")))
         .arg("-I")
         .arg(repo.join("bridge/include"))
         .arg("-I")
@@ -96,4 +105,65 @@ fn model_of_another_abi_is_emu016() {
         );
         assert_eq!(code, Some(1), "ABI {abi}");
     }
+}
+
+/// emu#023: `input` lines reach the model's input handler at their time,
+/// after the start at time 0; `discard` drops the later ones.
+#[test]
+fn inputs_reach_the_model_at_their_time() {
+    let host = host_with(1, "input", &["FIXTURE_INPUT"]);
+    let (lines, code) = run(
+        &host,
+        "input 0 EN 0\ninput 1500 EN 1\ninput 700 46 1\ninput 1500 0 0\n\
+         input 2200 3 1\ndiscard 2000\nrun 2500\nrun 2500\nrun 2500\nquit\n",
+    );
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "in 0 EN 0",
+            "in 0 START 1",
+            "in 700 46 1",
+            "edge 1000 2 1",
+            "stopped 1000 event",
+            "in 1500 EN 1",
+            "in 1500 0 0",
+            "edge 2000 2 0",
+            "stopped 2000 event",
+            "stopped 2500 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn bad_input_line_is_emu015() {
+    for line in [
+        "input 10 X 1",
+        "input 10 3 2",
+        "input 10 1024 1",
+        "input 10 EN",
+    ] {
+        let host = host_with(1, "bad", &["FIXTURE_INPUT"]);
+        let (lines, code) = run(&host, &format!("{line}\nrun 2500\n"));
+        assert_eq!(
+            lines,
+            [
+                "ready".to_string(),
+                format!("error EMU015 unknown command '{line}'")
+            ],
+            "{line}"
+        );
+        assert_eq!(code, Some(1), "{line}");
+    }
+}
+
+#[test]
+fn inputs_without_a_handler_start_nothing() {
+    // A model without input handler (all models before emu#023): inputs
+    // are accepted and dropped, no START.
+    let host = host_with(1, "nohandler", &[]);
+    let (lines, code) = run(&host, "input 500 EN 0\nrun 1500\nquit\n");
+    assert_eq!(lines, ["ready", "edge 1000 2 1", "stopped 1000 event"]);
+    assert_eq!(code, Some(0));
 }

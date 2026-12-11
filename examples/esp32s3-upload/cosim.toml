@@ -1,0 +1,40 @@
+# Co-simulation config for MSpice (format of MSpice#057 R1, not yet
+# released): the esp32s3 endpoint with its USB-UART bridge (emu#023).
+# Same file for auto_reset.cir and auto_reset_no_cap.cir.
+
+[[endpoint]]
+name = "esp32s3"
+address = "tcp:127.0.0.1:7600"
+timeout_ms = 10000
+
+# USB-UART bridge outputs (CH340-like push-pull, 3.3 V).
+[[endpoint.pin]]
+pin = "DTR"
+net = "dtr"
+mode = "out"
+v_high = 3.3
+v_low = 0.0
+r_out = 50.0
+
+[[endpoint.pin]]
+pin = "RTS"
+net = "rts"
+mode = "out"
+v_high = 3.3
+v_low = 0.0
+r_out = 50.0
+
+# Chip inputs: V_IL 0.25 VDD, V_IH 0.75 VDD (ESP32-S3 datasheet).
+[[endpoint.pin]]
+pin = "EN"
+net = "en"
+mode = "in"
+threshold_low = 0.825
+threshold_high = 2.475
+
+[[endpoint.pin]]
+pin = "GPIO0"
+net = "gpio0"
+mode = "in"
+threshold_low = 0.825
+threshold_high = 2.475

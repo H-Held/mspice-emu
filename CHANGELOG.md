@@ -62,6 +62,13 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   once, test helpers in the AVR and fetch tests; no behaviour change. Review
   report `docs/reviews/2026-12-11-029-cleanup.md`, bug tickets 030 to 036.
   (Z)
+- `esp32s3` upload simulation (emu#023): pin `EN` and strapping inputs
+  (`GPIO0`, `GPIO3`, `GPIO45`, `GPIO46`; ROM download mode), QEMU patch
+  0005, line command `input`; `serve --serial` (USB-UART bridge with pins
+  `DTR`, `RTS`); `mspice-emu upload <image> --port <address> [--baud <n>]`
+  (ESP ROM bootloader protocol in simulated time, MD5 check, hard reset);
+  example `examples/esp32s3-upload/`; `EMU050` to `EMU055`. Power-on boot
+  mode is now `0x8` (GPIO0 pull-up), flash writes stay in the run. (Y)
 
 ### Fixed
 

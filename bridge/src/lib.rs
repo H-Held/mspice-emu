@@ -24,6 +24,7 @@ mod simavr;
 mod target;
 pub mod transport;
 mod types;
+pub mod upload;
 mod version;
 
 pub use adapter::{Adapter, Stop, Stopper};

@@ -1,0 +1,237 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# mspice-emu (emu#023): chip enable (EN) and strapping pins of the ESP32-S3
+# from the engine. EN low stops both cores, clears the internal SRAM and
+# reports every driven pin low; EN high latches GPIO0, GPIO45, GPIO46 into
+# GPIO_STRAP and resets the whole chip at once (ROM download mode with
+# GPIO0 low). GPIO outputs and IO_MUX start again from their power-on
+# state at a machine reset, the system timer counters at EN high. Efuses
+# DIS_USB_SERIAL_JTAG_DOWNLOAD_MODE and DIS_USB_OTG_DOWNLOAD_MODE are set
+# (download over UART0 only).
+# Applies after 0001 to 0004 (scripts/build-qemu.sh).
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -126,6 +126,20 @@
+     esp32_gpio_refresh(s);
+ }
+ 
++/* mspice-emu (emu#023): the chip is off (EN low); every driven pin is
++ * reported low once. The GPIO reset later starts from the same state. */
++void esp32_gpio_release(Esp32GpioState *s)
++{
++    for (unsigned pin = 0; pin < s->num_gpios && pin < ESP_GPIO_MAX_PINS; pin++) {
++        const struct esp32_gpio_wave idle = { 0 };
++        if (same_wave(&idle, &s->reported[pin])) {
++            continue;
++        }
++        s->reported[pin] = idle;
++        mspice_emu_pin(&gpio_model, pin, 0);
++    }
++}
++
+ static const MemoryRegionOps gpio_ops = {
+     .read =  esp32_gpio_read,
+     .write = esp32_gpio_write,
+@@ -171,6 +185,13 @@
+         /* Reported state starts at level 0, as in mspice-emu */
+         memset(&s->reported[pin], 0, sizeof(s->reported[pin]));
+     }
++    /* mspice-emu (emu#023): outputs and IO_MUX as at power-on; after a
++     * reset by EN the old firmware's outputs would come back at the next
++     * GPIO register write. */
++    s->gpio_out = 0;
++    s->gpio_enable = 0;
++    s->gpio_pullup = 0;
++    memset(s->iomux_regs, 0, sizeof(s->iomux_regs));
+ }
+ 
+ static void esp32_gpio_realize(DeviceState *dev, Error **errp)
+--- a/hw/xtensa/esp32s3.c
++++ b/hw/xtensa/esp32s3.c
+@@ -62,6 +62,7 @@
+ #include "hw/timer/esp32s3_systimer.h"
+ #include "hw/gpio/esp32s3_gpio.h"
+ #include "hw/misc/esp32s3_ledc.h"
++#include "hw/misc/mspice_emu.h"
+ #include "hw/misc/esp32s3_xts_aes.h"
+ #include "hw/misc/esp32s3_pms.h"
+ #include "hw/net/can/esp32s3_twai.h"
+@@ -163,6 +164,12 @@
+     bool cpu_stall_level[ESP32S3_CPU_COUNT];
+     /* Runs while a core reset by the other core is still held. */
+     QEMUTimer *cpu_reset_hold[ESP32S3_CPU_COUNT];
++
++    /* mspice-emu (emu#023): chip enable and strapping pins from the engine.
++     * held: both cores stop (EN low, or before the start at time 0). */
++    bool mspice_held;
++    int mspice_en;
++    int mspice_level[ESP_GPIO_MAX_PINS];
+ } Esp32s3SocState;
+ 
+ 
+@@ -204,7 +211,7 @@
+ static void esp32s3_update_runstall(Esp32s3SocState *s, int n)
+ {
+     CPUXtensaState *env = &s->cpu[n].env;
+-    bool hold = s->cpu_stall_level[n] || timer_pending(s->cpu_reset_hold[n]);
++    bool hold = s->cpu_stall_level[n] || timer_pending(s->cpu_reset_hold[n]) || s->mspice_held;
+ 
+     if (hold == env->runstall) {
+         return;
+@@ -327,6 +334,138 @@
+     }
+ }
+ 
++/* mspice-emu (emu#023) ------------------------------------------------- */
++
++static const struct mspice_emu_model chip_model = { MSPICE_EMU_ABI, "esp32s3.chip" };
++
++/*
++ * EN rises (or the start at time 0 with EN high): the chip latches the
++ * strapping pins into GPIO_STRAP and boots. Bits as ESP-IDF reads them:
++ * 3 GPIO0, 2 GPIO46 (soc/boot_mode.h), 5 GPIO45 (VDD_SPI, rtc_init.c).
++ * GPIO3 (JTAG source) is latched by the chip but not in this register here.
++ * GPIO0 low with GPIO46 high is not allowed (datasheet): EMU050.
++ */
++/*
++ * Download over UART0 only (emu#023): DIS_USB_SERIAL_JTAG_DOWNLOAD_MODE
++ * (BLK0 bit 132) and DIS_USB_OTG_DOWNLOAD_MODE (bit 159). Without them
++ * the ROM in joint download mode serves UART0 RX with the USB-Serial-JTAG
++ * device number, reads 0x5FFD0000 and panics (LoadStoreError). In the
++ * efuse mirror (no efuse file given), so a machine reset keeps them.
++ */
++static void esp32s3_mspice_efuses(Esp32s3SocState *s)
++{
++    const uint32_t bits = (1u << (132 - 128)) | (1u << (159 - 128));
++    ESPEfuseState *efuse = &s->efuse.parent;
++
++    if (efuse->mirror) {
++        ((ESPEfuseBlocks *)efuse->mirror)->rd_repeat_data3 |= bits;
++    }
++    efuse->efuses.blocks.rd_repeat_data3 |= bits;
++    efuse->efuses_internal.blocks.rd_repeat_data3 |= bits;
++}
++
++static void esp32s3_mspice_boot(Esp32s3SocState *s, bool reset)
++{
++    int g0 = s->mspice_level[0], g3 = s->mspice_level[3];
++    int g45 = s->mspice_level[45], g46 = s->mspice_level[46];
++
++    if (!g0 && g46) {
++        char text[96];
++        snprintf(text, sizeof(text),
++                 "invalid strapping at EN rise: GPIO0=%d GPIO3=%d GPIO45=%d GPIO46=%d",
++                 g0, g3, g45, g46);
++        mspice_emu_fail(&chip_model, "EMU050", text);
++        return;
++    }
++    s->gpio.parent.strap_mode = (uint32_t)(g0 << 3 | g46 << 2 | g45 << 5);
++    esp32s3_mspice_efuses(s);
++    s->mspice_held = false;
++    if (reset) {
++        /*
++         * Power-on reset of the whole chip, now: this runs as a virtual
++         * timer on the (single, -icount) vCPU thread, so no core executes.
++         * A reset request would wait for the main loop, and meanwhile the
++         * idle cores would let the clock jump to the next deadline.
++         */
++        for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
++            s->cpu_stall_level[i] = false;
++        }
++        s->requested_reset = 0;
++        qemu_system_reset(SHUTDOWN_CAUSE_SUBSYSTEM_RESET);
++        /*
++         * The system timer counters keep counting through a device reset
++         * (the ROM resets the peripheral and expects time to go on); after
++         * power-on they start at 0.
++         */
++        const int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++        for (int i = 0; i < ESP_SYSTIMER_COUNTER_COUNT; i++) {
++            ESPSysTimerCounter *counter = &s->systimer.parent.counter[i];
++            counter->value = 0;
++            counter->toload = 0;
++            counter->flushed = 0;
++            counter->frac = 0;
++            counter->base = now;
++        }
++    } else {
++        for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
++            esp32s3_update_runstall(s, i);
++        }
++    }
++}
++
++static void esp32s3_mspice_input(void *opaque, unsigned pin, int level)
++{
++    Esp32s3SocState *s = opaque;
++
++    if (pin == MSPICE_EMU_PIN_START) {
++        if (s->mspice_en) {
++            esp32s3_mspice_boot(s, false);
++        }
++    } else if (pin == MSPICE_EMU_PIN_EN) {
++        if (level == s->mspice_en) {
++            return;
++        }
++        s->mspice_en = level;
++        if (level) {
++            esp32s3_mspice_boot(s, true);
++        } else {
++            /*
++             * Chip off: cores stop, outputs float (reported as low), the
++             * internal SRAM loses its content. The last matters: the APP
++             * CPU's ROM waits for a boot address in RAM, which would still
++             * hold the old firmware's after the reset.
++             */
++            static const int sram[] = {
++                ESP32S3_MEMREGION_DRAM, ESP32S3_MEMREGION_IRAM,
++                ESP32S3_MEMREGION_RTCSLOW, ESP32S3_MEMREGION_RTCFAST,
++            };
++            s->mspice_held = true;
++            for (int i = 0; i < ESP32S3_CPU_COUNT; i++) {
++                esp32s3_update_runstall(s, i);
++            }
++            for (size_t i = 0; i < ARRAY_SIZE(sram); i++) {
++                address_space_set(&address_space_memory, esp32s3_memmap[sram[i]].base, 0,
++                                  esp32s3_memmap[sram[i]].size, MEMTXATTRS_UNSPECIFIED);
++            }
++            esp32_gpio_release(&s->gpio.parent);
++        }
++    } else if (pin < ESP_GPIO_MAX_PINS) {
++        s->mspice_level[pin] = level;
++    }
++}
++
++static void esp32s3_mspice_init(Esp32s3SocState *s)
++{
++    /* Internal pulls at reset: GPIO0 up, GPIO45 and GPIO46 down. */
++    s->mspice_en = 1;
++    s->mspice_level[0] = 1;
++    if (mspice_emu_register(&chip_model) == 0 &&
++        mspice_emu_input_handler(&chip_model, esp32s3_mspice_input, s) == 0) {
++        /* Released by MSPICE_EMU_PIN_START at time 0. */
++        s->mspice_held = true;
++    }
++}
++
+ static void esp32s3_cpu_stall(void* opaque, int n, int level)
+ {
+     Esp32s3SocState *s = ESP32S3_SOC(opaque);
+@@ -554,6 +693,7 @@
+     }
+ 
+     qemu_register_reset((QEMUResetHandler*) esp32s3_soc_reset, dev);
++    esp32s3_mspice_init(s);
+ 
+     /* TWAI realization */
+     {
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -71,3 +71,6 @@
+ 
+ /* mspice-emu (emu#006): reports changed pin outputs to the bridge */
+ void esp32_gpio_refresh(Esp32GpioState *s);
++
++/* mspice-emu (emu#023): chip off, every driven pin reported low */
++void esp32_gpio_release(Esp32GpioState *s);

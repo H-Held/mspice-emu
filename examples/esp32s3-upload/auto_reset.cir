@@ -1,0 +1,22 @@
+* ESP32-S3 board: USB-UART bridge DTR/RTS -> two-transistor auto-reset
+* (emu#023 R5). DTR, RTS: endpoint outputs (cosim.toml), low = asserted.
+* EN, GPIO0: endpoint inputs. Q1 pulls EN low for DTR high, RTS low;
+* Q2 pulls GPIO0 low for DTR low, RTS high. C1 delays the rise of EN
+* (10k * 1u: V_IH = 0.75 VDD after about 13.9 ms), so GPIO0 is already
+* low when EN crosses V_IH.
+VDD vdd 0 3.3
+* Bridge outputs idle high when the endpoint does not drive them.
+RDTR dtr vdd 100k
+RRTS rts vdd 100k
+RB1 dtr b1 10k
+Q1 en b1 rts NPN1
+RB2 rts b2 10k
+Q2 gpio0 b2 dtr NPN1
+* EN: pull-up and delay capacitor of the module.
+REN en vdd 10k
+C1 en 0 1u
+* GPIO0: boot button pull-up.
+RIO0 gpio0 vdd 10k
+.model NPN1 NPN(IS=6.7f BF=416 VAF=74 CJE=4.5p CJC=3.6p TF=301p TR=240n)
+.tran 10u 20
+.end

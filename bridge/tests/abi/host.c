@@ -5,6 +5,9 @@
  * instead of QEMU. One device model with ABI number FIXTURE_ABI registers
  * like a QEMU model at realize; with the right number it toggles pin 2
  * every 1000 ps of its own virtual time.
+ *
+ * With FIXTURE_INPUT (emu#023) it also takes the engine inputs and prints
+ * each as "in <now> <pin|EN|START> <level>".
  */
 #include "mspice_emu.h"
 #include "mspice_emu_core.h"
@@ -49,6 +52,20 @@ static void host_write_line(void *ctx, const char *line)
 	fflush(stdout);
 }
 
+#ifdef FIXTURE_INPUT
+static void fixture_input(void *opaque, unsigned pin, int level)
+{
+	(void)opaque;
+	if (pin == MSPICE_EMU_PIN_EN)
+		printf("in %llu EN %d\n", (unsigned long long)now, level);
+	else if (pin == MSPICE_EMU_PIN_START)
+		printf("in %llu START %d\n", (unsigned long long)now, level);
+	else
+		printf("in %llu %u %d\n", (unsigned long long)now, pin, level);
+	fflush(stdout);
+}
+#endif
+
 static void host_quit(void *ctx, int status)
 {
 	(void)ctx;
@@ -66,6 +83,10 @@ int main(void)
 	mspice_emu_core_init(&host);
 	if (mspice_emu_register(&fixture) != 0)
 		return 2; /* not reached: the core ends with EMU016 */
+#ifdef FIXTURE_INPUT
+	if (mspice_emu_input_handler(&fixture, fixture_input, NULL) != 0)
+		return 3;
+#endif
 	mspice_emu_core_start();
 	for (;;) {
 		uint64_t edge = now - now % 1000 + 1000;

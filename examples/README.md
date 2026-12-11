@@ -14,3 +14,8 @@ Built by `scripts/build-examples-stm32.sh` into `downloads/examples/stm32/`.
 `rtl_verilator`. `blink.v`: `led` toggles every 1000 rising clock edges.
 `echo.v`: `out` takes `in` at each rising clock edge. Built at `serve` time
 into `downloads/rtl-cache/`.
+
+`esp32s3-upload/` (emu#023): auto-reset circuit of an ESP32-S3 board
+(USB-UART DTR/RTS, two NPN, EN with and without RC delay) as MSpice
+netlists with the co-simulation pin map, for `serve --serial` and
+`mspice-emu upload`. See its README.

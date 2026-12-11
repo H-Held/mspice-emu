@@ -4,8 +4,11 @@
 |---|---|---|---|
 | windows-sys | 0.61.2 | MIT OR Apache-2.0 (used under MIT) | Windows only: named pipe server (`CreateNamedPipeW`, `ConnectNamedPipe`, `PeekNamedPipe`) in `bridge/src/transport/pipe.rs` |
 | windows-link | 0.2.1 | MIT OR Apache-2.0 (used under MIT) | Windows only: dependency of windows-sys |
+| miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 (used under MIT) | `bridge/src/upload/`: zlib compression of the image for `FLASH_DEFL_DATA` of the ESP ROM bootloader (emu#023); same format esptool sends |
+| adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 (used under MIT) | dependency of miniz_oxide (Adler-32 of the zlib stream) |
 
-Otherwise only the Rust standard library. Every new package gets a row with
+Otherwise only the Rust standard library. MD5 for the upload check is own
+code (`bridge/src/upload/md5.rs`). Every new package gets a row with
 reason and licence. Allowed licences: [deny.toml](deny.toml).
 
 ## External programs (not part of this repository)

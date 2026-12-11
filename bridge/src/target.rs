@@ -23,6 +23,9 @@ pub struct StartOptions {
     pub pins: Option<PathBuf>,
     /// `rtl_verilator`: clock frequency in Hz.
     pub clock_hz: Option<u64>,
+    /// `esp32s3`: port of the virtual USB-UART bridge (pins `DTR`, `RTS`,
+    /// `mspice-emu upload`, emu#023). Set to non-blocking by the target.
+    pub serial: Option<std::sync::Arc<std::net::TcpListener>>,
 }
 
 /// One microcontroller in the target list.
@@ -139,11 +142,23 @@ const fn planned(id: &'static str, name: &'static str, emulator: &'static str) -
     }
 }
 
-fn start_scripted(_: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
+fn start_scripted(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
+    no_serial(options, "scripted")?;
     Ok(Box::new(ScriptedMcu::new(Script::parse(DEMO_SCRIPT)?)))
 }
 
+/// `--serial` exists for `esp32s3` only.
+fn no_serial(options: &StartOptions, target: &str) -> Result<(), Error> {
+    if options.serial.is_some() {
+        return Err(Error::UploadPort {
+            text: format!("target '{target}' has no USB-UART bridge; '--serial' is for esp32s3"),
+        });
+    }
+    Ok(())
+}
+
 fn start_atmega328p(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
+    no_serial(options, "atmega328p")?;
     let firmware = options
         .firmware
         .as_ref()
@@ -160,10 +175,29 @@ fn start_esp32s3(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
         .ok_or_else(|| Error::NeedsFirmware {
             target: "esp32s3".to_string(),
         })?;
-    Ok(Box::new(Qemu::start(firmware)?))
+    let qemu = Box::new(Qemu::start(firmware)?);
+    let Some(listener) = &options.serial else {
+        return Ok(qemu);
+    };
+    let flash_size = std::fs::metadata(firmware)
+        .map_err(|_| Error::FlashImage {
+            path: firmware.display().to_string(),
+        })?
+        .len();
+    listener
+        .set_nonblocking(true)
+        .map_err(|error| Error::UploadPort {
+            text: error.to_string(),
+        })?;
+    Ok(Box::new(crate::upload::port::UsbUart::new(
+        qemu,
+        std::sync::Arc::clone(listener),
+        flash_size,
+    )))
 }
 
 fn start_stm32(chip: Chip, options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
+    no_serial(options, chip.id())?;
     let firmware = options
         .firmware
         .as_ref()
@@ -175,6 +209,7 @@ fn start_stm32(chip: Chip, options: &StartOptions) -> Result<Box<dyn Adapter>, E
 
 #[cfg(target_os = "linux")]
 fn start_rtl(options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
+    no_serial(options, "rtl_verilator")?;
     let needs = |option: &str| Error::RtlOptions {
         text: format!("target 'rtl_verilator' needs '{option}'"),
     };

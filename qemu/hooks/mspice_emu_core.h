@@ -22,6 +22,7 @@
  * Lines from mspice-emu (stdin):
  *   run <ps>                               run until <ps> or the first output
  *   uart <ps> <uart> <byte>                RX byte for <uart> at <ps> (pending)
+ *   input <ps> <gpio|EN> <0|1>             input level from <ps> (pending, emu#023)
  *   discard <ps>                           drop pending inputs after <ps>
  *   quit                                   exit 0
  *
