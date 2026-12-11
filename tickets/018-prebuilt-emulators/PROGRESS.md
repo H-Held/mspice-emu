@@ -203,3 +203,7 @@ Checked after the merge: QEMU rebuilt with the merged `build-qemu.sh`
 and ESP32-S3, upload); workspace without emulator downloads 314 passed, the
 avr, rtl and stm32 failures are EMU008 only; `package_windows` 5 passed;
 fmt, Docker clippy 1.100: 0.
+Windows QEMU rebuilt after the merge (hooks of 021 and 023 cross-compile
+with MinGW-w64); under Wine 11.11 both `-M esp32s3` and `-M esp32` (ROMs
+with `-L`) boot `blink` with the bridge object and report the first ROM UART
+byte.
