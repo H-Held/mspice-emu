@@ -88,6 +88,8 @@ impl Qemu {
     /// Starts QEMU with the flash image `firmware` and waits for `ready`.
     pub fn start(firmware: &Path) -> Result<Self, Error> {
         require_files("esp32s3", "esp32", &[Path::new(PROGRAM)])?;
+        // Local checks first: no ROM download for an invalid firmware.
+        check_flash_image(firmware)?;
         // ROM: from the QEMU build, ESP32S3_ROM_PATH, the cache or a download
         // (emu#018 R10); the package does not ship it.
         let bios = crate::paths::resolve(BIOS_DIR);
@@ -98,7 +100,6 @@ impl Qemu {
             sha256: crate::rom::ROM_SHA256,
             download: &crate::rom::curl_download,
         })?;
-        check_flash_image(firmware)?;
         let drive = format!("file={},if=mtd,format=raw", firmware.display());
         let icount = format!("shift={ICOUNT_SHIFT},sleep=off,align=off");
         let rom = rom.to_string_lossy();

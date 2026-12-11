@@ -14,8 +14,8 @@ pub mod paths;
 pub mod protocol;
 mod qemu;
 mod renode;
-#[cfg(target_os = "linux")]
 pub mod rom;
+#[cfg(target_os = "linux")]
 mod rtl;
 mod script;
 mod scripted;
