@@ -110,3 +110,7 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   (emu#035). (Z)
 - Radio: a microwave carrier that only touches the receiver band edge no
   longer counts, as for frames and routers (emu#036). (Z)
+- `esp32s3`: after `mspice-emu upload` the new firmware boots in the same
+  run also when the old firmware ran from the flash before; the cache's
+  flash mirror is refreshed so QEMU drops the old translated code (patch
+  `0009`; before: panic loop, `EMU010`) (emu#039). (Z)

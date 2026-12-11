@@ -352,7 +352,7 @@ mod speed_medium_upload {
 
     use crate::client::{Client, Got, STEP};
     use crate::common::{finish, spawn_in};
-    use mspice_emu_bridge::protocol::{Encoding, Message};
+    use mspice_emu_bridge::protocol::{Encoding, Message, Uart};
 
     const MS: u64 = 1_000_000_000;
     const US: u64 = 1_000_000;
@@ -373,6 +373,11 @@ mod speed_medium_upload {
     /// `serve` of `firmware` with the USB-UART bridge; the engine maps
     /// UART0 TX, DTR, RTS, EN, GPIO0.
     fn serve(firmware: &str) -> (Child, Client, String) {
+        serve_with(firmware, &[])
+    }
+
+    /// [`serve`] with the pins `extra` mapped as well.
+    fn serve_with(firmware: &str, extra: &[(&str, &str)]) -> (Child, Client, String) {
         let firmware = format!("downloads/examples/esp32s3/{firmware}.bin");
         let mut child = spawn_in(
             &super::speed_medium_root(),
@@ -398,16 +403,15 @@ mod speed_medium_upload {
         let spec = listening.strip_prefix("listening on ").unwrap().to_string();
         let mut client = Client::connect(&spec, Encoding::Json);
         client.hello_with(&["uart"]);
-        client.pinmap_modes(
-            "esp32s3",
-            &[
-                ("GPIO43", "out"),
-                ("DTR", "out"),
-                ("RTS", "out"),
-                ("EN", "in"),
-                ("GPIO0", "in"),
-            ],
-        );
+        let mut pins = vec![
+            ("GPIO43", "out"),
+            ("DTR", "out"),
+            ("RTS", "out"),
+            ("EN", "in"),
+            ("GPIO0", "in"),
+        ];
+        pins.extend_from_slice(extra);
+        client.pinmap_modes("esp32s3", &pins);
         (child, client, serial)
     }
 
@@ -588,8 +592,13 @@ mod speed_medium_upload {
     /// `uart_echo` without the erased rest of the flash (as an app image
     /// of `idf.py` is shorter than the flash), in a temporary file.
     fn short_image(name: &str) -> String {
+        short_image_of("uart_echo", name)
+    }
+
+    /// [`short_image`] of the example `firmware`.
+    fn short_image_of(firmware: &str, name: &str) -> String {
         let image = std::fs::read(
-            super::speed_medium_root().join("downloads/examples/esp32s3/uart_echo.bin"),
+            super::speed_medium_root().join(format!("downloads/examples/esp32s3/{firmware}.bin")),
         )
         .unwrap();
         let used = image.iter().rposition(|byte| *byte != 0xFF).unwrap() + 1;
@@ -638,6 +647,86 @@ mod speed_medium_upload {
         assert!(after.contains(FLASH_BOOT), "{after:?}");
         assert!(after.ends_with("<>"), "{after:?}");
         board.close();
+        std::fs::remove_file(image).unwrap();
+    }
+
+    #[test]
+    fn upload_after_the_firmware_ran_boots_the_new_image() {
+        // emu#039 R1, eval C1: blink runs 60 ms (its app runs from the flash
+        // cache) before the upload, as in a board simulation. After the hard
+        // reset uart_echo boots in the same run and echoes `abc`; no EMU010.
+        // Before emu#039 QEMU kept blink's translated code of the flash
+        // pages and uart_echo ended in a panic loop.
+        let image = short_image("late");
+        let (child, client, serial) = serve_with("blink", &[("GPIO44", "in")]);
+        let mut board = Board::new(client, child, EN_RC);
+        while board.t_acc < 60 * MS {
+            board.advance(board.t_acc + 5 * MS);
+        }
+        let before = board.text(0, 60 * MS);
+        assert!(before.contains(FLASH_BOOT), "{before:?}");
+        let uploader = upload(&image, &serial, "921600");
+        let ((code, stdout, stderr), end) = board.run(uploader, 30_000 * MS, 300 * MS);
+        assert_eq!((code, stderr.as_str()), (Some(0), ""), "{stdout}");
+        assert!(stdout.ends_with(" ms done\n"), "{stdout}");
+        let after = board.text(end - 100 * MS, u64::MAX);
+        assert!(after.contains(FLASH_BOOT), "{after:?}");
+        assert!(after.ends_with("<>"), "{after:?}");
+        // The engine sends `abc` to UART0 RX, uart_echo sends it back.
+        let start = board.t_acc + MS;
+        board.client.send(&Message::Uart(Uart {
+            t: start,
+            pin: "GPIO44".to_string(),
+            baud: 115_200,
+            format: "8N1".to_string(),
+            data: b"abc".to_vec(),
+        }));
+        while board.t_acc < start + 10 * MS {
+            board.advance(board.t_acc + 5 * MS);
+        }
+        assert_eq!(board.text(start, u64::MAX), "abc");
+        board.close();
+        std::fs::remove_file(image).unwrap();
+    }
+
+    #[test]
+    fn panic_of_the_uploaded_firmware_is_emu010() {
+        // emu#039 R2, eval C3: a guest reset during the run still ends QEMU
+        // (-no-reboot), also for a firmware booted after an upload.
+        let image = short_image_of("panic", "panic");
+        let (child, client, serial) = serve("blink");
+        let mut board = Board::new(client, child, EN_RC);
+        while board.t_acc < 60 * MS {
+            board.advance(board.t_acc + 5 * MS);
+        }
+        let uploader = upload(&image, &serial, "921600");
+        let mut uploader = uploader;
+        while uploader.try_wait().unwrap().is_none() {
+            assert!(board.t_acc < 30_000 * MS, "upload did not end");
+            board.advance(board.t_acc + 5 * MS);
+        }
+        let (code, stdout, stderr) = finish(uploader);
+        assert_eq!((code, stderr.as_str()), (Some(0), ""), "{stdout}");
+        let end = board.t_acc;
+        let mut closed = false;
+        while board.t_acc < end + 2_000 * MS {
+            if !board.try_advance(board.t_acc + 5 * MS) {
+                closed = true;
+                break;
+            }
+        }
+        assert!(closed, "endpoint must close after the panic");
+        let after = board.text(end - 100 * MS, u64::MAX);
+        assert!(after.contains(FLASH_BOOT), "{after:?}");
+        let (code, _, stderr) = finish(board.child.take().unwrap());
+        assert_eq!(code, Some(1), "{stderr}");
+        assert!(
+            stderr.ends_with(
+                "error EMU010: 'downloads/esp32/qemu/bin/qemu-system-xtensa' exited with code 0 \
+                 during the run\n"
+            ),
+            "{stderr}"
+        );
         std::fs::remove_file(image).unwrap();
     }
 

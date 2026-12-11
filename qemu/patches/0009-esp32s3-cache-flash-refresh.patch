@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# mspice-emu (emu#039): the flash cache of the ESP32-S3 after an upload.
+# A page mapped into the cache's flash mirror is written by
+# address_space_write instead of its RAM pointer, so QEMU drops the code it
+# translated from the page's old content. Before, the firmware booted from
+# the flash written by an upload ran the old firmware's translated code in
+# the same run and ended in a panic loop (EMU010 with -no-reboot).
+# Touches only hw/misc/esp32s3_cache.c (scripts/build-qemu.sh).
+--- a/hw/misc/esp32s3_cache.c
++++ b/hw/misc/esp32s3_cache.c
+@@ -105,12 +105,22 @@
+ 
+         if (!e.invalid) {
+             if (e.type == ESP32S3_MMU_TYPE_FLASH && s->flash_blk != NULL) {
+-                uint8_t* cache_data = ((uint8_t*) memory_region_get_ram_ptr(&s->flash_mr)) + physical_address;
++                /*
++                 * mspice-emu (emu#039): the page goes into the mirror by
++                 * address_space_write, not by its RAM pointer, so QEMU drops
++                 * code it translated from the page's old content. After an
++                 * upload (flash written, chip reset) the old firmware's
++                 * translated code would otherwise run at the new firmware's
++                 * addresses (panic loop, with -no-reboot EMU010).
++                 */
++                g_autofree uint8_t *cache_data = g_malloc(ESP32S3_PAGE_SIZE);
+                 blk_pread(s->flash_blk, physical_address, ESP32S3_PAGE_SIZE, cache_data, 0);
+ 
+                 if (xts_aes_class->is_flash_enc_enabled(s->xts_aes)) {
+                     xts_aes_class->decrypt(s->xts_aes, physical_address, cache_data, ESP32S3_PAGE_SIZE);
+                 }
++                address_space_write(&s->flash_as, physical_address, MEMTXATTRS_UNSPECIFIED,
++                                    cache_data, ESP32S3_PAGE_SIZE);
+             }
+         }
+         s->mmu[index].val = e.val;
