@@ -13,7 +13,9 @@
 #include <string.h>
 
 #define UARTS 4
-#define TX_QUEUE 256
+/* emu#021: 1024, the ESP32 ROM banner alone is 325 bytes, sent faster than
+ * the line (the QEMU UARTs have no TX FIFO back pressure). */
+#define TX_QUEUE 1024
 #define RX_QUEUE 4096
 #define PIN_QUEUE 4096
 #define UNMODELLED 1024

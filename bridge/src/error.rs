@@ -68,9 +68,11 @@ pub enum Error {
     AbiMismatch {
         text: String,
     },
-    /// Not an ESP32-S3 flash image (emu#006).
+    /// Not a flash image of the chip (emu#006; `esp32`: emu#021).
+    /// `chip`: "ESP32-S3" or "ESP32".
     FlashImage {
         path: String,
+        chip: &'static str,
     },
     /// STM32 firmware missing, not an ARM ELF or for another core
     /// (emu#007). `text` is the full message after the code.
@@ -217,8 +219,8 @@ impl fmt::Display for Error {
             | Self::Emulator { text }
             | Self::AbiMismatch { text }
             | Self::Strapping { text } => f.write_str(text),
-            Self::FlashImage { path } => {
-                write!(f, "firmware '{path}' is not a valid ESP32-S3 flash image")
+            Self::FlashImage { path, chip } => {
+                write!(f, "firmware '{path}' is not a valid {chip} flash image")
             }
             Self::ArmFirmware { text } | Self::RtlOptions { text } | Self::Rtl { text, .. } => {
                 f.write_str(text)

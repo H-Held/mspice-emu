@@ -1,10 +1,10 @@
 # 021 - ESP32 (classic) target with QEMU: base, GPIO, LEDC, UART
 
-- Status: in-progress
+- Status: done
 - Difficulty: hard (second Xtensa target in the Espressif QEMU fork; reuse of the ESP32-S3 hooks with other register maps)
 - Task: E2
 - Requested by: Henry
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/021-esp32-target
 - Merge into: dev

@@ -13,12 +13,14 @@ use mspice_emu_bridge::{SimTime, StartOptions, Stop, TARGETS, find_target, start
 // TC-008-2: was `lists_five_available_and_one_planned_target`;
 // rtl_verilator is available since emu#008 R1 on Linux only (R8, decision
 // 2026-12-09-008 point 3).
+// TC-021-1: new target esp32 (emu#021 R1), listed before esp32s3.
 fn lists_every_target_and_its_status() {
     let list: Vec<_> = TARGETS.iter().map(|t| (t.id, t.is_available())).collect();
     assert_eq!(
         list,
         [
             ("scripted", true),
+            ("esp32", true),
             ("esp32s3", true),
             ("atmega328p", true),
             ("stm32f4", true),
@@ -140,4 +142,25 @@ fn target_ids_follow_the_draft_rule() {
     assert!(!draft_id("rtl-verilator"));
     assert!(!draft_id("RTL"));
     assert!(!draft_id(""));
+}
+
+#[test]
+fn esp32_has_no_serial_port_but_esp32s3_takes_it() {
+    // emu#021 with emu#023: `--serial` (USB-UART bridge) is esp32s3 only.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let options = StartOptions {
+        firmware: Some("blink.bin".into()),
+        serial: Some(std::sync::Arc::new(listener)),
+        ..StartOptions::default()
+    };
+    let error = start_with("esp32", &options).err().unwrap();
+    assert_eq!(error.code(), "EMU055");
+    assert_eq!(
+        error.to_string(),
+        "serial port: target 'esp32' has no USB-UART bridge; '--serial' is for esp32s3"
+    );
+    // Positive: esp32s3 gets past the serial check (working folder
+    // `bridge/`: then the QEMU build is missing, EMU008).
+    let error = start_with("esp32s3", &options).err().unwrap();
+    assert_eq!(error.code(), "EMU008");
 }
