@@ -465,6 +465,61 @@ mod speed_medium {
         );
     }
 
+    /// Builds `cli/tests/avr/uart_parity.c` with parity mode `upm` to an
+    /// ELF file in `dir`; returns its path.
+    fn build_uart_parity(upm: u8, dir: &Path) -> String {
+        let out = dir.join(format!("uart_parity_{upm}.elf"));
+        let status =
+            Command::new(root().join("downloads/avr/avr-gcc-15.2.0-x64-linux/bin/avr-gcc"))
+                .args(["-mmcu=atmega328p", "-Os", &format!("-DUPM={upm}"), "-o"])
+                .arg(&out)
+                .arg(root().join("cli/tests/avr/uart_parity.c"))
+                .status()
+                .unwrap();
+        assert!(status.success(), "uart_parity UPM {upm} does not build");
+        out.display().to_string()
+    }
+
+    /// Format and start distance in bit times of the two bytes that
+    /// `uart_parity` sends back to back with parity mode `upm`.
+    fn two_bytes(upm: u8) -> (String, u64) {
+        let dir = std::env::temp_dir().join(format!("mspice-emu-031-{}-{upm}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let elf = build_uart_parity(upm, &dir);
+        let events = event_list(&elf, &[("PD1", "out")], 5 * MS);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let uarts: Vec<&Uart> = events
+            .iter()
+            .filter_map(|m| match m {
+                Message::Uart(uart) => Some(uart),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(uarts.len(), 2, "{events:?}");
+        assert_eq!(uarts[0].data, b"A");
+        assert_eq!(uarts[1].data, b"B");
+        assert_eq!(uarts[0].format, uarts[1].format);
+        // Bit time 1664 cycles = 104000000 ps.
+        let distance = uarts[1].t - uarts[0].t;
+        assert_eq!(distance % 104_000_000, 0, "{distance} ps");
+        (uarts[0].format.clone(), distance / 104_000_000)
+    }
+
+    #[test]
+    fn uart_reserved_parity_mode_is_no_parity() {
+        // emu#031 C1/C2: UPM0 = 01 (reserved): format 8N1 and 10 bit times
+        // per frame (before: 8N1 but 11 bit times).
+        assert_eq!(two_bytes(1), ("8N1".to_string(), 10));
+    }
+
+    #[test]
+    fn uart_parity_modes_keep_format_and_frame_length() {
+        // emu#031 C3, R2: none, even, odd as before.
+        assert_eq!(two_bytes(0), ("8N1".to_string(), 10));
+        assert_eq!(two_bytes(2), ("8E1".to_string(), 11));
+        assert_eq!(two_bytes(3), ("8O1".to_string(), 11));
+    }
+
     #[test]
     fn unmapped_output_pin_is_logged_once_with_emu014() {
         let (child, mut client) = serve(&firmware("blink.hex"));
@@ -619,5 +674,234 @@ mod speed_medium {
             assert!(!first.is_empty() || name == "uart_echo.hex", "{name}");
             assert_eq!(first, event_list(&firmware(name), pins, end), "{name}");
         }
+    }
+
+    // ------------------------------------------------ bridge program (emu#030)
+
+    /// Line protocol output of `downloads/simavr/mspice-emu-simavr`.
+    struct BridgeRun {
+        /// `uart` lines: (cycle, byte).
+        uart: Vec<(u64, u8)>,
+        /// `edge` lines: (cycle, pin, level).
+        edges: Vec<(u64, String, u8)>,
+        /// Other lines (`log`, `error`).
+        other: Vec<String>,
+        code: Option<i32>,
+        stderr: String,
+    }
+
+    /// Runs the bridge program for `firmware` (path from the repository
+    /// root): sends `inputs` (protocol lines), then `run <end>` until the
+    /// horizon. Stops early if the program ends.
+    fn bridge_run(firmware: &str, inputs: &[String], end: u64) -> BridgeRun {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::process::Stdio;
+        let mut child = Command::new(root().join("downloads/simavr/mspice-emu-simavr"))
+            .current_dir(root())
+            .arg(firmware)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        let mut stdout = BufReader::new(child.stdout.take().unwrap());
+        // Read stderr on the side: a full pipe would block the program.
+        let mut err = child.stderr.take().unwrap();
+        let stderr = std::thread::spawn(move || {
+            // simavr writes lost bytes raw into its messages.
+            let mut bytes = Vec::new();
+            err.read_to_end(&mut bytes).unwrap();
+            String::from_utf8_lossy(&bytes).into_owned()
+        });
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        assert_eq!(line, "ready\n");
+        let mut text = inputs.join("\n");
+        text.push('\n');
+        let mut run = BridgeRun {
+            uart: Vec::new(),
+            edges: Vec::new(),
+            other: Vec::new(),
+            code: None,
+            stderr: String::new(),
+        };
+        let mut open = stdin.write_all(text.as_bytes()).is_ok();
+        'steps: while open {
+            open = writeln!(stdin, "run {end}").is_ok();
+            loop {
+                line.clear();
+                if stdout.read_line(&mut line).unwrap() == 0 {
+                    break 'steps;
+                }
+                let words: Vec<&str> = line.split_whitespace().collect();
+                match words[..] {
+                    ["stopped", _, "horizon"] => break 'steps,
+                    ["stopped", _, "event"] => break,
+                    ["uart", cycle, _, _, _, byte] => {
+                        run.uart
+                            .push((cycle.parse().unwrap(), byte.parse().unwrap()));
+                    }
+                    ["edge", cycle, pin, level] => run.edges.push((
+                        cycle.parse().unwrap(),
+                        pin.to_string(),
+                        level.parse().unwrap(),
+                    )),
+                    _ => run.other.push(line.trim_end().to_string()),
+                }
+            }
+        }
+        if open {
+            let _ = writeln!(stdin, "quit");
+        }
+        drop(stdin);
+        let mut rest = String::new();
+        stdout.read_to_string(&mut rest).unwrap();
+        run.other.extend(rest.lines().map(str::to_string));
+        run.code = child.wait().unwrap().code();
+        run.stderr = stderr.join().unwrap();
+        run
+    }
+
+    /// Engine cycles of `count` UART bytes back to back from 2 ms (receiver
+    /// of `uart_echo` on), as `input_uart` of the adapter gives them for
+    /// one message (9600 baud 8N1). simavr's receiver takes 11 bit times per
+    /// byte (it always counts a parity bit), so the echoes fall behind by
+    /// about 1640 cycles per byte; the runs below end 400000 cycles after
+    /// the last input.
+    fn back_to_back(count: usize) -> Vec<u64> {
+        let frame_ps = 10 * 1_000_000_000_000 / 9600;
+        (0..count as u64)
+            .map(|i| (2 * MS + i * frame_ps) / CYCLE)
+            .collect()
+    }
+
+    fn test_byte(i: usize) -> u8 {
+        (i * 7 + 3) as u8
+    }
+
+    #[test]
+    fn uart_200_pending_bytes_all_echoed() {
+        // emu#030 C1: one `uart` message of 200 bytes, all pending at once.
+        // Before: 64 simavr timers, `pool is full`, 1 echo.
+        let cycles = back_to_back(200);
+        let inputs: Vec<String> = cycles
+            .iter()
+            .enumerate()
+            .map(|(i, c)| format!("uart {c} {}", test_byte(i)))
+            .collect();
+        let end = cycles[199] + 400_000;
+        let run = bridge_run(&firmware("uart_echo.hex"), &inputs, end);
+        assert_eq!(run.code, Some(0), "{}", run.stderr);
+        assert!(!run.stderr.contains("pool is full"), "{}", run.stderr);
+        assert!(run.other.is_empty(), "{:?}", run.other);
+        let bytes: Vec<u8> = run.uart.iter().map(|(_, b)| *b).collect();
+        assert_eq!(bytes, (0..200).map(test_byte).collect::<Vec<_>>());
+        // Each echo starts after its input frame (10 bits of 1664 cycles).
+        for ((echo, _), input) in run.uart.iter().zip(&cycles) {
+            assert!(*echo > input + 10 * 1664, "echo at {echo}, input {input}");
+        }
+    }
+
+    /// Builds the test firmware `cli/tests/avr/<name>.c` to an ELF file in
+    /// `dir`; returns its path.
+    fn build_test_firmware(name: &str, dir: &Path) -> String {
+        let out = dir.join(format!("{name}.elf"));
+        let status =
+            Command::new(root().join("downloads/avr/avr-gcc-15.2.0-x64-linux/bin/avr-gcc"))
+                .args(["-mmcu=atmega328p", "-DF_CPU=16000000UL", "-Os", "-o"])
+                .arg(&out)
+                .arg(root().join(format!("cli/tests/avr/{name}.c")))
+                .status()
+                .unwrap();
+        assert!(status.success(), "{name} does not build");
+        out.display().to_string()
+    }
+
+    #[test]
+    fn pin_100_pending_levels_all_reach_the_firmware() {
+        // emu#030 C2: 100 levels on PD2, the firmware copies PD2 to PB0.
+        let dir = std::env::temp_dir().join(format!("mspice-emu-030-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let elf = build_test_firmware("pin_echo", &dir);
+        let levels: Vec<(u64, u8)> = (0..100u64)
+            .map(|i| (1000 + i * 1000, u8::from(i % 2 == 0)))
+            .collect();
+        let inputs: Vec<String> = levels
+            .iter()
+            .map(|(c, l)| format!("pin {c} PD2 {l}"))
+            .collect();
+        let run = bridge_run(&elf, &inputs, 110_000);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(run.code, Some(0), "{}", run.stderr);
+        assert!(!run.stderr.contains("pool is full"), "{}", run.stderr);
+        assert_eq!(run.edges.len(), 100, "{:?}", run.edges);
+        // Loop of the firmware: a few cycles from the input to the output.
+        for ((cycle, pin, level), (input, expected)) in run.edges.iter().zip(&levels) {
+            assert_eq!((pin.as_str(), *level), ("PB0", *expected));
+            assert!(
+                (*input..input + 20).contains(cycle),
+                "edge at {cycle}, input at {input}"
+            );
+        }
+    }
+
+    #[test]
+    fn uart_4097_pending_bytes_is_emu015() {
+        // emu#030 C3
+        let inputs: Vec<String> = (0..4097)
+            .map(|i| format!("uart {} 65", 100_000 + i))
+            .collect();
+        let run = bridge_run(&firmware("uart_echo.hex"), &inputs, 200_000);
+        assert_eq!(run.code, Some(1));
+        assert_eq!(run.other, ["error EMU015 too many pending UART bytes"]);
+        assert!(run.uart.is_empty(), "{:?}", run.uart);
+    }
+
+    #[test]
+    fn pin_4097_pending_levels_is_emu015() {
+        // emu#030 C4
+        let inputs: Vec<String> = (0..4097)
+            .map(|i| format!("pin {} PD2 {}", 100_000 + i, i % 2))
+            .collect();
+        let run = bridge_run(&firmware("uart_echo.hex"), &inputs, 200_000);
+        assert_eq!(run.code, Some(1));
+        assert_eq!(run.other, ["error EMU015 too many pending input levels"]);
+    }
+
+    #[test]
+    fn discard_drops_only_the_pending_bytes_after_its_cycle() {
+        // emu#030 C5: 100 pending bytes, discard after byte 49.
+        let cycles = back_to_back(100);
+        let mut inputs: Vec<String> = cycles
+            .iter()
+            .enumerate()
+            .map(|(i, c)| format!("uart {c} {}", test_byte(i)))
+            .collect();
+        inputs.push(format!("discard {}", cycles[49]));
+        let run = bridge_run(&firmware("uart_echo.hex"), &inputs, cycles[99] + 400_000);
+        assert_eq!(run.code, Some(0), "{}", run.stderr);
+        assert!(!run.stderr.contains("pool is full"), "{}", run.stderr);
+        let bytes: Vec<u8> = run.uart.iter().map(|(_, b)| *b).collect();
+        assert_eq!(bytes, (0..50).map(test_byte).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn discard_of_all_pending_bytes_then_new_bytes_arrive() {
+        // emu#030 edge case: discard everything, then 80 new bytes.
+        let cycles = back_to_back(80);
+        let mut inputs: Vec<String> = cycles.iter().map(|c| format!("uart {c} 0")).collect();
+        inputs.push("discard 0".to_string());
+        inputs.extend(
+            cycles
+                .iter()
+                .enumerate()
+                .map(|(i, c)| format!("uart {c} {}", test_byte(i))),
+        );
+        let run = bridge_run(&firmware("uart_echo.hex"), &inputs, cycles[79] + 400_000);
+        assert_eq!(run.code, Some(0), "{}", run.stderr);
+        assert!(!run.stderr.contains("pool is full"), "{}", run.stderr);
+        let bytes: Vec<u8> = run.uart.iter().map(|(_, b)| *b).collect();
+        assert_eq!(bytes, (0..80).map(test_byte).collect::<Vec<_>>());
     }
 }
