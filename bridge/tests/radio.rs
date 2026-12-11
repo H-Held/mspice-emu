@@ -745,6 +745,8 @@ fn file_without_radio_gives_none() {
 
 #[test]
 fn config_errors_name_line_and_reason() {
+    // TC-035-1: the value errors at the end name their line since emu#035 R4
+    // (before: `radio config: <reason>`).
     let antenna = "[[radio.node]]\nid = \"n1\"\nposition = [0, 0, 0]\nantenna_gain_dbi = 21\n";
     let cases = [
         (
@@ -829,39 +831,39 @@ fn config_errors_name_line_and_reason() {
         ),
         (
             "[radio]\nloss_rate = 1.5\n",
-            "radio config: loss_rate 1.5 out of range 0..1",
+            "radio config line 2: loss_rate 1.5 out of range 0..1",
         ),
         (
             "[radio]\npath_loss_exponent = 0\n",
-            "radio config: path_loss_exponent 0 out of range 1..6",
+            "radio config line 2: path_loss_exponent 0 out of range 1..6",
         ),
         (
             "[radio]\nseed = -1\n",
-            "radio config: seed -1 out of range 0..9223372036854775807",
+            "radio config line 2: seed -1 out of range 0..9223372036854775807",
         ),
         (
             "[[radio.node]]\nid = \"\"\nposition = [0, 0, 0]\n",
-            "radio config: node id must not be empty",
+            "radio config line 2: node id must not be empty",
         ),
         (
             antenna,
-            "radio config: antenna_gain_dbi 21 out of range -20..20",
+            "radio config line 4: antenna_gain_dbi 21 out of range -20..20",
         ),
         (
             "[[radio.interferer]]\nkind = \"router\"\nposition = [0, 0, 0]\npower_dbm = 0\nchannel = 6\nduty = 2\n",
-            "radio config: duty 2 out of range 0..1",
+            "radio config line 6: duty 2 out of range 0..1",
         ),
         (
             "[[radio.interferer]]\nkind = \"router\"\nposition = [0, 0, 0]\npower_dbm = 0\nchannel = 6\nperiod_us = 0\n",
-            "radio config: period_us must be at least 1",
+            "radio config line 6: period_us must be at least 1",
         ),
         (
             "[[radio.interferer]]\nkind = \"microwave\"\nposition = [0, 0, 0]\npower_dbm = 0\nmains_hz = 0\n",
-            "radio config: mains_hz 0 out of range 1..1000",
+            "radio config line 5: mains_hz 0 out of range 1..1000",
         ),
         (
             "[[radio.interferer]]\nkind = \"microwave\"\nposition = [0, 0, 0]\npower_dbm = 0\nsweep_mhz = [2480, 2440]\n",
-            "radio config: sweep_mhz 2480 is above 2440",
+            "radio config line 5: sweep_mhz 2480 is above 2440",
         ),
     ];
     for (text, message) in cases {

@@ -92,4 +92,5 @@ None. Closed on 2026-12-09:
 - TC-023-1 (emu#023, archived): help names `serve --serial` and `upload`.
 - TC-033-1 (emu#033): radio docs sample trace advances `esp2` before
   `close`; same 3 lines expected.
+- TC-035-1 (emu#035): 9 radio config value errors name their line.
   Entries stay after archiving.
