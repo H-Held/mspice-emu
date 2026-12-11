@@ -19,9 +19,10 @@ from WORKFLOW.md, this section wins.
 
 ### For everyone
 
-- **Parallel work.** Work tickets in parallel wherever `Needs` allow, in all
-  four repositories at the same time. Several agents or teams at once are
-  wanted. Locks still decide who works on a ticket.
+- **Parallel work is mandatory.** Work tickets in parallel wherever `Needs`
+  allow, in all four repositories at the same time: one agent per ready
+  ticket, each in its own worktree, teams for large tickets. Never wait for
+  an unrelated ticket. Locks still decide who works on a ticket.
 - **Review and optimisation every 5 to 10 merged tickets.** The cleanup ticket
   (WORKFLOW.md, "Cleanup ticket") runs fully automatic: review, refactor,
   performance optimisation without behaviour change (benchmark as in the Rust
@@ -30,6 +31,11 @@ from WORKFLOW.md, this section wins.
   findings, changes, benchmarks before and after, skipped files, new bug
   tickets. All cleanup limits of WORKFLOW.md stay (no behaviour change, no test
   manipulation).
+- **Tests per commit.** On a ticket branch run only the affected and
+  sensible tests per commit: changed crates or modules, their dependents, and
+  the tests named in the ticket. A full run (all time classes) every 5th
+  commit on the branch and always before a merge into `dev` (WORKFLOW.md,
+  "Before a merge", stays). CI runs the full set anyway.
 - **Questions to Henry in short form.** One question per file or message. At
   most 6 lines: the question, 2 to 4 options with their consequence (one line
   each), the recommendation. Background goes into the ticket or decision file,
