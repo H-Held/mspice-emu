@@ -72,6 +72,9 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- Test `value_split_but_completed_in_time_is_accepted`: `T_REPLY` 800 ms so a
+  runner that is not scheduled for 110 ms does not fail it; same checks
+  (emu#037, TC-037-1). (Z)
 - `scripts/fetch.sh`: a destination ending in `/` gives `FETCH003` as in
   `fetch.ps1` (emu#013). (Z)
 - simavr bridge: the ELF device name is read only inside its section; no NUL

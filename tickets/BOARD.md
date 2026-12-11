@@ -91,3 +91,4 @@ None. Closed on 2026-12-09:
 - TC-008-3 (emu#008, archived): help names the rtl_verilator options.
 - TC-023-1 (emu#023, archived): help names `serve --serial` and `upload`.
   Entries stay after archiving.
+- TC-037-1 (emu#037): `T_REPLY` 800 ms in the positive split-frame test.
