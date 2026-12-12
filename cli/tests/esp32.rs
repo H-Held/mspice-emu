@@ -754,10 +754,10 @@ mod speed_medium {
         let swapped = expected.replacen("cpu idle", "cpu active", 1);
         assert_eq!(
             common::check_power_trace(&trace, &swapped),
-            Err(
-                "power message 6: got '40915752000 cpu idle', expected '40915752000 cpu active'"
-                    .to_string()
-            )
+            Err(format!(
+                "power message 6: got '{}', expected '* cpu active'",
+                trace[6]
+            ))
         );
     }
 

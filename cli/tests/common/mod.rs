@@ -101,16 +101,34 @@ pub fn power_lines(messages: &[mspice_emu_bridge::protocol::Message]) -> Vec<Str
 }
 
 /// Compares trace lines with an expected trace (`#` lines and blank lines
-/// ignored). `Err`: the first difference.
+/// ignored). An expected time `*` matches any time: the rest of the line
+/// must match, and the times of all lines must not go down. `Err`: the
+/// first difference.
 pub fn check_power_trace(actual: &[String], expected: &str) -> Result<(), String> {
     let expected: Vec<&str> = expected
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .collect();
+    let mut last_t = 0u64;
     for (index, wanted) in expected.iter().enumerate() {
+        let same = |line: &str| match wanted.strip_prefix("* ") {
+            Some(rest) => line.split_once(' ').map(|(_, tail)| tail) == Some(rest),
+            None => line == *wanted,
+        };
+        if let Some(line) = actual.get(index) {
+            let t = line.split(' ').next().and_then(|t| t.parse::<u64>().ok());
+            match t {
+                Some(t) if t >= last_t => last_t = t,
+                _ => {
+                    return Err(format!(
+                        "power message {index}: time of '{line}' not a number or before {last_t}"
+                    ));
+                }
+            }
+        }
         match actual.get(index) {
-            Some(line) if line == wanted => {}
+            Some(line) if same(line) => {}
             Some(line) => {
                 return Err(format!(
                     "power message {index}: got '{line}', expected '{wanted}'"

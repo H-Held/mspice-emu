@@ -26,6 +26,7 @@
 | 2026-12-11 | Trace files in `cli/tests/traces/*.power`, text lines | emu#012 trace format not implemented yet |
 | 2026-12-11 | `mspice_emu_power` added to hook ABI 1 without a new number | additive, like the inputs of emu#023 |
 | 2026-12-11 | Radio states (R2 `radio`) not reported | 024 to 027 have no radio state in the emulators yet |
+| 2026-12-12 | ESP32-S3 trace: app times (messages 6 to 9) are `*` (any time, state exact, times must not go down); checked against the firmware UART time stamps (C3, C10) | CI build of the example was 20 ns off at message 6 (`40915732000` vs `40915752000`); boot times (ROM, bootloader) stay exact. New tests `trace_check` (positive, negative) |
 
 ## Rejected approaches
 
@@ -53,6 +54,9 @@
   offers `power`.
 - TC-028-2: `serve` helpers of avr, stm32, esp32, esp32/classic tests
   expect `power` in the endpoint capabilities.
+- TC-028-3: `cli/tests/traces/esp32s3_power.power` (new in this ticket):
+  app times as `*`, `check_power_trace` accepts `*` and rejects falling
+  times; reason in Decisions (2026-12-12).
 
 ## Not verified, open points
 

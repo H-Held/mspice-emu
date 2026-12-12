@@ -836,3 +836,42 @@ mod speed_medium {
         twice("stm32g0");
     }
 }
+
+/// emu#028: `*` times in an expected power trace (no emulator needed).
+mod trace_check {
+    use super::common::check_power_trace;
+
+    fn lines(text: &str) -> Vec<String> {
+        text.lines().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn star_time_matches_any_time_but_not_another_state() {
+        let trace = lines("0 cpu run 16000000\n40915732000 cpu idle");
+        assert_eq!(
+            check_power_trace(&trace, "0 cpu run 16000000\n* cpu idle"),
+            Ok(())
+        );
+        assert_eq!(
+            check_power_trace(&trace, "0 cpu run 16000000\n* cpu active"),
+            Err("power message 1: got '40915732000 cpu idle', expected '* cpu active'".to_string())
+        );
+        // A fixed time still has to match exactly.
+        assert_eq!(
+            check_power_trace(&trace, "0 cpu run 16000000\n40915752000 cpu idle"),
+            Err(
+                "power message 1: got '40915732000 cpu idle', expected '40915752000 cpu idle'"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn time_going_down_is_rejected() {
+        let trace = lines("5000 cpu run 16000000\n4000 cpu idle");
+        assert_eq!(
+            check_power_trace(&trace, "* cpu run 16000000\n* cpu idle"),
+            Err("power message 1: time of '4000 cpu idle' not a number or before 5000".to_string())
+        );
+    }
+}
