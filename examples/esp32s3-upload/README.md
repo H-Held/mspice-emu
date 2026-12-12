@@ -27,6 +27,26 @@ run. Steps: `reset into download mode`, `sync`, `change baud rate to <n>`
 (not at 115200), `attach flash`, `erase and write <n> bytes (<m>
 compressed)`, `verify`, `hard reset`, `done`.
 
+Boot of the new firmware in the event list (`uart` events on `GPIO43`,
+here `uart_echo` of `examples/esp32s3/`, logs off; about 14 ms after
+`hard reset` EN crosses V_IH):
+
+```
+ESP-ROM:esp32s3-20210327
+Build:Mar 27 2021
+rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)
+SPIWP:0xee
+mode:DIO, clock div:1
+load:0x3fce2820,len:0x5c8
+load:0x403c8700,len:0xbe0
+load:0x403cb700,len:0x2b4c
+entry 0x403c88dc
+<>
+```
+
+Its pin changes follow as `edge` events. A panic or watchdog reset of the
+new firmware still ends the run with `EMU010` (`-no-reboot`).
+
 With `auto_reset_no_cap.cir` the upload fails:
 
 ```
@@ -44,4 +64,5 @@ crosses V_IH about 13.9 ms later, when GPIO0 is already low.
 MSpice#057 (engine side of the co-simulation) is not released. Until
 then the netlists are not run in CI. The same circuit is modelled by the
 test engine `Board` in `cli/tests/esp32/upload.rs` (ideal switches, EN
-rise delayed by the RC time), which checks both cases against QEMU.
+rise delayed by the RC time), which checks both cases against QEMU, also
+with the old firmware running 60 ms before the upload (emu#039).

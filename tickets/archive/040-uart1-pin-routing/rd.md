@@ -1,10 +1,10 @@
 # 040 - ESP32-S3: UART1 messages carry the pins of the GPIO matrix routing
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (read routing from the matrix, map signals to pins)
 - Task: none
 - Requested by: Lucas (ultrasonic board simulation of 2026-12-11)
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/040-uart1-pin-routing
 - Merge into: dev

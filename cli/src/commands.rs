@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::io::Write;
 
+use mspice_emu_bridge::module::find_module;
 use mspice_emu_bridge::protocol::{Code, Encoding, Endpoint, ProtocolError};
 use mspice_emu_bridge::session::{self, SessionEnd};
 use mspice_emu_bridge::transport::{ListenSpec, Listener};
@@ -26,6 +27,13 @@ Commands:
                          tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)
                          esp32s3: --serial tcp:127.0.0.1:<port> adds the USB-UART bridge of the
                          board: pins DTR, RTS (out) for the auto-reset circuit, UART0, upload port
+                         esp32, esp32s3: --module <name> runs with the flash and PSRAM of the module;
+                         --module or --mem-report <file.json> print the memory report of the firmware
+                         (mspice_mem component) at the end, --mem-report also writes it as JSON
+  modules [--json]       Show the ESP32 and ESP32-S3 module variants and their memory
+  mem <elf> --module <name> [--map <file>] [--partitions <file>] [--json]
+                         Memory use of an ESP-IDF app per region and in its app partition;
+                         default files next to the ELF: <name>.map, partition_table/partition-table.bin
   upload <image> --port <address> [--baud <n>]
                          Write a flash image (offset 0) through the ROM bootloader of a served
                          esp32s3 (its --serial address); default baud 115200
@@ -124,11 +132,19 @@ pub fn run(args: impl Iterator<Item = OsString>, out: &mut impl Write) -> Result
         )),
         ["demo", "--target", id] => demo(id, out),
         ["serve", options @ ..] => serve(options, out),
+        ["modules"] => modules(false, out),
+        ["modules", "--json"] => modules(true, out),
+        ["mem", options @ ..] => mem(options, out),
         ["upload", options @ ..] => upload(options, out),
         ["demo", "--target", _, extra, ..]
-        | ["--help" | "--version" | "list-targets" | "demo", extra, ..] => Err(
-            CliError::Arguments(format!("unexpected argument '{extra}'")),
-        ),
+        | ["modules", "--json", extra, ..]
+        | [
+            "--help" | "--version" | "list-targets" | "demo" | "modules",
+            extra,
+            ..,
+        ] => Err(CliError::Arguments(format!(
+            "unexpected argument '{extra}'"
+        ))),
         [other, ..] => Err(CliError::Arguments(format!("unknown command '{other}'"))),
     }
 }
@@ -142,9 +158,13 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
     let mut pins = None;
     let mut clock_hz = None;
     let mut serial = None;
+    let mut module = None;
+    let mut mem_report = None;
     let mut rest = options.iter();
     while let Some(option) = rest.next() {
         let slot = match *option {
+            "--module" => &mut module,
+            "--mem-report" => &mut mem_report,
             "--target" => &mut target,
             "--listen" => &mut listen,
             "--encoding" => &mut encoding,
@@ -185,11 +205,13 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
             CliError::Arguments(format!("invalid value '{text}' for '--clock-hz'"))
         })?),
     };
+    let module = module.map(find_module).transpose()?;
     let serial = match serial {
         None => None,
         Some(address) => Some(serial_port(address, target, out)?),
     };
     let options = StartOptions {
+        module,
         firmware: firmware.map(std::path::PathBuf::from),
         design: design.map(std::path::PathBuf::from),
         pins: pins.map(std::path::PathBuf::from),
@@ -203,6 +225,9 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
     out.flush()?;
     let end = session::serve(&listener, encoding, &mut endpoint)
         .map_err(|error| CliError::Listen(format!("cannot listen on '{address}': {error}")))?;
+    if module.is_some() || mem_report.is_some() {
+        run_report(&endpoint, mem_report, out)?;
+    }
     match end {
         SessionEnd::Done => Ok(()),
         SessionEnd::Sent(error) => Err(CliError::Protocol(error)),
@@ -214,6 +239,128 @@ fn serve(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
         SessionEnd::Lost => Err(CliError::Bridge(Error::ConnectionLost)),
         SessionEnd::Adapter(error) => Err(CliError::Bridge(error)),
     }
+}
+
+/// Runtime memory report at the end of `serve` (emu#022 R4): text on
+/// `out`, JSON into `path`. Targets without a report: nothing.
+fn run_report(
+    endpoint: &Endpoint,
+    path: Option<&str>,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let Some(report) = endpoint.run_report() else {
+        return Ok(());
+    };
+    out.write_all(report.text().as_bytes())?;
+    out.flush()?;
+    if let Some(path) = path {
+        std::fs::write(path, format!("{}\n", report.json())).map_err(|error| {
+            CliError::Output(std::io::Error::other(format!("'{path}': {error}")))
+        })?;
+    }
+    Ok(())
+}
+
+/// `mspice-emu modules` (emu#022 R1).
+fn modules(json: bool, out: &mut impl Write) -> Result<(), CliError> {
+    let modules = mspice_emu_bridge::module::modules();
+    if json {
+        let all: Vec<String> = modules.iter().map(|m| m.json()).collect();
+        writeln!(out, "[{}]", all.join(","))?;
+        return Ok(());
+    }
+    let rows: Vec<[String; 7]> = std::iter::once(
+        [
+            "name", "chip", "sram", "rtc fast", "rtc slow", "psram", "flash",
+        ]
+        .map(str::to_string),
+    )
+    .chain(modules.iter().map(|m| {
+        [
+            m.name.clone(),
+            m.chip.to_string(),
+            format!("{} KiB", m.sram_kib),
+            format!("{} KiB", m.rtc_fast_kib),
+            format!("{} KiB", m.rtc_slow_kib),
+            match m.psram_mib {
+                0 => "none".to_string(),
+                mib => format!("{mib} MiB {}", m.psram_mode.as_str()),
+            },
+            format!("{} MiB", m.flash_mib),
+        ]
+    }))
+    .collect();
+    let widths: Vec<usize> = (0..7)
+        .map(|c| rows.iter().map(|r| r[c].len()).max().unwrap_or(0) + 2)
+        .collect();
+    for row in &rows {
+        let mut line = String::new();
+        for (c, cell) in row.iter().enumerate() {
+            if c + 1 == row.len() {
+                line.push_str(cell);
+            } else {
+                line.push_str(&format!("{cell:<width$}", width = widths[c]));
+            }
+        }
+        writeln!(out, "{line}")?;
+    }
+    Ok(())
+}
+
+/// `mspice-emu mem` (emu#022 R3, R5).
+fn mem(options: &[&str], out: &mut impl Write) -> Result<(), CliError> {
+    let mut elf = None;
+    let mut module = None;
+    let mut map = None;
+    let mut partitions = None;
+    let mut json = false;
+    let mut rest = options.iter();
+    while let Some(option) = rest.next() {
+        let slot = match *option {
+            "--module" => &mut module,
+            "--map" => &mut map,
+            "--partitions" => &mut partitions,
+            "--json" if !json => {
+                json = true;
+                continue;
+            }
+            other if !other.starts_with("--") && elf.is_none() => {
+                elf = Some(other);
+                continue;
+            }
+            other => {
+                return Err(CliError::Arguments(format!(
+                    "unexpected argument '{other}'"
+                )));
+            }
+        };
+        if slot.is_some() {
+            return Err(CliError::Arguments(format!(
+                "unexpected argument '{option}'"
+            )));
+        }
+        let value = rest
+            .next()
+            .ok_or_else(|| CliError::Arguments(format!("missing value for '{option}'")))?;
+        *slot = Some(*value);
+    }
+    let elf = elf.ok_or_else(|| CliError::Arguments("missing ELF file".to_string()))?;
+    let module =
+        module.ok_or_else(|| CliError::Arguments("missing option '--module'".to_string()))?;
+    let module = find_module(module)?;
+    let map = map.map(std::path::Path::new);
+    let partitions = partitions.map(std::path::Path::new);
+    let report = mspice_emu_bridge::mem::static_report(
+        std::path::Path::new(elf),
+        module,
+        &mspice_emu_bridge::mem::Inputs { map, partitions },
+    )?;
+    if json {
+        writeln!(out, "{}", report.json())?;
+    } else {
+        out.write_all(report.text().as_bytes())?;
+    }
+    Ok(())
 }
 
 /// Binds the port of `serve --serial` (emu#023) and prints its address.

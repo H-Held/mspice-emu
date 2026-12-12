@@ -8,6 +8,12 @@
  *
  * With FIXTURE_INPUT (emu#023) it also takes the engine inputs and prints
  * each as "in <now> <pin|EN|START> <level>".
+ *
+ * With FIXTURE_UART (emu#040) it is a UART model instead of the pin
+ * toggle: UART1 routed to TX GPIO3 and GPIO46, RX GPIO46; at 1000 ps it
+ * sends 'A' on UART1 and 'B' on UART0 (not routed); at 2000 ps it moves
+ * UART1 to TX GPIO4, RX none and sends 'C'; at 3000 ps it routes UART1 TX
+ * to no pin and sends 'D'. Received bytes print as "rx <now> <uart> <byte>".
  */
 #include "mspice_emu.h"
 #include "mspice_emu_core.h"
@@ -66,6 +72,28 @@ static void fixture_input(void *opaque, unsigned pin, int level)
 }
 #endif
 
+#ifdef FIXTURE_UART
+static void fixture_rx(void *opaque, uint8_t byte)
+{
+	printf("rx %llu %u %u\n", (unsigned long long)now, *(const unsigned *)opaque, byte);
+	fflush(stdout);
+}
+
+static void fixture_uart(unsigned step)
+{
+	if (step == 1) {
+		mspice_emu_uart_tx(&fixture, 1, 'A', 10, "8N1");
+		mspice_emu_uart_tx(&fixture, 0, 'B', 10, "8N1");
+	} else if (step == 2) {
+		mspice_emu_uart_route(&fixture, 1, 1ull << 4, -1);
+		mspice_emu_uart_tx(&fixture, 1, 'C', 10, "8N1");
+	} else if (step == 3) {
+		mspice_emu_uart_route(&fixture, 1, 0, -1);
+		mspice_emu_uart_tx(&fixture, 1, 'D', 10, "8N1");
+	}
+}
+#endif
+
 static void host_quit(void *ctx, int status)
 {
 	(void)ctx;
@@ -87,6 +115,11 @@ int main(void)
 	if (mspice_emu_input_handler(&fixture, fixture_input, NULL) != 0)
 		return 3;
 #endif
+#ifdef FIXTURE_UART
+	static const unsigned uart1 = 1;
+	mspice_emu_uart_rx_handler(&fixture, 1, fixture_rx, (void *)&uart1);
+	mspice_emu_uart_route(&fixture, 1, (1ull << 3) | (1ull << 46), 46);
+#endif
 	mspice_emu_core_start();
 	for (;;) {
 		uint64_t edge = now - now % 1000 + 1000;
@@ -96,11 +129,16 @@ int main(void)
 			mspice_emu_core_timer();
 		} else {
 			now = edge;
+#ifdef FIXTURE_UART
+			(void)level;
+			fixture_uart((unsigned)(now / 1000));
+#else
 			level = !level;
 			mspice_emu_pin(&fixture, 2, level);
 #ifdef FIXTURE_POWER
 			mspice_emu_power(&fixture, "cpu", level ? "active" : "idle",
 					 level ? 80000000 : 0, level ? NULL : "waiti");
+#endif
 #endif
 		}
 	}

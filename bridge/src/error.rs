@@ -130,6 +130,35 @@ pub enum Error {
     UploadPort {
         text: String,
     },
+    /// Memory report (emu#022 R5): the app image does not fit its
+    /// partition.
+    AppTooLarge {
+        size: u64,
+        partition: String,
+        capacity: u64,
+    },
+    /// No module of this name (emu#022 R1).
+    UnknownModule {
+        name: String,
+    },
+    /// The module has another chip than the target or firmware (emu#022).
+    ModuleTarget {
+        module: String,
+        chip: &'static str,
+        target: String,
+    },
+    /// The flash image is larger than the flash of the module (emu#022 R2).
+    FlashTooLarge {
+        path: String,
+        size: u64,
+        module: String,
+        flash: u64,
+    },
+    /// Memory report (emu#022 R3): link map or partition table missing or
+    /// invalid. `text` is the full message after the code.
+    BuildFile {
+        text: String,
+    },
 }
 
 impl Error {
@@ -162,6 +191,11 @@ impl Error {
             Self::Rom { .. } => "EMU053",
             Self::UploadImage { .. } => "EMU054",
             Self::UploadPort { .. } => "EMU055",
+            Self::AppTooLarge { .. } => "EMU040",
+            Self::UnknownModule { .. } => "EMU041",
+            Self::ModuleTarget { .. } => "EMU042",
+            Self::FlashTooLarge { .. } => "EMU043",
+            Self::BuildFile { .. } => "EMU044",
         }
     }
 }
@@ -218,7 +252,8 @@ impl fmt::Display for Error {
             Self::Firmware { text }
             | Self::Emulator { text }
             | Self::AbiMismatch { text }
-            | Self::Strapping { text } => f.write_str(text),
+            | Self::Strapping { text }
+            | Self::BuildFile { text } => f.write_str(text),
             Self::FlashImage { path, chip } => {
                 write!(f, "firmware '{path}' is not a valid {chip} flash image")
             }
@@ -238,6 +273,34 @@ impl fmt::Display for Error {
             Self::Rom { step, text } => write!(f, "ROM bootloader, step '{step}': {text}"),
             Self::UploadImage { path } => write!(f, "cannot read image '{path}'"),
             Self::UploadPort { text } => write!(f, "serial port: {text}"),
+            Self::AppTooLarge {
+                size,
+                partition,
+                capacity,
+            } => write!(
+                f,
+                "app image {size} bytes does not fit partition '{partition}' of {capacity} bytes"
+            ),
+            Self::UnknownModule { name } => {
+                write!(f, "unknown module '{name}'; see 'mspice-emu modules'")
+            }
+            Self::ModuleTarget {
+                module,
+                chip,
+                target,
+            } => write!(
+                f,
+                "module '{module}' is for {chip}, not for target '{target}'"
+            ),
+            Self::FlashTooLarge {
+                path,
+                size,
+                module,
+                flash,
+            } => write!(
+                f,
+                "flash image '{path}' has {size} bytes, more than the {flash} bytes flash of module '{module}'"
+            ),
             Self::AdcUnmapped { channel } => {
                 write!(f, "ADC channel {channel} has no mapped node")
             }

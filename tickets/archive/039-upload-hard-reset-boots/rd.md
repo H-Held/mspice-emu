@@ -1,10 +1,10 @@
 # 039 - After `mspice-emu upload` QEMU ends with EMU010 instead of booting the new firmware
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (cause unclear: `-no-reboot` against reset by EN or by RTC)
 - Task: none
 - Requested by: Lucas (ultrasonic board simulation of 2026-12-11)
-- Locked by: DennisPockrandt
+- Locked by: none
 - Base: dev
 - Branch: ticket/039-upload-hard-reset-boots
 - Merge into: dev

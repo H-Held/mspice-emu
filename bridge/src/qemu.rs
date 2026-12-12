@@ -12,11 +12,13 @@
 //! runs give the same events. Idle time (WAITI) jumps to the next timer.
 
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
 
 use crate::child::require_files;
 use crate::line_child::{LineChild, Wire};
+use crate::mem::{RunReport, Watch};
+use crate::module::{Module, PsramMode};
 use crate::{Adapter, Error, Level, PinCaps, PowerEvent, SimTime, Stop, UartEvent};
 
 /// QEMU built by `scripts/build-qemu.sh`, relative to the repository root.
@@ -48,6 +50,9 @@ pub struct Chip {
     pins: &'static [&'static str],
     /// Default UART pins of ESP-IDF: (TX, RX) per UART.
     uart_pins: &'static [(&'static str, &'static str)],
+    /// The GPIO model reports the UART pins of the GPIO matrix (emu#040):
+    /// TX bytes carry their pins, RX bytes go by pin (`rx` line).
+    uart_routing: bool,
     /// Pins without an output driver.
     input_only: &'static [&'static str],
     /// Inputs latched at the rising edge of `EN` (emu#023); empty: no `EN`.
@@ -77,6 +82,7 @@ pub static ESP32S3: Chip = Chip {
         "GPIO41", "GPIO42", "GPIO43", "GPIO44", "GPIO45", "GPIO46", "GPIO47", "GPIO48", "EN",
     ],
     uart_pins: &[("GPIO43", "GPIO44"), ("GPIO17", "GPIO18")],
+    uart_routing: true,
     input_only: &[],
     // emu#023 R1: GPIO0 and GPIO46 (boot mode), GPIO45 (VDD_SPI), GPIO3
     // (JTAG source).
@@ -107,6 +113,7 @@ pub static ESP32: Chip = Chip {
         ("GPIO10", "GPIO9"),
         ("GPIO17", "GPIO16"),
     ],
+    uart_routing: false,
     input_only: &["GPIO34", "GPIO35", "GPIO36", "GPIO37", "GPIO38", "GPIO39"],
     // No `EN` and strapping inputs on the ESP32 machine (emu#023 is ESP32-S3).
     strapping: &[],
@@ -166,25 +173,110 @@ pub fn check_flash_image(chip: &Chip, path: &Path) -> Result<(), Error> {
     Ok(())
 }
 
+/// Flash image padded with `0xFF` to the module's flash size; removed
+/// when dropped (after QEMU ended: field order in [`Qemu`]).
+#[derive(Debug)]
+struct FlashCopy(PathBuf);
+
+impl Drop for FlashCopy {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// Flash file for QEMU: `firmware` itself, or a copy padded to the flash
+/// size of `module` (emu#022 R2). `EMU043` if the image is larger.
+fn module_flash(
+    firmware: &Path,
+    module: Option<&Module>,
+) -> Result<(PathBuf, Option<FlashCopy>), Error> {
+    let Some(module) = module else {
+        return Ok((firmware.to_path_buf(), None));
+    };
+    let mut data = std::fs::read(firmware).map_err(|error| Error::CannotStart {
+        program: PROGRAM.to_string(),
+        reason: format!("cannot read '{}': {error}", firmware.display()),
+    })?;
+    let flash = module.flash_bytes();
+    let size = data.len() as u64;
+    if size > flash {
+        return Err(Error::FlashTooLarge {
+            path: firmware.display().to_string(),
+            size,
+            module: module.name.clone(),
+            flash,
+        });
+    }
+    if size == flash {
+        return Ok((firmware.to_path_buf(), None));
+    }
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path =
+        std::env::temp_dir().join(format!("mspice-emu-flash-{}-{n}.bin", std::process::id()));
+    data.resize(flash as usize, 0xFF);
+    let copy = FlashCopy(path.clone());
+    File::create(&path)
+        .and_then(|mut file| file.write_all(&data))
+        .map_err(|error| Error::CannotStart {
+            program: PROGRAM.to_string(),
+            reason: format!("cannot write '{}': {error}", path.display()),
+        })?;
+    Ok((path, Some(copy)))
+}
+
+/// QEMU arguments for the PSRAM of `module` (emu#022 R2): `-m` with the
+/// size (none: no PSRAM, as without a module), octal PSRAM on the SPI bus
+/// with `is_octal`.
+fn psram_args(module: Option<&Module>) -> Vec<String> {
+    let Some(module) = module else {
+        return Vec::new();
+    };
+    match (module.emulated_psram_mib(), module.psram_mode) {
+        (0, _) | (_, PsramMode::None) => Vec::new(),
+        (mib, mode) => {
+            let mut args = vec!["-m".to_string(), format!("{mib}M")];
+            if mode == PsramMode::Octal {
+                args.extend(["-global".to_string(), "ssi_psram.is_octal=true".to_string()]);
+            }
+            args
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Qemu {
     chip: &'static Chip,
     child: LineChild,
+    /// Dropped after `child`: QEMU has ended then.
+    _flash: Option<FlashCopy>,
+    module: Option<&'static Module>,
+    watch: Watch,
 }
 
 impl Qemu {
     /// Starts QEMU for `chip` with the flash image `firmware` and waits for
-    /// `ready`.
-    pub fn start(chip: &'static Chip, firmware: &Path) -> Result<Self, Error> {
+    /// `ready`. `module`: flash and PSRAM size (emu#022); `None`: flash of
+    /// the image size, no PSRAM.
+    pub fn start(
+        chip: &'static Chip,
+        firmware: &Path,
+        module: Option<&'static Module>,
+    ) -> Result<Self, Error> {
         let files: Vec<&Path> = std::iter::once(PROGRAM)
             .chain(chip.roms.iter().copied())
             .map(Path::new)
             .collect();
         require_files(chip.id, "esp32", &files)?;
         check_flash_image(chip, firmware)?;
+        if let Some(module) = module {
+            crate::module::check_module_target(module, chip.id)?;
+        }
+        let (flash, flash_copy) = module_flash(firmware, module)?;
         // snapshot=on: flash writes of the guest (ROM download, NVS) stay in
         // QEMU and never change the firmware file (emu#023).
-        let drive = format!("file={},if=mtd,format=raw,snapshot=on", firmware.display());
+        let drive = format!("file={},if=mtd,format=raw,snapshot=on", flash.display());
+        let psram = psram_args(module);
         let icount = format!("shift={ICOUNT_SHIFT},sleep=off,align=off");
         let mut args = vec![
             "-M",
@@ -215,6 +307,7 @@ impl Qemu {
             "-object",
             "mspice-emu,id=mspice",
         ]);
+        args.extend(psram.iter().map(String::as_str));
         let wire = Wire {
             program: PROGRAM,
             unit_ps: 1,
@@ -224,7 +317,13 @@ impl Qemu {
         let mut child = LineChild::start(wire, args, chip.pins)?;
         // emu#028: the CPU runs from reset; QEMU reports the changes.
         child.report_first(PowerEvent::cpu(SimTime::default(), "active", chip.clock_hz));
-        Ok(Self { chip, child })
+        Ok(Self {
+            chip,
+            child,
+            _flash: flash_copy,
+            module,
+            watch: Watch::default(),
+        })
     }
 }
 
@@ -246,11 +345,26 @@ impl Adapter for Qemu {
     }
 
     fn advance(&mut self, until: SimTime) -> Result<Stop, Error> {
-        self.child.advance(until)
+        let stop = self.child.advance(until)?;
+        // UART0 TX: `mspice_mem` report lines (emu#022 R4).
+        if let Stop::Uart(uart) = &stop
+            && self
+                .chip
+                .uart_pins
+                .first()
+                .is_some_and(|(tx, _)| *tx == uart.pin)
+        {
+            self.watch.feed(&uart.data);
+        }
+        Ok(stop)
     }
 
     fn caps(&self, pin: &str) -> PinCaps {
         pin_caps(self.chip, pin)
+    }
+
+    fn run_report(&self) -> Option<RunReport> {
+        Some(self.watch.report(self.module))
     }
 
     fn input_edge(&mut self, time: SimTime, pin: &str, level: Level) -> Result<(), Error> {
@@ -273,7 +387,7 @@ impl Adapter for Qemu {
     }
 
     fn uart_receiver(&self, pin: &str) -> bool {
-        self.chip.uart_pins.iter().any(|(_, rx)| *rx == pin)
+        uart_receiver(self.chip, pin)
     }
 
     fn capabilities(&self) -> Vec<String> {
@@ -287,6 +401,19 @@ impl Adapter for Qemu {
     }
 
     fn input_uart(&mut self, uart: &UartEvent) -> Result<(), Error> {
+        let frame_ps = frame_bits(&uart.format) * 1_000_000_000_000 / uart.baud.max(1);
+        if self.chip.uart_routing {
+            // emu#040: QEMU picks the UART that listens on the pin at the
+            // byte's time (EMU013 once per pin if none does).
+            let Some(gpio) = gpio_number(&uart.pin) else {
+                return Ok(());
+            };
+            for (offset, byte) in uart.data.iter().enumerate() {
+                let time = uart.time.as_ps() + offset as u64 * frame_ps;
+                self.child.send(&format!("rx {time} {gpio} {byte}"))?;
+            }
+            return Ok(());
+        }
         let Some(index) = self
             .chip
             .uart_pins
@@ -295,7 +422,6 @@ impl Adapter for Qemu {
         else {
             return Ok(());
         };
-        let frame_ps = frame_bits(&uart.format) * 1_000_000_000_000 / uart.baud.max(1);
         for (offset, byte) in uart.data.iter().enumerate() {
             let time = uart.time.as_ps() + offset as u64 * frame_ps;
             self.child.send(&format!("uart {time} {index} {byte}"))?;
@@ -305,6 +431,21 @@ impl Adapter for Qemu {
 
     fn discard_inputs_after(&mut self, time: SimTime) -> Result<(), Error> {
         self.child.send(&format!("discard {}", time.as_ps()))
+    }
+}
+
+/// GPIO number of `GPIO<n>`.
+fn gpio_number(pin: &str) -> Option<u32> {
+    pin.strip_prefix("GPIO")?.parse().ok()
+}
+
+/// A `uart` input on `pin` may reach a UART: with matrix routing every
+/// GPIO (the firmware picks the pin at run time), else the default RX pins.
+fn uart_receiver(chip: &Chip, pin: &str) -> bool {
+    if chip.uart_routing {
+        gpio_number(pin).is_some()
+    } else {
+        chip.uart_pins.iter().any(|(_, rx)| *rx == pin)
     }
 }
 
@@ -370,6 +511,73 @@ mod tests {
         assert_eq!(esp32_uart_tx_pin("2"), "GPIO17");
         assert_eq!(esp32_uart_tx_pin("3"), "U3TXD");
         assert!(ESP32.input_only.iter().all(|pin| ESP32.pins.contains(pin)));
+    }
+
+    #[test]
+    fn uart_receivers_follow_the_routing() {
+        // emu#040: ESP32-S3 routes UART RX through the GPIO matrix, any
+        // GPIO may receive; the ESP32 keeps its default RX pins.
+        for pin in ["GPIO44", "GPIO18", "GPIO46", "GPIO3", "GPIO2"] {
+            assert!(uart_receiver(&ESP32S3, pin), "{pin}");
+        }
+        for pin in ["EN", "GPIO", "GPIOx", "U2RXD"] {
+            assert!(!uart_receiver(&ESP32S3, pin), "{pin}");
+        }
+        assert!(uart_receiver(&ESP32, "GPIO3"));
+        assert!(!uart_receiver(&ESP32, "GPIO46"));
+        assert_eq!(gpio_number("GPIO46"), Some(46));
+        assert_eq!(gpio_number("EN"), None);
+    }
+
+    #[test]
+    fn module_sets_flash_and_psram() {
+        // emu#022 R2: no module: image as it is, no PSRAM.
+        let module = |name| crate::module::find_module(name).unwrap();
+        assert!(psram_args(None).is_empty());
+        assert!(psram_args(Some(module("esp32-s3-wroom-1-n8"))).is_empty());
+        assert_eq!(
+            psram_args(Some(module("esp32-s3-wroom-1-n8r2"))),
+            ["-m", "2M"]
+        );
+        assert_eq!(
+            psram_args(Some(module("esp32-s3-wroom-1-n8r8"))),
+            ["-m", "8M", "-global", "ssi_psram.is_octal=true"]
+        );
+        // ESP32: QEMU's machine has at most 4 MiB.
+        assert_eq!(
+            psram_args(Some(module("esp32-wrover-e-n4r8"))),
+            ["-m", "4M"]
+        );
+
+        let dir =
+            std::env::temp_dir().join(format!("mspice-emu-flash-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let image = dir.join("four.bin");
+        std::fs::write(&image, vec![0xE9u8; 4 << 20]).unwrap();
+        let (path, copy) = module_flash(&image, None).unwrap();
+        assert_eq!((path.as_path(), copy.is_none()), (image.as_path(), true));
+        let (path, copy) = module_flash(&image, Some(module("esp32-s3-wroom-1-n4"))).unwrap();
+        assert_eq!((path.as_path(), copy.is_none()), (image.as_path(), true));
+        let (path, copy) = module_flash(&image, Some(module("esp32-s3-wroom-1-n8"))).unwrap();
+        let padded = std::fs::read(&path).unwrap();
+        assert_eq!(padded.len(), 8 << 20);
+        assert!(padded[..4 << 20].iter().all(|b| *b == 0xE9));
+        assert!(padded[4 << 20..].iter().all(|b| *b == 0xFF));
+        drop(copy);
+        assert!(!path.exists(), "padded copy left over");
+        // Negative: 16 MiB image, 8 MiB module.
+        let big = dir.join("sixteen.bin");
+        std::fs::write(&big, vec![0u8; 16 << 20]).unwrap();
+        let error = module_flash(&big, Some(module("esp32-s3-wroom-1-n8"))).unwrap_err();
+        assert_eq!(error.code(), "EMU043");
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "flash image '{}' has 16777216 bytes, more than the 8388608 bytes flash of module 'esp32-s3-wroom-1-n8'",
+                big.display()
+            )
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -108,6 +108,8 @@ fn help_shows_every_command() {
     // TC-021-2: the flash image line also names esp32 (emu#021 R1).
     // TC-023-1: and `--serial` for esp32s3 plus the command `upload`
     // (emu#023 R2, R3).
+    // TC-022-1: and `--module`, `--mem-report` for esp32, esp32s3 plus the
+    // commands `modules` and `mem` (emu#022 R1, R3, R4).
     let help = "Usage: mspice-emu <command>\n\
                 \n\
                 Commands:\n\
@@ -121,6 +123,13 @@ fn help_shows_every_command() {
                 \x20                        tcp:[::1]:<port>, unix:<path> (not Windows), pipe:<name> (Windows)\n\
                 \x20                        esp32s3: --serial tcp:127.0.0.1:<port> adds the USB-UART bridge of the\n\
                 \x20                        board: pins DTR, RTS (out) for the auto-reset circuit, UART0, upload port\n\
+                \x20                        esp32, esp32s3: --module <name> runs with the flash and PSRAM of the module;\n\
+                \x20                        --module or --mem-report <file.json> print the memory report of the firmware\n\
+                \x20                        (mspice_mem component) at the end, --mem-report also writes it as JSON\n\
+                \x20 modules [--json]       Show the ESP32 and ESP32-S3 module variants and their memory\n\
+                \x20 mem <elf> --module <name> [--map <file>] [--partitions <file>] [--json]\n\
+                \x20                        Memory use of an ESP-IDF app per region and in its app partition;\n\
+                \x20                        default files next to the ELF: <name>.map, partition_table/partition-table.bin\n\
                 \x20 upload <image> --port <address> [--baud <n>]\n\
                 \x20                        Write a flash image (offset 0) through the ROM bootloader of a served\n\
                 \x20                        esp32s3 (its --serial address); default baud 115200\n\

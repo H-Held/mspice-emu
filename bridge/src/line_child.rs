@@ -305,18 +305,26 @@ impl LineChild {
                 }
                 Some("uart") => {
                     let t: u64 = self.number(fields.next(), &line)?;
-                    let pin = (self.wire.uart_pin)(fields.next().unwrap_or(""));
+                    let uart = fields.next().unwrap_or("");
                     let units_per_bit: u64 = self.number(fields.next(), &line)?;
                     let format = fields.next().unwrap_or("").to_string();
                     let byte: u8 = self.number(fields.next(), &line)?;
                     let bit_ps = units_per_bit.max(1) * unit;
-                    self.queue.push_back(Stop::Uart(UartEvent {
-                        time: SimTime::from_ps(t * unit),
-                        pin,
-                        baud: (1_000_000_000_000 + bit_ps / 2) / bit_ps,
-                        format,
-                        data: vec![byte],
-                    }));
+                    // emu#040: the pins of the routed UART ("3,46"); else
+                    // the default pin of the UART number.
+                    let pins: Vec<String> = match fields.next() {
+                        Some(pins) => pins.split(',').map(self.wire.pin_name).collect(),
+                        None => vec![(self.wire.uart_pin)(uart)],
+                    };
+                    for pin in pins {
+                        self.queue.push_back(Stop::Uart(UartEvent {
+                            time: SimTime::from_ps(t * unit),
+                            pin,
+                            baud: (1_000_000_000_000 + bit_ps / 2) / bit_ps,
+                            format: format.clone(),
+                            data: vec![byte],
+                        }));
+                    }
                 }
                 Some("power") => {
                     let t: u64 = self.number(fields.next(), &line)?;
@@ -586,6 +594,31 @@ mod tests {
                 power("tx", "radio", None, Some("tx_power_dbm=20")),
                 power("active", "cpu", Some(80_000_000), None),
                 Stop::Reached(SimTime::from_ps(10)),
+            ]
+        );
+    }
+
+    #[test]
+    fn routed_uart_line_gives_one_event_per_pin() {
+        // emu#040: pins after the byte; without them the UART number.
+        let mut child = start(
+            "echo ready; read cmd; \
+             echo 'uart 5 1 8 8N1 65 3,46'; echo 'stopped 5 event'; read cmd; \
+             echo 'uart 7 1 8 8N1 66'; echo 'stopped 7 event'; read cmd; \
+             echo 'stopped 100 horizon'; read cmd",
+        )
+        .unwrap();
+        let mut events = Vec::new();
+        while let Stop::Uart(uart) = child.advance(SimTime::from_ps(100)).unwrap() {
+            events.push((uart.time.as_ps(), uart.pin, uart.baud, uart.data));
+        }
+        let baud = 125_000_000_000;
+        assert_eq!(
+            events,
+            [
+                (5, "3".to_string(), baud, vec![65]),
+                (5, "46".to_string(), baud, vec![65]),
+                (7, "1".to_string(), baud, vec![66]),
             ]
         );
     }

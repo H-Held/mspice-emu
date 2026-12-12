@@ -13,8 +13,9 @@
  *   edge <ps> <gpio> <0|1>                 output level change
  *   pwm <ps> <channel> <gpio> <period_ps> <high_ps> <1|0>
  *                                          PWM from <ps>; last: active high
- *   uart <ps> <uart> <bit_ps> <format> <byte>
- *                                          start bit of a TX byte
+ *   uart <ps> <uart> <bit_ps> <format> <byte> [<gpio>,...]
+ *                                          start bit of a TX byte; with the
+ *                                          pins once the UART is routed (emu#040)
  *   power <ps> <domain> <state> <hz> [<detail>]
  *                                          power state (emu#028), hz 0: none
  *   stopped <ps> <event|horizon>
@@ -24,6 +25,8 @@
  * Lines from mspice-emu (stdin):
  *   run <ps>                               run until <ps> or the first output
  *   uart <ps> <uart> <byte>                RX byte for <uart> at <ps> (pending)
+ *   rx <ps> <gpio> <byte>                  RX byte on <gpio> at <ps> for the UARTs
+ *                                          that listen there then (pending, emu#040)
  *   input <ps> <gpio|EN> <0|1>             input level from <ps> (pending, emu#023)
  *   discard <ps>                           drop pending inputs after <ps>
  *   power <0|1>                            report power states (default 0)

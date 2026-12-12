@@ -361,4 +361,8 @@ impl Adapter for UsbUart {
     fn stopper(&self) -> Option<crate::Stopper> {
         self.inner.stopper()
     }
+
+    fn run_report(&self) -> Option<crate::mem::RunReport> {
+        self.inner.run_report()
+    }
 }

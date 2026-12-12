@@ -27,9 +27,12 @@ struct tx {
 	uint8_t byte;
 };
 
+/* RX byte for <uart>, or with <by_pin> for whatever UART listens on GPIO
+ * <uart> at its time (emu#040). */
 struct rx {
 	uint64_t time;
 	unsigned uart;
+	int by_pin;
 	uint8_t byte;
 };
 
@@ -48,6 +51,14 @@ static struct rx rx_queue[RX_QUEUE];
 static size_t rx_count;
 static mspice_emu_rx_fn rx_handler[UARTS];
 static void *rx_opaque[UARTS];
+
+/* UART pins of the GPIO matrix (emu#040), set by mspice_emu_uart_route. */
+#define RX_PINS 1024
+static int routed[UARTS];
+static uint64_t route_tx[UARTS];
+static int route_rx[UARTS];
+/* GPIOs whose dropped RX bytes were logged (EMU013, once per pin). */
+static unsigned char rx_unheard[RX_PINS];
 
 /* Pin inputs from mspice-emu (emu#023), sorted like rx_queue. */
 struct pin_input {
@@ -117,7 +128,7 @@ static void rearm(void)
 	host.arm(host.ctx, next_wakeup());
 }
 
-static void add_rx(uint64_t time, unsigned uart, uint8_t byte)
+static void add_rx(uint64_t time, unsigned uart, int by_pin, uint8_t byte)
 {
 	if (rx_count == RX_QUEUE)
 		fail("EMU015 more than %d pending UART bytes", RX_QUEUE);
@@ -126,7 +137,7 @@ static void add_rx(uint64_t time, unsigned uart, uint8_t byte)
 		rx_queue[at] = rx_queue[at - 1];
 		at--;
 	}
-	rx_queue[at] = (struct rx){ .time = time, .uart = uart, .byte = byte };
+	rx_queue[at] = (struct rx){ .time = time, .uart = uart, .by_pin = by_pin, .byte = byte };
 	rx_count++;
 }
 
@@ -188,7 +199,10 @@ static void wait_for_run(void)
 			add_pin(ps, pin, (int)level);
 		} else if (sscanf(line, "uart %" SCNu64 " %u %u", &ps, &uart, &byte) == 3 &&
 			   uart < UARTS && byte < 256) {
-			add_rx(ps, uart, (uint8_t)byte);
+			add_rx(ps, uart, 0, (uint8_t)byte);
+		} else if (sscanf(line, "rx %" SCNu64 " %u %u", &ps, &pin, &byte) == 3 &&
+			   pin < RX_PINS && byte < 256) {
+			add_rx(ps, pin, 1, (uint8_t)byte);
 		} else if (sscanf(line, "power %u", &level) == 1 && level < 2) {
 			power_on = (int)level;
 		} else if (sscanf(line, "discard %" SCNu64, &ps) == 1) {
@@ -201,6 +215,26 @@ static void wait_for_run(void)
 		} else {
 			fail("EMU015 unknown command '%.60s'", line);
 		}
+	}
+}
+
+/* emu#040: an RX byte on GPIO <pin> reaches every UART that listens on it
+ * now; none: EMU013 once per pin. */
+static void deliver_by_pin(unsigned pin, uint8_t byte)
+{
+	int heard = 0;
+	for (unsigned uart = 0; uart < UARTS; uart++) {
+		if (!routed[uart] || route_rx[uart] != (int)pin)
+			continue;
+		heard = 1;
+		if (rx_handler[uart])
+			rx_handler[uart](rx_opaque[uart], byte);
+		else
+			say("log EMU013 UART RX byte 0x%02x dropped, no receiver on UART%u", byte, uart);
+	}
+	if (!heard && !rx_unheard[pin]) {
+		rx_unheard[pin] = 1;
+		say("log EMU013 UART RX bytes on GPIO%u dropped, no UART listens on this pin", pin);
 	}
 }
 
@@ -240,8 +274,24 @@ void mspice_emu_core_timer(void)
 			struct tx tx = tx_queue[first][0];
 			memmove(&tx_queue[first][0], &tx_queue[first][1],
 				--tx_count[first] * sizeof tx_queue[first][0]);
-			say("uart %" PRIu64 " %u %" PRIu64 " %s %u", tx.start, first, tx.bit_ps, tx.format,
-			    tx.byte);
+			if (!routed[first]) {
+				say("uart %" PRIu64 " %u %" PRIu64 " %s %u", tx.start, first, tx.bit_ps,
+				    tx.format, tx.byte);
+			} else if (route_tx[first]) {
+				/* emu#040: the pins of the route at the start bit. */
+				char pins[200] = "";
+				size_t used = 0;
+				for (unsigned pin = 0; pin < 64; pin++) {
+					if ((route_tx[first] >> pin) & 1)
+						used += (size_t)snprintf(pins + used, sizeof pins - used,
+									 used ? ",%u" : "%u", pin);
+				}
+				say("uart %" PRIu64 " %u %" PRIu64 " %s %u %s", tx.start, first, tx.bit_ps,
+				    tx.format, tx.byte, pins);
+			} else {
+				/* Routed to no pin: the byte leaves the chip nowhere. */
+				continue;
+			}
 			stop_event(tx.start);
 			continue;
 		}
@@ -257,6 +307,10 @@ void mspice_emu_core_timer(void)
 		if (rx_count && rx_queue[0].time <= now) {
 			struct rx rx = rx_queue[0];
 			memmove(&rx_queue[0], &rx_queue[1], --rx_count * sizeof rx_queue[0]);
+			if (rx.by_pin) {
+				deliver_by_pin(rx.uart, rx.byte);
+				continue;
+			}
 			if (rx_handler[rx.uart])
 				rx_handler[rx.uart](rx_opaque[rx.uart], rx.byte);
 			else
@@ -356,6 +410,19 @@ void mspice_emu_uart_rx_handler(const struct mspice_emu_model *model, unsigned u
 		rx_handler[uart] = handler;
 		rx_opaque[uart] = opaque;
 	}
+}
+
+void mspice_emu_uart_route(const struct mspice_emu_model *model, unsigned uart,
+			   uint64_t tx_pins, int rx_pin)
+{
+	(void)model;
+	/* Kept also before the bridge starts: the GPIO model reports the
+	 * routes of its reset, which may come first. */
+	if (uart >= UARTS)
+		return;
+	routed[uart] = 1;
+	route_tx[uart] = tx_pins;
+	route_rx[uart] = rx_pin;
 }
 
 void mspice_emu_uart_dropped(const struct mspice_emu_model *model, unsigned uart, uint8_t byte)

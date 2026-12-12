@@ -15,8 +15,16 @@ Built by `scripts/build-examples-stm32.sh` into `downloads/examples/stm32/`.
 `echo.v`: `out` takes `in` at each rising clock edge. Built at `serve` time
 into `downloads/rtl-cache/`.
 
+`esp32s3/gpio_bank1` (emu#038): plain outputs GPIO36, GPIO40, GPIO48
+(`GPIO_OUT1`), register read-back on UART0, a write to the missing GPIO22.
+
+`esp32s3/uart_route` (emu#040): UART1 on TX GPIO3 / RX GPIO46 through the
+GPIO matrix, UART0 TX on GPIO5, an echo with commands that move the pins.
+
 `esp32/` (emu#021): ESP-IDF blink (GPIO2 and GPIO33), ledc (high and low
-speed channel), uart_echo and idle for the ESP32 (classic), settings in
+speed channel), uart_echo, idle and missing_pins (emu#044: writes to the
+missing GPIO24, GPIO28 to GPIO31, then GPIO4 toggles) for the ESP32
+(classic), settings in
 `esp32/sdkconfig.defaults`. Built by `scripts/build-examples-esp32.sh`
 (with `esp32s3/`) into `downloads/examples/esp32/`.
 

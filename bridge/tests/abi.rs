@@ -168,6 +168,54 @@ fn inputs_without_a_handler_start_nothing() {
     assert_eq!(code, Some(0));
 }
 
+/// emu#040: a routed UART names its TX pins after the byte, from the next
+/// byte on; RX bytes by pin reach the UART that listens there at their
+/// time, else `EMU013` once per pin. A UART without route keeps its number;
+/// a UART routed to no pin (`D` at 3000 ps) gives no line.
+#[test]
+fn routed_uart_follows_its_pins() {
+    let host = host_with(1, "uart", &["FIXTURE_UART"]);
+    let (lines, code) = run(
+        &host,
+        "rx 1500 46 120\nrx 1600 5 1\nrx 1700 5 2\nrx 2500 46 121\nrx 2600 46 122\n\
+         run 4000\nrun 4000\nrun 4000\nrun 4000\nquit\n",
+    );
+    assert_eq!(
+        lines,
+        [
+            "ready",
+            "uart 1000 1 10 8N1 65 3,46",
+            "stopped 1000 event",
+            "uart 1000 0 10 8N1 66",
+            "stopped 1000 event",
+            "rx 1500 1 120",
+            "log EMU013 UART RX bytes on GPIO5 dropped, no UART listens on this pin",
+            "uart 2000 1 10 8N1 67 4",
+            "stopped 2000 event",
+            "log EMU013 UART RX bytes on GPIO46 dropped, no UART listens on this pin",
+            "stopped 4000 horizon",
+        ]
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn bad_rx_line_is_emu015() {
+    for line in ["rx 10 1024 1", "rx 10 3 256", "rx 10 3"] {
+        let host = host_with(1, "badrx", &["FIXTURE_UART"]);
+        let (lines, code) = run(&host, &format!("{line}\nrun 2500\n"));
+        assert_eq!(
+            lines,
+            [
+                "ready".to_string(),
+                format!("error EMU015 unknown command '{line}'")
+            ],
+            "{line}"
+        );
+        assert_eq!(code, Some(1), "{line}");
+    }
+}
+
 /// emu#028: `mspice_emu_power` stops the run like an output, but only
 /// after `power 1`; `power 0` switches it off again.
 #[test]

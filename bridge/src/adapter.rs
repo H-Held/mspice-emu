@@ -124,4 +124,10 @@ pub trait Adapter: Send {
     fn stopper(&self) -> Option<Stopper> {
         None
     }
+
+    /// Runtime memory report so far (emu#022 R4). Default: none (targets
+    /// without one).
+    fn run_report(&self) -> Option<crate::mem::RunReport> {
+        None
+    }
 }
