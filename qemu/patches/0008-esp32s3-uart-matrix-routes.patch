@@ -1,0 +1,177 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 The MSpice Authors
+#
+# mspice-emu (emu#040): UART pins of the ESP32-S3 GPIO matrix. The GPIO
+# model keeps GPIO_FUNCn_IN_SEL_CFG and, after every GPIO register write and
+# at reset, reports the pins of UART0 and UART1 to the bridge
+# (mspice_emu_uart_route): TX on every pin whose GPIO_FUNCn_OUT_SEL_CFG
+# selects UnTXD with its output enabled, else the IO_MUX pin (GPIO43,
+# GPIO17); RX from the pin of the UnRXD input selection when it uses the
+# matrix, else the IO_MUX pin (GPIO44, GPIO18).
+# Applies after 0001 to 0007 (scripts/build-qemu.sh).
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -23,7 +23,12 @@
+ /* GPIO_FUNCn_OUT_SEL_CFG: OUT_SEL [8:0], INV_SEL bit 9 */
+ #define FUNC_OUT_SEL(v)     ((v) & 0x1ff)
+ #define FUNC_OUT_INV        (1u << 9)
++/* OEN_SEL bit 10: 1: output enable from GPIO_ENABLE, 0: from the peripheral */
++#define FUNC_OEN_GPIO       (1u << 10)
+ #define SIG_GPIO_OUT        0x100
++/* GPIO_FUNCn_IN_SEL_CFG: IN_SEL [5:0], SIG_IN_SEL bit 7 (0: IO_MUX pin) */
++#define FUNC_IN_SEL(v)      ((v) & 0x3f)
++#define FUNC_IN_MATRIX      (1u << 7)
+ 
+ static const struct mspice_emu_model gpio_model = { MSPICE_EMU_ABI, "esp32.gpio" };
+ 
+@@ -39,6 +44,48 @@ static bool same_wave(const struct esp32_gpio_wave *a, const struct esp32_gpio_w
+            a->active_high == b->active_high && a->channel == b->channel;
+ }
+ 
++static bool has_pin(Esp32GpioState *s, unsigned pin)
++{
++    return pin < s->num_gpios && pin < ESP_GPIO_MAX_PINS &&
++           (!s->pin_mask || ((s->pin_mask >> pin) & 1));
++}
++
++/* mspice-emu (emu#040): pins of each UART through the GPIO matrix. TX: every
++ * pin whose GPIO_FUNCn_OUT_SEL_CFG selects UnTXD with its output enabled
++ * (by the UART, or by GPIO_ENABLE with OEN_SEL; ESP-IDF releases a TX pin
++ * so), else the IO_MUX pin. RX:
++ * the pin of GPIO_FUNCn_IN_SEL_CFG of UnRXD when it routes through the
++ * matrix (a constant input: no pin), else the IO_MUX pin. Changes (all at
++ * <force>) go to the bridge. */
++static void esp32_gpio_uart_routes(Esp32GpioState *s, bool force)
++{
++    for (unsigned uart = 0; uart < s->uart_count && uart < ESP_GPIO_MAX_UARTS; uart++) {
++        const struct esp32_gpio_uart *u = &s->uarts[uart];
++        uint64_t tx = 0;
++        for (unsigned pin = 0; pin < s->num_gpios && pin < ESP_GPIO_MAX_PINS; pin++) {
++            uint32_t cfg = s->func_out_sel[pin];
++            uint32_t enable = pin < 32 ? s->gpio_enable : s->gpio_enable1;
++            bool driven = !(cfg & FUNC_OEN_GPIO) || ((enable >> (pin % 32)) & 1);
++            if (has_pin(s, pin) && FUNC_OUT_SEL(cfg) == u->tx_signal && driven) {
++                tx |= 1ull << pin;
++            }
++        }
++        if (!tx && u->tx_pin >= 0) {
++            tx = 1ull << u->tx_pin;
++        }
++        uint32_t in = s->func_in_sel[u->rx_signal];
++        int rx = u->rx_pin;
++        if (in & FUNC_IN_MATRIX) {
++            rx = has_pin(s, FUNC_IN_SEL(in)) ? (int)FUNC_IN_SEL(in) : -1;
++        }
++        if (force || tx != s->uart_tx_pins[uart] || rx != s->uart_rx_pin[uart]) {
++            s->uart_tx_pins[uart] = tx;
++            s->uart_rx_pin[uart] = rx;
++            mspice_emu_uart_route(&gpio_model, uart, tx, rx);
++        }
++    }
++}
++
+ /* Output of every driven pin; changes go to the bridge (mspice_emu.h).
+  * A pin without output (not enabled, unknown signal) keeps its last state. */
+ void esp32_gpio_refresh(Esp32GpioState *s)
+@@ -79,6 +126,7 @@ void esp32_gpio_refresh(Esp32GpioState *s)
+             mspice_emu_pin(&gpio_model, pin, wave.level);
+         }
+     }
++    esp32_gpio_uart_routes(s, false);
+ }
+ 
+ 
+@@ -97,6 +145,9 @@ static uint64_t esp32_gpio_read(void *opaque, hwaddr addr, unsigned int size)
+     } else if (s->func_out_off && addr >= s->func_out_off &&
+                addr < s->func_out_off + 4 * s->num_gpios) {
+         r = s->func_out_sel[(addr - s->func_out_off) / 4];
++    } else if (s->func_in_off && addr >= s->func_in_off &&
++               addr < s->func_in_off + 4 * ESP_GPIO_IN_SIGNALS) {
++        r = s->func_in_sel[(addr - s->func_in_off) / 4];
+     } else if (s->in_off && addr == s->in_off) {
+         /* Output-enabled pins loop back; undriven pins reflect pull-up state */
+         r = (s->gpio_out & s->gpio_enable) |
+@@ -133,6 +184,9 @@ static void esp32_gpio_write(void *opaque, hwaddr addr,
+     } else if (s->func_out_off && addr >= s->func_out_off &&
+                addr < s->func_out_off + 4 * s->num_gpios) {
+         s->func_out_sel[(addr - s->func_out_off) / 4] = (uint32_t)value;
++    } else if (s->func_in_off && addr >= s->func_in_off &&
++               addr < s->func_in_off + 4 * ESP_GPIO_IN_SIGNALS) {
++        s->func_in_sel[(addr - s->func_in_off) / 4] = (uint32_t)value;
+     } else if (s->out1_off && addr == s->out1_off) {
+         s->gpio_out1 = (uint32_t)value;
+     } else if (s->out1_w1ts_off && addr == s->out1_w1ts_off) {
+@@ -226,6 +280,9 @@ static void esp32_gpio_reset_hold(Object *obj, ResetType type)
+     s->gpio_enable1 = 0;
+     s->gpio_pullup = 0;
+     memset(s->iomux_regs, 0, sizeof(s->iomux_regs));
++    /* mspice-emu (emu#040): every UART input from its IO_MUX pin */
++    memset(s->func_in_sel, 0, sizeof(s->func_in_sel));
++    esp32_gpio_uart_routes(s, true);
+ }
+ 
+ static void esp32_gpio_realize(DeviceState *dev, Error **errp)
+--- a/hw/gpio/esp32s3_gpio.c
++++ b/hw/gpio/esp32s3_gpio.c
+@@ -20,6 +20,14 @@
+ #include "hw/gpio/esp32s3_gpio.h"
+ 
+ 
++/* mspice-emu (emu#040): U0TXD/U0RXD signal 12 (IO_MUX GPIO43/GPIO44),
++ * U1TXD/U1RXD signal 15 (GPIO17/GPIO18); UART2 has no IO_MUX pins and is
++ * not routed here (out of scope). */
++static const struct esp32_gpio_uart esp32s3_uarts[] = {
++    { 12, 12, 43, 44 },
++    { 15, 15, 17, 18 },
++};
++
+ static void esp32s3_gpio_init(Object *obj)
+ {
+     /* Set the default value for the property */
+@@ -47,6 +55,9 @@ static void esp32s3_gpio_init(Object *obj)
+     s->enable1_w1tc_off = 0x34;
+     s->in1_off = 0x40;
+     s->pin_mask = ((1ull << 49) - 1) & ~(0xfull << 22);
++    s->func_in_off = 0x154;
++    s->uarts = esp32s3_uarts;
++    s->uart_count = ARRAY_SIZE(esp32s3_uarts);
+ }
+ 
+ /* If we need to override any function from the parent (reset, realize, ...), it shall be done
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -27,6 +27,18 @@ struct esp32_gpio_wave {
+     bool active_high;
+ };
+ 
++/* mspice-emu (emu#040): one UART in the GPIO matrix: its signals and the
++ * IO_MUX pins used when the matrix does not route it */
++struct esp32_gpio_uart {
++    unsigned tx_signal;     /* output signal UnTXD */
++    unsigned rx_signal;     /* input signal UnRXD */
++    int tx_pin;
++    int rx_pin;
++};
++
++#define ESP_GPIO_IN_SIGNALS 256
++#define ESP_GPIO_MAX_UARTS 4
++
+ /* IO_MUX register bit definitions */
+ #define ESP_IOMUX_FUN_PD_BIT    7
+ #define ESP_IOMUX_FUN_PU_BIT    8
+@@ -82,6 +94,15 @@ typedef struct Esp32GpioState {
+     /* mspice-emu (emu#038): bit n set: the chip has GPIOn; 0: every pin
+      * below num_gpios. Missing pins are never reported. */
+     uint64_t pin_mask;
++
++    /* mspice-emu (emu#040): GPIO_FUNCn_IN_SEL_CFG (offset 0: none) and the
++     * UART pins reported to the bridge */
++    uint32_t func_in_off;
++    uint32_t func_in_sel[ESP_GPIO_IN_SIGNALS];
++    const struct esp32_gpio_uart *uarts;
++    unsigned uart_count;
++    uint64_t uart_tx_pins[ESP_GPIO_MAX_UARTS];
++    int uart_rx_pin[ESP_GPIO_MAX_UARTS];
+ } Esp32GpioState;
+ 
+ typedef struct Esp32GpioClass {

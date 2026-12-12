@@ -5,12 +5,15 @@
 //! adapter (`atmega328p`) and the endpoint of the draft co-simulation
 //! protocol (MSpice `docs/protocol/DRAFT.md`, protocol version 0) with its
 //! session and transports (TCP, Unix socket, named pipe). Simulated 2.4 GHz
-//! radio medium in `radio` (emu#024).
+//! radio medium in `radio` (emu#024). ESP32 and ESP32-S3 modules and memory
+//! reports in `module` and `mem` (emu#022).
 
 mod adapter;
 pub mod child;
 mod error;
 mod line_child;
+pub mod mem;
+pub mod module;
 pub mod protocol;
 mod qemu;
 pub mod radio;

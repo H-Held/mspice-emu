@@ -26,6 +26,9 @@ pub struct StartOptions {
     /// `esp32s3`: port of the virtual USB-UART bridge (pins `DTR`, `RTS`,
     /// `mspice-emu upload`, emu#023). Set to non-blocking by the target.
     pub serial: Option<std::sync::Arc<std::net::TcpListener>>,
+    /// `esp32`, `esp32s3`: module variant with flash and PSRAM size
+    /// (emu#022). Other targets refuse a module (`EMU042`).
+    pub module: Option<&'static crate::module::Module>,
     /// `esp32`, `esp32s3`: co-simulation file with `[radio]` and
     /// `[[radio.ap]]` (emu#025): Wi-Fi on the simulated medium.
     pub radio: Option<PathBuf>,
@@ -205,16 +208,19 @@ fn start_qemu(chip: &'static QemuChip, options: &StartOptions) -> Result<Box<dyn
         }
         None => None,
     };
-    let qemu = Box::new(Qemu::start(chip, firmware, wifi)?);
+    let qemu = Box::new(Qemu::start(chip, firmware, options.module, wifi)?);
     let Some(listener) = &options.serial else {
         return Ok(qemu);
     };
-    let flash_size = std::fs::metadata(firmware)
-        .map_err(|_| Error::FlashImage {
-            path: firmware.display().to_string(),
-            chip: chip.name,
-        })?
-        .len();
+    let flash_size = match options.module {
+        Some(module) => module.flash_bytes(),
+        None => std::fs::metadata(firmware)
+            .map_err(|_| Error::FlashImage {
+                path: firmware.display().to_string(),
+                chip: chip.name,
+            })?
+            .len(),
+    };
     listener
         .set_nonblocking(true)
         .map_err(|error| Error::UploadPort {
@@ -293,7 +299,11 @@ pub fn start(id: &str) -> Result<Box<dyn Adapter>, Error> {
 
 /// Starts an available target.
 pub fn start_with(id: &str, options: &StartOptions) -> Result<Box<dyn Adapter>, Error> {
-    match find_target(id)?.start {
+    let target = find_target(id)?;
+    if let Some(module) = options.module {
+        crate::module::check_module_target(module, target.id)?;
+    }
+    match target.start {
         Some(start) => start(options),
         None => Err(Error::TargetPlanned { id: id.to_string() }),
     }

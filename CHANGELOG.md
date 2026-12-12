@@ -69,6 +69,15 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   (ESP ROM bootloader protocol in simulated time, MD5 check, hard reset);
   example `examples/esp32s3-upload/`; `EMU050` to `EMU055`. Power-on boot
   mode is now `0x8` (GPIO0 pull-up), flash writes stay in the run. (Y)
+- ESP32 and ESP32-S3 memory (emu#022): module table
+  `bridge/data/esp32-modules.txt`, `mspice-emu modules [--json]`;
+  `serve --module <name>` runs QEMU with the module's flash (image padded)
+  and PSRAM size (quad or octal); `mspice-emu mem <elf> --module <name>`
+  reports used and free bytes per region as `idf.py size` and the app
+  partition; runtime report (heap and main stack high-water marks) from the
+  ESP-IDF component `examples/components/mspice_mem` with
+  `serve --module` or `--mem-report <file>`; example `mem`;
+  `docs/memory.md`; `EMU040` to `EMU044`. (Y)
 - Wi-Fi for `esp32` and `esp32s3` on the radio medium (emu#025):
   `serve --radio <cosim.toml> [--radio-node <id>]`, simulated access points
   `[[radio.ap]]` (open or WPA2-PSK, DHCP, ARP, ping, user-mode NAT for TCP
@@ -140,3 +149,20 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   RXC comes 1 frame after the start bit (was 11 bit times for 8N1). A byte
   that does not fit into simavr's RX FIFO gives the warning `EMU033`
   (emu#042). (Z)
+- ESP32-S3: GPIO32 to GPIO48 as plain outputs give `edge` messages;
+  `GPIO_OUT1`, `GPIO_ENABLE1` (W1TS/W1TC) and `GPIO_IN1` are modelled and
+  cleared by EN low; a write to the missing GPIO22 to GPIO25 no longer ends
+  the session (QEMU patch 0007, example `gpio_bank1`, emu#038). (Z)
+- ESP32-S3: UART0 and UART1 follow the GPIO matrix: `uart` messages carry
+  the routed TX pins (default pins when not routed), `uart` input on a pin
+  reaches the UART whose RXD takes from it, rerouting applies from the next
+  byte, bytes on a pin no UART listens on give `EMU013` once per pin (hook
+  `mspice_emu_uart_route`, QEMU patch 0008, example `uart_route`,
+  emu#040). (Z)
+- `esp32s3`: after `mspice-emu upload` the new firmware boots in the same
+  run also when the old firmware ran from the flash before; the cache's
+  flash mirror is refreshed so QEMU drops the old translated code (patch
+  `0009`; before: panic loop, `EMU010`) (emu#039). (Z)
+- ESP32: a write to the missing GPIO24, GPIO28 to GPIO31 (`GPIO_OUT`,
+  `GPIO_ENABLE`, W1TS/W1TC) no longer ends the session; only real pins
+  report (QEMU patch 0011, example `missing_pins`, emu#044). (Z)

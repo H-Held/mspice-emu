@@ -32,6 +32,10 @@ mod classic;
 #[path = "esp32/wifi.rs"]
 mod wifi;
 
+// Modules and memory reports (emu#022).
+#[path = "esp32/mem.rs"]
+mod mem;
+
 const PROGRAM: &str = "downloads/esp32/qemu/bin/qemu-system-xtensa";
 const ROM: &str = "downloads/esp32/qemu/share/qemu/esp32s3_rev0_rom.bin";
 
@@ -703,3 +707,21 @@ mod speed_medium {
 #[cfg(target_os = "linux")]
 #[path = "esp32/upload.rs"]
 mod upload;
+
+// emu#038: GPIO32 to GPIO48 as plain outputs (`speed_medium` tests, CI job
+// `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/bank1.rs"]
+mod bank1;
+
+// emu#040: UART pins through the GPIO matrix (`speed_medium` tests, CI job
+// `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/route.rs"]
+mod route;
+
+// emu#044: writes to GPIOs the ESP32 does not have (`speed_medium` tests, CI
+// job `emulators`).
+#[cfg(target_os = "linux")]
+#[path = "esp32/missing_pins.rs"]
+mod missing_pins;
